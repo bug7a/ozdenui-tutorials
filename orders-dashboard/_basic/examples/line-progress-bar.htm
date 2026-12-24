@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>LineProgressBar</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES (the bubble of the value is a bubble of Tooltip) -->
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/line-progress-bar.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // LineProgressBar: thick lines with round ends. An empty line is light gray, or nearly
+        // black (#242424: the checked color of CheckBox); the full lines take a tone of SmartButton. A bubble with an
+        // arrow (comp/tooltip.js) shows the value over the last full line; it slides to a new value (animated: 1).
+
+        const LIGHT_LINE = "#E2E1DD";
+        const DARK_LINE = "#242424"; // the checked color of CheckBox
+        const BAR_HEIGHT = 36;
+        const LINE_WIDTH = 6;
+        const LINE_GAP = 4;
+        const BUBBLE_SPACE = 40; // px over a bar: the bubble stands there
+        const CARD_MAX_WIDTH = 460;
+        const ANIMATE_STEP_TIME = 40; // ms: one percent
+        const VALUES = [0, 25, 50, 75, 100];
+        const TONE_NAMES = ["cyan", "orange", "yellow", "green", "blue"]; // the tones of SmartButton
+
+        // The bars of the page: their title, the color of their empty lines, the tone of their full lines, their value
+        const BARS = [
+            { titleText: "Upload", lineColor: LIGHT_LINE, toneName: "green", progress: 64 },
+            { titleText: "Storage (dark lines)", lineColor: DARK_LINE, toneName: "blue", progress: 38 },
+            { titleText: "Profile", lineColor: LIGHT_LINE, toneName: "orange", progress: 82 },
+        ];
+
+        // *** VARIABLES:
+        let pageBox, btnAnimate;
+        let bars = [];
+        let stopAnimation = null;
+
+        const start = function () {
+
+            page.color = "#F0F1EE";
+
+            // SCROLL AREA: Page (it scrolls when the window is lower than the samples)
+            pageBox = ScrollArea({ align: "center top", gap: 22, padding: [16, 40] });
+
+                Label({ text: "LineProgressBar", fontSize: 26, fontFamily: "opensans-bold", textColor: Black(0.8) });
+                Label({
+                    text: "Thick lines with round ends; the full lines in a tone of SmartButton, the value in a bubble.",
+                    fontSize: 14,
+                    textColor: Black(0.5),
+                    width: "100%",
+                    textAlign: "center",
+                    css: { whiteSpace: "normal", textWrap: "balance" },
+                });
+
+                bars = BARS.map(createBar);
+
+                // CARD: the value of every bar
+                startCard("Value");
+                    createButtonRow(function () {
+                        VALUES.forEach(function (value) {
+                            SmartButton({ tone: "white", labelText: value + "%", onClick: function () { setAllBars(value); } });
+                        });
+                        SmartButton({ tone: "white", labelText: "Random", onClick: setRandomValues });
+                        btnAnimate = SmartButton({ tone: "cyan", labelText: "Animate", onClick: toggleAnimation });
+                    });
+                endCard();
+
+                // CARD: the tone of the first bar
+                startCard("Tone of the first bar");
+                    createButtonRow(function () {
+                        TONE_NAMES.forEach(function (toneName) {
+                            SmartButton({ tone: toneName, labelText: toneName, onClick: function () { setFirstBarTone(toneName); } });
+                        });
+                    });
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // A bar in a card: its empty lines in lineColor, its full lines and its bubble in its tone
+        const createBar = function (data) {
+            const tone = SmartButton.tones[data.toneName];
+            let bar;
+            startCard(data.titleText);
+                Box({ width: 1, height: BUBBLE_SPACE, color: "transparent" }); // (the room of the bubble)
+                bar = LineProgressBar({
+                    width: "100%",
+                    height: BAR_HEIGHT,
+                    progress: data.progress,
+                    lineWidth: LINE_WIDTH,
+                    lineGap: LINE_GAP,
+                    lineRound: "full", // WHY: the top and the bottom of a line are half circles
+                    headGrow: 0,
+                    primaryColor: tone.color,
+                    secondaryColor: data.lineColor,
+                    valueBubble: 1,
+                    valueBubbleLook: { textColor: tone.text, fontSize: 14, bold: 1, arrow: 10 }, // (its color: the tone)
+                    animated: 1, // the bubble slides to a new value
+                });
+            endCard();
+            return bar;
+        };
+
+        // GROUP: A white card with a title (endCard closes it)
+        const startCard = function (title) {
+            // WHY: basic.js has no maxWidth prop
+            VGroup({
+                width: "100%",
+                height: "auto",
+                align: "left top",
+                gap: 12,
+                padding: [20, 18],
+                color: "white",
+                round: 12,
+                border: 1,
+                borderColor: Black(0.08),
+                clipContent: 0,
+                css: { maxWidth: CARD_MAX_WIDTH + "px" },
+            });
+                Label({ text: title, fontSize: 14, textColor: Black(0.5) });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // GROUP: buttons in a row that wraps on a narrow screen
+        const createButtonRow = function (createButtons) {
+            // WHY clipContent 0: a SmartButton lifts under the mouse
+            HGroup({ width: "100%", height: "auto", align: "left top", gap: 8, wrap: 1, clipContent: 0 });
+                createButtons();
+            endGroup();
+        };
+
+        const setAllBars = function (value) {
+            bars.forEach(function (bar) { bar.setProgress(value); });
+        };
+
+        const setRandomValues = function () {
+            bars.forEach(function (bar) { bar.setProgress(Math.round(Math.random() * 100)); });
+        };
+
+        const setFirstBarTone = function (toneName) {
+            bars[0].setPrimaryColor(SmartButton.tones[toneName].color);
+        };
+
+        // Every bar goes from 0 to 100, again and again; the button stops it
+        const toggleAnimation = function () {
+            if (stopAnimation) {
+                stopAnimation();
+                stopAnimation = null;
+                btnAnimate.setLabelText("Animate");
+                return;
+            }
+            let value = 0;
+            stopAnimation = pageBox.every(ANIMATE_STEP_TIME, function () {
+                value = (value >= 100) ? 0 : value + 1;
+                setAllBars(value);
+            });
+            btnAnimate.setLabelText("Stop");
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

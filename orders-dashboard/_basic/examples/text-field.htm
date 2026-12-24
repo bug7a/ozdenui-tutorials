@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>TextField: ozden, ozdenDark</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+        <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENT FILES -->
+        <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/email-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/phone-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/text-area-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/tiny-select.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/url-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // TextField with styleName: "ozden" (on a light page) and "ozdenDark" (on a dark page).
+        // EmailField, PhoneField, UrlField and TextAreaField are made from TextField, so they take the same packages.
+
+        const LIGHT_PAGE_COLOR = "white";
+        const DARK_PAGE_COLOR = "#1A1A19";
+        const DARK_CARD_COLOR = "rgba(255, 255, 255, 0.03)";
+        const DARK_CARD_BORDER_COLOR = "rgba(255, 255, 255, 0.10)";
+        const CARD_WIDTH = 420;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            ScrollArea({ align: "center top", padding: [16, 40], gap: 24 });
+
+                Label({ text: "TextField · ozden, ozdenDark", fontSize: 22, fontFamily: "opensans-bold", textColor: Black(0.8) });
+
+                // GROUP: The two cards side by side (one under the other on a narrow screen)
+                HGroup({ width: "100%", height: "auto", align: "center top", gap: 24, wrap: 1 });
+
+                    // CARD: ozden on a white page
+                    startCard("styleName: \"ozden\"", LIGHT_PAGE_COLOR, Black(0.08), Black(0.45));
+                        addFields("ozden");
+                    endCard();
+
+                    // CARD: ozdenDark on a black page
+                    startCard("styleName: \"ozdenDark\"", DARK_PAGE_COLOR, DARK_CARD_BORDER_COLOR, White(0.45));
+                        VGroup({
+                            width: "100%",
+                            height: "auto",
+                            align: "left top",
+                            gap: 14,
+                            padding: 20,
+                            color: DARK_CARD_COLOR,
+                            round: 14,
+                            border: 1,
+                            borderColor: DARK_CARD_BORDER_COLOR,
+                            css: { alignItems: "stretch" },
+                        });
+                            addFields("ozdenDark");
+                        endGroup();
+                    endCard();
+
+                endGroup();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // The fields of the contact form, all with the same package.
+        const addFields = function (styleName) {
+
+            TextField({
+                styleName: styleName,
+                width: "100%",
+                titleText: "FIRST NAME",
+                placeholder: "Jack",
+                required: 1,
+            });
+
+            const emailInput = EmailField({
+                styleName: styleName,
+                width: "100%",
+                titleText: "YOUR EMAIL",
+                placeholder: "example@site.com",
+                value: "jack@",
+                warningText: "Invalid email format",
+                maxLength: 35,
+            });
+            emailInput.showWarningIfNotValid(emailInput.isValid());
+
+            PhoneField({
+                styleName: styleName,
+                width: "100%",
+                titleText: "PHONE NUMBER",
+                placeholder: "(auto)",
+                required: 0,
+                countryCode: "+90",
+                phoneMask: " (___) ___-____",
+                unitText: "TR",
+            });
+
+            UrlField({
+                styleName: styleName,
+                width: "100%",
+                titleText: "WEBSITE",
+                required: 0,
+            });
+
+            TextAreaField({
+                styleName: styleName,
+                width: "100%",
+                height: 170,
+                titleText: "MESSAGE",
+                placeholder: "How can we help you?",
+                required: 1,
+                minCharCount: 80,
+                showCount: 1,
+                lengthText: "length: ",
+                maxLength: 255,
+                rightPadding: 5,
+            });
+
+        };
+
+        // GROUP: A card with a caption, in the color of its page.
+        const startCard = function (caption, color, borderColor, captionColor) {
+            VGroup({
+                width: CARD_WIDTH,
+                height: "auto",
+                align: "left top",
+                gap: 14,
+                padding: 24,
+                color: color,
+                round: 16,
+                border: 1,
+                borderColor: borderColor,
+                css: { maxWidth: "100%", alignItems: "stretch" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({ text: caption, fontSize: 12, textColor: captionColor, css: { letterSpacing: "1px" } });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>

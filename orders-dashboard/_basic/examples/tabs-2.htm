@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Tabs 2</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/tabs.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // Tabs with big icon tabs.
+        // - variant: "pill" + a style for every bar.
+        // - selectedColor, selectedTextColor and selectedIconFile of a tab: the active tab takes its own colors and icon.
+
+        // ICONS: Image files.
+        const ICON_PATH = "_basic/examples/tabs-2/";
+
+        const tabList1 = [
+            { key: "1", text: "LOW", iconFile: ICON_PATH + "lamp.png", selectedColor: "white", selectedIconFile: ICON_PATH + "lamp-on.png" },
+            { key: "2", text: "MEDIUM", iconFile: ICON_PATH + "lamp.png", selectedColor: "white", selectedIconFile: ICON_PATH + "lamp-on.png" },
+            { key: "3", text: "ALL POWER", iconFile: ICON_PATH + "lamp.png", selectedColor: "white", selectedIconFile: ICON_PATH + "lamp-on.png" },
+        ];
+
+        const tabList2 = [
+            { key: "1", text: "Coffee", selectedColor: "Lavender", selectedTextColor: "#734f96" },
+            { key: "2", text: "Milkshake", selectedColor: "PaleTurquoise", selectedTextColor: "#0F4E4E" },
+            { key: "3", text: "Iced Caffee", selectedColor: "Bisque", selectedTextColor: "#B86500" },
+        ];
+
+        const tabList3 = [
+            { key: "1", text: "Coffee", iconFile: ICON_PATH + "coffee.png" },
+            { key: "2", text: "Milkshake" },
+            { key: "3", text: "Frappe" },
+            { key: "4", text: "Tea" },
+            { key: "5", text: "", iconFile: ICON_PATH + "search.svg" },
+        ];
+
+        const tabList4 = [
+            { key: "1", text: "", iconFile: ICON_PATH + "i1-white.png", selectedIconFile: ICON_PATH + "i1.png" },
+            { key: "2", text: "", iconFile: ICON_PATH + "i2-white.png", selectedIconFile: ICON_PATH + "i2.png" },
+            { key: "3", text: "", iconFile: ICON_PATH + "i3-white.png", selectedIconFile: ICON_PATH + "i3.png" },
+            { key: "4", text: "", iconFile: ICON_PATH + "i4-white.png", selectedIconFile: ICON_PATH + "i4.png" },
+            { key: "5", text: "", iconFile: ICON_PATH + "i5-white.png", selectedIconFile: ICON_PATH + "i5.png" },
+        ];
+
+        let tabs1, tabs2, tabs3, tabs4;
+
+        // Named styles of the Tabs in this page. USAGE: Tabs({ style: getTabsStyle("dark") })
+        const getTabsStyle = function (name) {
+
+            const styles = {
+
+                // Dark bar, white selected tab (Example 1)
+                dark: {
+                    pillBar: { color: "#141414", padding: [4, 4], gap: 8, round: 13 },
+                    tab: { fontSize: 20, textColor: White(0.8), padding: [20, 0], gap: 4, minHeight: 62 },
+                    tabHover: { color: "transparent", textColor: White(0.8) },
+                    pillActive: { textColor: Black(0.8) },
+                    pillIndicator: { color: "white", round: 13, shadow: "none", motion: 0.2 },
+                    icon: { size: 28, passiveOpacity: 1 },
+                },
+
+                // No bar, every tab has its own selected color (Example 2)
+                colorful: {
+                    pillBar: { color: "transparent", padding: [1, 1], gap: 2, round: 6 },
+                    tab: { fontSize: 20, textColor: Black(0.8), padding: [20, 0], minHeight: 48 },
+                    tabHover: { color: "transparent", textColor: Black(0.8) },
+                    pillActive: { textColor: Black(0.8) },
+                    pillIndicator: { color: "white", round: 6, shadow: "none", motion: 0.2 },
+                },
+
+                // Light gray bar (Example 3)
+                light: {
+                    pillBar: { color: "#EBEAE8", padding: [1, 1], gap: 2, round: 13 },
+                    tab: { fontSize: 20, textColor: Black(0.8), padding: [20, 0], gap: 4, minHeight: 48 },
+                    tabHover: { color: "transparent", textColor: Black(0.8) },
+                    pillActive: { textColor: Black(0.8) },
+                    pillIndicator: { color: "white", round: 13, shadow: "none", motion: 0.2 },
+                    icon: { size: 20, passiveOpacity: 1 },
+                },
+
+                // Round bar for icon only tabs (Example 4)
+                round: {
+                    pillBar: { color: "#EBEAE8", padding: [2, 2], gap: 4, round: 50 },
+                    tab: { padding: [8, 0], minHeight: 46 },
+                    tabHover: { color: "transparent" },
+                    pillIndicator: { color: "white", round: 50, shadow: "none", motion: 0.2 },
+                    icon: { size: 30, passiveOpacity: 1 },
+                },
+
+            };
+
+            return styles[name];
+
+        };
+
+        const start = function () {
+
+            page.color = "whitesmoke";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            // The page layout (top: 100, 80 between the bars)
+            ScrollArea({
+                align: "center top",
+                gap: 80,
+                padding: [0, 100],
+            });
+
+                // *** EXAMPLE 1:
+                tabs1 = Tabs({
+                    variant: "pill",
+                    width: "calc(100% - 40px)",
+                    tabs: tabList1,
+                    value: "2",
+                    style: getTabsStyle("dark"),
+                    onChange: function (self) {
+                        console.log("tabs1: " + self.value);
+                    },
+                });
+                // WHY: A fixed width bar (autoWidth: 0): the tabs stay in the middle.
+                tabs1.stripInner.css.margin = "0 auto";
+
+                // *** EXAMPLE 2:
+                tabs2 = Tabs({
+                    variant: "pill",
+                    tabs: tabList2,
+                    value: "3",
+                    style: getTabsStyle("colorful"),
+                    onChange: function (self) {
+                        console.log("tabs2: " + self.value);
+                    },
+                });
+
+                // *** EXAMPLE 3:
+                tabs3 = Tabs({
+                    variant: "pill",
+                    tabs: tabList3,
+                    style: getTabsStyle("light"),
+                    onChange: function (self) {
+                        console.log("tabs3: " + self.value);
+                    },
+                    css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the bar is as wide as the screen, its tabs scroll
+                });
+
+                // *** EXAMPLE 4:
+                tabs4 = Tabs({
+                    variant: "pill",
+                    tabs: tabList4,
+                    value: "3",
+                    style: getTabsStyle("round"),
+                    onChange: function (self) {
+                        console.log("tabs4: " + self.value);
+                    },
+                });
+
+            endGroup();
+
+        };
+
+    </script>
+</head>
+
+<body>
+</body>
+
+</html>

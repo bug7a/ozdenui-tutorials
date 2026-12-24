@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Toast</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/toast.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let isDark = 0;
+        let lblTitle, lblPosition, lblUndo, lblCopyCount;
+        const cardList = [];
+        let fileCount = 3;
+        let copyCount = 0;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+            Toast.setOptions({ theme: "light" });
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 20,
+                padding: 40,
+            });
+
+                lblTitle = Label({ text: "Toast", fontSize: 26, fontFamily: "opensans-bold", textColor: "#1B1B1A" });
+
+                // SAMPLE 1: Types
+                startCard("1. Types (success, error, warning, info, loading)");
+
+                    startButtonRow();
+                        smallButton("Success", function () { Toast.success("Changes are saved."); });
+                        smallButton("Error", function () {
+                            Toast.error("Could not connect to the server. Check your internet connection.", { titleText: "Connection error" });
+                        });
+                        smallButton("Warning", function () { Toast.warning("Only 2 products are left in stock."); });
+                        smallButton("Info", function () { Toast.info("A new version is available."); });
+                        smallButton("Loading (stays)", function () {
+                            Toast.show({ type: "loading", messageText: "Waiting for the server..." });
+                        });
+                    endGroup();
+
+                    infoLabel("Move the mouse on a toast: the time stops. The error toast stays longer (7 s).");
+
+                endCard();
+
+                // SAMPLE 2: Action
+                startCard("2. Action button (Undo)");
+
+                    lblUndo = infoLabel("Files: <b>" + fileCount + "</b>");
+
+                    startButtonRow();
+                        smallButton("Delete a file", function () {
+                            if (fileCount == 0) {
+                                Toast.warning("There are no files to delete.");
+                                return;
+                            }
+                            fileCount--;
+                            lblUndo.text = "Files: <b>" + fileCount + "</b>";
+                            Toast.show({
+                                type: "info",
+                                titleText: "File is deleted",
+                                messageText: "report-" + (fileCount + 1) + ".pdf",
+                                duration: 6000,
+                                action: {
+                                    text: "Undo",
+                                    onClick: function () {
+                                        fileCount++;
+                                        lblUndo.text = "Files: <b>" + fileCount + "</b> (restored)";
+                                    },
+                                },
+                            });
+                        });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: Promise and update
+                startCard("3. Toast.promise() and toast.update()");
+
+                    startButtonRow();
+                        smallButton("Save (works)", function () {
+                            Toast.promise(fakeRequest(1500, true), {
+                                loading: "Saving the settings...",
+                                success: function (data) { return "Saved at " + data + "."; },
+                                error: "Could not save.",
+                            });
+                        });
+                        smallButton("Save (fails)", function () {
+                            Toast.promise(fakeRequest(1500, false), {
+                                loading: "Saving the settings...",
+                                success: "Saved.",
+                                error: function (error) { return "Could not save: " + error.message; },
+                            });
+                        });
+                        smallButton("Upload with progress", function () {
+                            const toast = Toast.show({ type: "loading", titleText: "Uploading photos.zip", messageText: "0%" });
+                            let percent = 0;
+                            const timer = setInterval(function () {
+                                percent += 20;
+                                if (percent < 100) {
+                                    toast.update({ type: "loading", titleText: "Uploading photos.zip", messageText: percent + "%" });
+                                } else {
+                                    clearInterval(timer);
+                                    toast.update({ type: "success", titleText: "Upload is complete", messageText: "photos.zip (24 MB)" });
+                                }
+                            }, 500);
+                        });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 4: Same key
+                startCard("4. Same key: update instead of adding again");
+
+                    lblCopyCount = infoLabel("Press many times. Only one toast is shown, and its time starts again.");
+
+                    startButtonRow();
+                        smallButton("Copy link", function () {
+                            copyCount++;
+                            const countText = (copyCount > 1) ? " (" + copyCount + " times)" : "";
+                            Toast.show({ key: "copy", type: "success", messageText: "Link is copied." + countText });
+                        });
+                        smallButton("Without key", function () {
+                            Toast.success("Link is copied.");
+                        });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 5: Options
+                startCard("5. Position, theme and limit");
+
+                    lblPosition = infoLabel("Position: <b>" + Toast.options.position + "</b>");
+
+                    startButtonRow();
+                        Toast.POSITIONS.forEach(function (position) {
+                            smallButton(position, function () {
+                                Toast.setOptions({ position: position });
+                                lblPosition.text = "Position: <b>" + position + "</b>";
+                                Toast.info("Toasts are shown here now.");
+                            });
+                        });
+                    endGroup();
+
+                    startButtonRow();
+                        smallButton("Dark / light theme", function () {
+                            isDark = (isDark) ? 0 : 1;
+                            setPageTheme();
+                            Toast.info("Theme: " + ((isDark) ? "dark" : "light"));
+                        });
+                        smallButton("Show 8 (max 5)", function () {
+                            for (let i = 1; i <= 8; i++) {
+                                Toast.info("Message " + i, { duration: 8000 });
+                            }
+                        });
+                        smallButton("Sticky (duration: 0)", function () {
+                            Toast.warning("This toast stays until you close it.", { duration: 0 });
+                        });
+                        smallButton("Close all", function () { Toast.closeAll(); });
+                    endGroup();
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // A request that ends after ms.
+        const fakeRequest = function (ms, isOk) {
+            return new Promise(function (resolve, reject) {
+                setTimeout(function () {
+                    if (isOk) resolve(new Date().toLocaleTimeString("en-GB"));
+                    else reject(new Error("The server is busy"));
+                }, ms);
+            });
+        };
+
+        const setPageTheme = function () {
+            Toast.setOptions({ theme: (isDark) ? "dark" : "light" });
+            page.color = (isDark) ? "#0D0D0D" : "#F4F5F2";
+            lblTitle.textColor = (isDark) ? "#FFFFFF" : "#1B1B1A";
+            cardList.forEach(function (card) {
+                card.color = (isDark) ? "#1A1A19" : "white";
+                card.borderColor = (isDark) ? White(0.1) : Black(0.1);
+                card.titleLabel.textColor = (isDark) ? White(0.5) : Black(0.45);
+            });
+        };
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            const card = VGroup({
+                width: 640,
+                height: "auto",
+                align: "left top",
+                gap: 12,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: "100%" },
+            });
+            card.titleLabel = Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+            cardList.push(card);
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        const startButtonRow = function () {
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1 });
+        };
+
+        // A button of the sample (SmartButton, its gray)
+        const smallButton = function (text, onClick) {
+            return SmartButton({ labelText: text, onClick: onClick });
+        };
+
+        const infoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 13,
+                textColor: Black(0.6),
+            });
+        };
+
+    </script>
+
+</head>
+
+<body></body>
+
+</html>
