@@ -5,6 +5,7 @@
 
 const SAMPLE_ORDER_COUNT = 40;
 const SAMPLE_SEEDED_KEY = "flowerShop.seeded";
+const SAMPLE_VERSION = 2;
 
 const FlowerSamples = {};
 
@@ -42,11 +43,14 @@ FlowerSamples.createRandom = function (seed) {
     };
 };
 
-FlowerSamples.pickStatus = function (daysAgo, nextRandom) {
+// The status follows the delivery day: only an order whose day has come can be delivered.
+FlowerSamples.pickStatus = function (date, deliveryDate, nextRandom) {
+    const today = FlowerStore.todayKey();
     if (nextRandom() < 0.08) return "cancelled";
-    if (daysAgo > 3) return "delivered";
-    if (daysAgo > 0) return nextRandom() < 0.5 ? "ready" : "delivered";
-    return "new";
+    if (deliveryDate < today) return "delivered";
+    if (deliveryDate == today) return nextRandom() < 0.5 ? "ready" : "delivered";
+    if (date == today) return "new";
+    return nextRandom() < 0.5 ? "new" : "ready";
 };
 
 FlowerSamples.makeItems = function (nextRandom) {
@@ -69,14 +73,14 @@ FlowerSamples.makeOrders = function () {
         // WHY: the first 2 orders are from today, so the newest bar of the chart is never empty.
         const daysAgo = i < 2 ? 0 : Math.floor(nextRandom() * SALES_DAYS);
         const date = FlowerStore.addDays(today, -daysAgo);
-        const deliveryDelay = Math.floor(nextRandom() * 4);
+        const deliveryDate = FlowerStore.addDays(date, Math.floor(nextRandom() * 4));
         const note = FlowerSamples.notes[Math.floor(nextRandom() * FlowerSamples.notes.length)];
         orders.push({
             date: date,
-            deliveryDate: FlowerStore.addDays(date, deliveryDelay),
+            deliveryDate: deliveryDate,
             customer: FlowerSamples.customers[Math.floor(nextRandom() * FlowerSamples.customers.length)],
             items: FlowerSamples.makeItems(nextRandom),
-            status: FlowerSamples.pickStatus(daysAgo, nextRandom),
+            status: FlowerSamples.pickStatus(date, deliveryDate, nextRandom),
             note: note,
             sample: 1,
         });
@@ -86,13 +90,21 @@ FlowerSamples.makeOrders = function () {
 
 // The first open only: an empty store gets the samples once. After that the flag keeps them away,
 // also when every order is deleted.
+// WHY: version 1 of the samples had delivered orders with a delivery day still to come. A store that still holds
+//      them gets the samples of this version once; the orders of the shop stay, and cleared samples stay away.
 FlowerSamples.addIfFirstOpen = function (store) {
-    if (basic.storage.has(SAMPLE_SEEDED_KEY)) return 0;
-    if (store.loadOrders().length == 0) {
+    const seededVersion = basic.storage.load(SAMPLE_SEEDED_KEY);
+    if (seededVersion === null) {
+        if (store.loadOrders().length == 0) FlowerSamples.makeOrders().forEach(store.addOrder);
+        basic.storage.save(SAMPLE_SEEDED_KEY, SAMPLE_VERSION);
+        return 1;
+    }
+    if (seededVersion < SAMPLE_VERSION && FlowerSamples.countIn(store) > 0) {
+        FlowerSamples.clearFrom(store);
         FlowerSamples.makeOrders().forEach(store.addOrder);
     }
-    basic.storage.save(SAMPLE_SEEDED_KEY, 1);
-    return 1;
+    basic.storage.save(SAMPLE_SEEDED_KEY, SAMPLE_VERSION);
+    return 0;
 };
 
 FlowerSamples.countIn = function (store) {

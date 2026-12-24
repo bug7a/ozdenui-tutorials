@@ -133,8 +133,9 @@ const start = function () {
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 16, clipContent: 0, css: { maxWidth: PAGE_MAX_WIDTH + "px" } });
             App.createHeader();
             App.createTiles();
-            App.createChartCard();
+            // WHY: the orders are the first thing to work with, so they start on the first screen, over the chart.
             App.createOrdersCard();
+            App.createChartCard();
             App.createFooter();
         endGroup();
     endGroup();

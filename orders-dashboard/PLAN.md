@@ -29,8 +29,8 @@ added to step 5. Next: step 6.
 ## Step 2: The page layout (plain objects, no data yet)
 - A header with the shop name "Flower Shop" and a button on the right: "New order".
 - Under it, a row of 3 stat tiles: **Sales (30 days)**, **Orders (30 days)**, **Average order**.
-- Under the tiles, a chart area for the last 30 days.
-- Under the chart, the orders table area.
+- Under the tiles, the orders table area, so the first orders are on the first screen.
+- Under the orders, a chart area for the last 30 days.
 - Build these with `Box`, `Label`, `HGroup` and `VGroup`. For now the content is placeholder text.
 - **To look at:** check.js pictures at 1200 px (the main screen) and at 390 px (everything stacks into
   one column, no text cut off).
@@ -64,6 +64,11 @@ added to step 5. Next: step 6.
   Set a flag (`flowerShop.seeded`) so the samples never come back after you delete your data.
   Sample orders carry `sample: 1`. They're made from a fixed seed, so they're the same on every
   computer, and the first 2 orders are always from today.
+- A sample's status follows its delivery day. Before that day it's New or Ready, on the day it's Ready
+  or Delivered, and after it it's Delivered (a few are Cancelled at any time).
+- The flag holds the version of the samples (now 2). A store that still has version 1 samples, which
+  could be Delivered before their delivery day, gets the new samples once. Your own orders stay, and
+  cleared samples stay away.
 - A small "Clear sample data" button in the footer. It asks again before it deletes, and it removes
   only the sample orders, never the ones you add.
 - **To look at:** the first open fills the store with 40 orders. A reload doesn't add them a second time.
@@ -82,6 +87,8 @@ added to step 5. Next: step 6.
 - **Details:** a click on a row (or Enter on the selected row) opens a `SidePanel` at the right
   (`app/order-details.js`): the customer, the order date and the delivery day ("Today", "Tomorrow",
   "Sunday, Dec 27"), each item with count × price and its line total, the total, the note, and the status.
+  The panel has no backdrop, so the table stays clickable: a click on another row shows that order in the
+  open panel. It closes with its × or Escape.
 - **Status buttons** in the panel, one for each other status: the usual next step is the main
   (cyan) button (New → "Mark as ready", Ready → "Mark as delivered"), going backwards says "Back to …",
   and "Cancel order" asks again before it cancels. A cancelled order has one button: "Take the order back"

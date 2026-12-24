@@ -168,6 +168,8 @@ OrderDetails.create = function (store, options) {
         panelSize: DETAILS_PANEL_WIDTH,
         titleText: "Order details",
         ariaLabel: "Order details",
+        // WHY: no backdrop, so a click on another row of the table opens that order while the panel is open.
+        showBackdrop: 0,
         onClose: function () {
             if (options.onClose) options.onClose();
         },

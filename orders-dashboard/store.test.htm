@@ -94,11 +94,35 @@
         StoreTest.check("the first open adds 40 sample orders", orders.length == 40);
         const firstDay = FlowerStore.addDays(FlowerStore.todayKey(), -29);
         StoreTest.check("all samples are in the last 30 days", orders.every(function (o) { return o.date >= firstDay; }));
+        const today = FlowerStore.todayKey();
+        StoreTest.check("no sample is delivered before its delivery day", orders.every(function (o) {
+            return o.status != "delivered" || o.deliveryDate <= today;
+        }));
         FlowerSamples.addIfFirstOpen(store);
         StoreTest.check("a second open adds nothing", store.loadOrders().length == 40);
         FlowerSamples.clearFrom(store);
         FlowerSamples.addIfFirstOpen(store);
         StoreTest.check("after clearing, the samples do not come back", store.loadOrders().length == 0);
+
+        // The samples of version 1 in a store: they are replaced once, an order of the shop stays.
+        const oldSample = StoreTest.makeOrder(today, "Old sample", [{ name: "Tulip", count: 1, price: 2 }], "delivered");
+        oldSample.deliveryDate = FlowerStore.addDays(today, 1);
+        oldSample.sample = 1;
+        store.addOrder(oldSample);
+        store.addOrder(StoreTest.makeOrder(today, "Own order", [{ name: "Tulip", count: 2, price: 2 }], "new"));
+        basic.storage.save(TEST_SEEDED_KEY, 1);
+        FlowerSamples.addIfFirstOpen(store);
+        const upgraded = store.loadOrders();
+        StoreTest.check("old samples are replaced by 40 new ones", FlowerSamples.countIn(store) == 40 && !upgraded.some(function (o) { return o.customer == "Old sample"; }));
+        StoreTest.check("the own order stays through the replacement", upgraded.some(function (o) { return o.customer == "Own order"; }));
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("the replacement happens only once", store.loadOrders().length == 41);
+
+        // Version 1 with the samples cleared: nothing comes back.
+        FlowerSamples.clearFrom(store);
+        basic.storage.save(TEST_SEEDED_KEY, 1);
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("cleared old samples do not come back", FlowerSamples.countIn(store) == 0);
 
         basic.storage.remove(TEST_ORDERS_KEY);
         // WHY: the seeded flag is shared with the app: put back what it was before the test.
