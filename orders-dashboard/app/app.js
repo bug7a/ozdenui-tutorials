@@ -66,8 +66,7 @@ App.createHeader = function () {
             App.lblToday = Label({ text: "", fontSize: 14, textColor: App.colors.softText });
         endGroup();
         HGroup({ hug: 1, clipContent: 0 });
-            // The form comes in step 8: until then the button is shown but can not be pressed.
-            App.btnNewOrder = SmartButton({ tone: "cyan", labelText: "New order", enabled: 0 });
+            App.btnNewOrder = SmartButton({ tone: "cyan", labelText: "New order", onClick: App.openNewOrder });
         endGroup();
     endGroup();
 };
@@ -171,6 +170,17 @@ App.openOrder = function (order) {
     App.details.open(order);
 };
 
+// The form is made again at every open: a new order starts empty.
+App.openNewOrder = function () {
+    App.newOrderForm = NewOrderForm.open(App.store, { onSave: App.onOrderSaved });
+};
+
+// The order is in the store already: the table, the cards and the chart read it with the others.
+App.onOrderSaved = function (order) {
+    App.refresh();
+    Toast.success("Order of " + order.customer + " saved: " + FlowerStore.formatMoney(FlowerStore.orderTotal(order)));
+};
+
 const start = function () {
 
     page.color = App.colors.ground;
@@ -210,6 +220,25 @@ window.checkViews = {
         App.scrollArea.scrollToObject(App.ordersCard);
         App.orders.tabs.setValue("delivered");
         App.orders.table.search("rose");
+    },
+    newOrder: function () {
+        App.openNewOrder();
+    },
+    newOrderMissing: function () {
+        App.openNewOrder();
+        const form = App.newOrderForm;
+        form.itemRows[0].nameField.setValue("Red rose");
+        form.dialog.getButton("save").press();
+    },
+    newOrderTyped: function () {
+        App.openNewOrder();
+        const form = App.newOrderForm;
+        form.customerField.setValue("Ada Lindqvist");
+        form.itemRows[0].nameField.setValue("Red rose");
+        form.itemRows[0].countField.setValue("12");
+        form.itemRows[0].priceField.setValue("3.5");
+        // WHY: setValue() does not call onChange (as typing does); inputFunc() is what a key runs.
+        form.itemRows[0].priceField.inputFunc();
     },
     details: function () {
         const newest = App.orders.table.getRows()[0];

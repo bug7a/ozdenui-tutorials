@@ -7,8 +7,8 @@ OzdenUI (the web kit, basic.js), with no server and no build step.
 Each step ends with something you can look at. Run `node _basic/tools/check.js` after every step
 that changes code, and look at the pictures in `.check/`.
 
-**Progress:** steps 1 to 7 are done (2026-12-24), with the status filter and the details panel
-added to step 5, and the cards of step 6 changed at your request. Next: step 8.
+**Progress:** steps 1 to 9 are done (2026-12-24), with the status filter and the details panel
+added to step 5, and the cards of step 6 and the form of step 8 changed at your request. Next: step 10.
 
 **Corrections from the installed docs (step 1):** the kit's default table is `DataTable`
 (`SmartTable` is for millions of rows), so step 5 uses `DataTable`. The kit has `NumberField` and
@@ -128,28 +128,34 @@ added to step 5, and the cards of step 6 changed at your request. Next: step 8.
 - **To look at:** 30 bars, with today on the right. The tallest bar matches the biggest day in the data.
 
 ## Step 8: The "New order" dialog
-- The "New order" button opens a `Dialog` with a form:
-  - Order date: `DatePicker`, today by default
-  - Delivery day: `DatePicker`, today by default, not before the order date
+(Changed at your request: the form has only the customer, the items and the delivery day.)
+- The "New order" button opens a `Dialog` (`app/new-order-form.js`), made again at every open so it
+  starts empty:
   - Customer: `TextField`, required
-  - Items: a list of rows. Each row has a name (`TextField`), a count (`NumberField`, ≥ 1), a price
-    (`CurrencyField`, ≥ 0) and a remove button. Under the list, "Add item" adds a
-    row. It starts with one empty row, and at least one row is required.
-  - The running total under the items (sum of count × price), updated as you type
-  - Status: `SelectBox`, "new" by default
-  - Note: `TextAreaField`, optional
-- Buttons: "Cancel" and "Save". Enter saves, Escape cancels (the dialog's own keys).
-- Errors show next to the field. Save stays disabled until the form is valid.
-- **To look at:** open the dialog, try to save an empty form (you see errors), add two items and see
-  the total change, then save.
+  - Items: one row per item, with a name (`TextField`), a count (`NumberField`, whole number, 1 by
+    default) and a price each (`CurrencyField`, `$`, 0 or more). "+ Add item" adds a row, and
+    "Remove" takes one away (hidden while there's only one row). A row with nothing typed in it is
+    left out.
+  - Each row's title shows its line total ("Item 1 · $42.00"), and the **Total** under the items
+    follows every key you press.
+  - Delivery day: `DatePicker`, today by default. Days before today can't be chosen.
+- The order date is today, and the status is New. There are no fields for them, or for a note.
+- **What's missing:** Save stays pressable. If something is missing, it keeps the dialog open and
+  writes every missing thing by name above the buttons ("Still missing: the customer's name ·
+  item 1: a price"), and the cursor goes to the first one. After that first try, the list follows
+  your typing and empties when the form is complete.
+- Buttons: "Cancel" and "Save order". Escape closes. A click beside the dialog doesn't, so a stray
+  click can't throw away what you typed.
+- **To look at:** open the form, press Save with only an item name (you see the list), type
+  12 × $3.50 (the total says $42.00), add and remove a row, then save.
 
 ## Step 9: Wire it together
-- Save → `addOrder()` → the table, the tiles and the chart all refresh from the store. Then the
-  dialog closes and a `Toast` says "Order saved".
-- `App.refresh()` (made in step 6) redraws all three from the store, and nothing keeps its own copy of
-  the data.
-- **To look at:** add an order dated today. It appears at the top of the table, today's bar gets
-  taller and the tiles change. Reload the page and it's all still there.
+- Save → `store.addOrder()`, which writes the order to `localStorage` at once, so it's still there
+  after the page is closed → `App.refresh()` → the table, the cards and the chart read it with the
+  other orders. The dialog closes and a `Toast` says "Order of Ada Lindqvist saved: $42.00".
+- **To look at (tested):** a saved order of 3 × $2 plus 1 × $12, delivered in 2 days, closed the
+  dialog, showed up in the table, raised Orders today from 2 to 3 ($75 → $93), was saved with both
+  items and the right delivery day, and was still in the store and the table after a reload.
 
 ## Step 10: Final check
 - `node _basic/tools/check.js` passes with no lines to fix, at 390 px and at 1200 px.
@@ -188,3 +194,7 @@ added to step 5, and the cards of step 6 changed at your request. Next: step 8.
     orders that aren't cancelled, counted on the order date, as in the chart. Whether an order has
     been delivered or paid doesn't matter, since the store doesn't record payment. "Last 7 days" is
     today and the 6 days before, and the comparison is the 7 days before those.
+13. **The form (step 8):** the order date is always today and a new order is always New, since you
+    didn't ask for those fields. A note can't be typed yet. Save tells what's missing instead of being
+    disabled, because a gray button can't say why. Only a saved order is kept: what's typed in an
+    open form is lost if the page is closed before Save.
