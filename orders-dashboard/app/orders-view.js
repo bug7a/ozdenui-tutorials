@@ -41,7 +41,14 @@ OrdersView.toRow = function (order) {
         items: OrdersView.summarizeItems(order.items),
         total: FlowerStore.orderTotal(order),
         status: order.status,
+        statusOrder: OrdersView.toStatusOrder(order.status),
     };
+};
+
+// WHY "1 new", "2 ready"...: the Status column sorts on it in the order of the work (not a, b, c), and the search
+//     still finds the word.
+OrdersView.toStatusOrder = function (status) {
+    return (ORDER_STATUSES.indexOf(status) + 1) + " " + status;
 };
 
 // It starts empty: view.refresh(orders) fills it, with the same list the cards and the chart get.
@@ -60,8 +67,8 @@ OrdersView.create = function (store, options) {
         cell.label.plainText = FlowerStore.formatMoney(value);
     };
 
-    const createStatusCell = function (cell, status) {
-        OrdersView.createStatusPill(status);
+    const createStatusCell = function (cell, value, row) {
+        OrdersView.createStatusPill(row.data.status);
     };
 
     const countByStatus = function (orders) {
@@ -122,15 +129,21 @@ OrdersView.create = function (store, options) {
         // WHY: the table keeps its search box under 60% of its width; 180 px fits that on a phone too.
         searchParams: { placeholder: "Search orders", width: 180 },
         // WHY: on a phone only Customer, Total and Status fit; the hidden columns still sort and search.
+        // WHY sortable: 1 on each: a column of DataTable does not sort unless it says so (its default is 0).
+        //     Items does not sort: "12 × Red rose, 1 × Glass vase" has no order a reader would expect.
+        // WHY the widths: a sortable title needs its text (13 px), 20 px of padding, a 4 px gap and its 16 px arrow:
+        //     measured, Customer 71 + 40 = 111, Delivery and Ordered 61 + 40 = 101, Status 88, Total 82. Beside the
+        //     chart the table is about 750 px wide (the six columns need 732); on a phone 330 (Customer, Total,
+        //     Status need 322).
         columns: [
-            { key: "date", title: "Ordered", width: 110, hideBelow: 600 },
-            { key: "deliveryDate", title: "Delivery", width: 110, hideBelow: 480 },
-            { key: "customer", title: "Customer", minWidth: 110 },
-            // WHY: beside the chart the table is about 750 px wide; the six columns need 730.
-            { key: "items", title: "Items", minWidth: 200, hideBelow: 730, sortable: 0 },
-            { key: "total", title: "Total", type: "number", width: 90, align: "right" },
-            { key: "status", title: "Status", width: 110, createView: createStatusCell },
+            { key: "date", title: "Ordered", width: 108, hideBelow: 600, sortable: 1 },
+            { key: "deliveryDate", title: "Delivery", width: 112, hideBelow: 480, sortable: 1 },
+            { key: "customer", title: "Customer", minWidth: 116, sortable: 1 },
+            { key: "items", title: "Items", minWidth: 190, hideBelow: 730, sortable: 0 },
+            { key: "total", title: "Total", type: "number", width: 96, align: "right", sortable: 1 },
+            { key: "statusOrder", title: "Status", width: 110, createView: createStatusCell, sortable: 1 },
         ],
+        style: { titleCell: { fontSize: 13, gap: 4 } },
         rows: [],
         sortKey: "date",
         sortDirection: "desc",

@@ -70,6 +70,8 @@ App.applyTileSize = function () {
     const isNarrow = App.isNarrow();
     const size = isNarrow ? App.tileSizes.narrow : App.tileSizes.wide;
     App.tilesRow.gap = size.gap;
+    // WHY: on a phone the table needs the room: its Customer title and its sort arrow fit with 12 px.
+    if (App.ordersCard) App.ordersCard.padding = size.padding;
     App.tiles().forEach(function (tile) {
         tile.padding = size.padding;
         tile.css = { minWidth: size.minWidth };
@@ -249,6 +251,7 @@ const start = function () {
             App.createFooter();
         endGroup();
     endGroup();
+    App.applyTileSize(); // WHY again: the orders card exists only now
 
     // A status changed in the details panel: everything is read again from the same orders.
     App.details = OrderDetails.create(App.store, { onStatusChange: App.refresh });
@@ -295,6 +298,15 @@ window.checkViews = {
         form.itemRows[0].priceField.setValue("3.5");
         // WHY: setValue() does not call onChange (as typing does); inputFunc() is what a key runs.
         form.itemRows[0].priceField.inputFunc();
+    },
+    // A click on the title Total, where the mouse would click it: the most expensive order comes first.
+    sortedByTotal: function () {
+        App.scrollArea.scrollToObject(App.ordersCard);
+        const titleCell = App.orders.table.titleCells.find(function (cell) { return cell.column.key == "total"; });
+        const rect = titleCell.elem.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        hit.click();
+        hit.click();
     },
     searchNoMatch: function () {
         App.scrollArea.scrollToObject(App.ordersCard);

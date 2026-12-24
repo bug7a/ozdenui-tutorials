@@ -77,8 +77,16 @@ added to step 5, and the cards of step 6 and the form of step 8 changed at your 
 - `DataTable` (`app/orders-view.js`) with the columns: Ordered, Delivery, Customer, Items, Total, Status.
 - Items shows a short summary ("12 × Red rose, 1 × Glass vase"). Total is `orderTotal(order)`,
   right-aligned with 2 decimals. The dates show as "Dec 24" but sort by the real day.
-- Newest first by default. Every column except Items sorts with a click. The table's own search box
-  searches the customer, the items and the status.
+- Newest first by default. Every column except Items sorts with a click (the first click A→Z / low→high,
+  the second the other way). The table's own search box searches the customer, the items and the status.
+  - **Correction (after step 10):** the first version did *not* sort on a click. A `DataTable`
+    column sorts only with `sortable: 1`, and its default is 0. I read the example in the docs as the
+    default and never clicked a title to check. Now every column but Items has `sortable: 1`.
+  - Status sorts in the order of the work (New, Ready, Delivered, Cancelled), not alphabetically. Its
+    column value is "1 new", "2 ready" and so on, so the search still finds the word.
+  - The sort arrows made room tight, so the titles are 13 px, and the widths were measured to hold each
+    title and its arrow: 732 px beside the chart, 322 px on a phone (Customer, Total, Status).
+  - Items doesn't sort: "12 × Red rose, 1 × Glass vase" has no order a reader would expect.
 - Status is a small colored pill (`createView` of the column).
 - **Status filter:** pill `Tabs` over the table: All, New, Ready, Delivered, Cancelled, each with its
   count. It works together with the search (`setRowFilter`).
@@ -95,7 +103,9 @@ added to step 5, and the cards of step 6 and the form of step 8 changed at your 
   (to New). A change saves at once (`store.setStatus`), redraws the panel, and updates the row and the
   tab counts. Sorting, search and filter stay as they were.
 - Empty states: "No orders yet. Click New order to add one." and "No orders match."
-- **To look at:** the 40 sample rows show up. Sorting by Total and by Delivery works. The Delivered tab
+- **To look at:** the 40 sample rows show up. Each sortable title, clicked twice where a mouse would
+  click it, puts all 40 rows in order and then in reverse (tested after step 10; the checker view
+  `sortedByTotal` repeats it for Total). The Delivered tab
   plus a search for "rose" leaves 6 orders. A click opens the panel, and "Mark as ready" changes the pill
   in the panel, the row and the counts of New and Ready.
 
