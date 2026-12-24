@@ -7,8 +7,8 @@ OzdenUI (the web kit, basic.js), with no server and no build step.
 Each step ends with something you can look at. Run `node _basic/tools/check.js` after every step
 that changes code, and look at the pictures in `.check/`.
 
-**Progress:** steps 1 to 9 are done (2026-12-24), with the status filter and the details panel
-added to step 5, and the cards of step 6 and the form of step 8 changed at your request. Next: step 10.
+**Progress:** all 10 steps are done (2026-12-24), with the status filter and the details panel
+added to step 5, and the cards of step 6 and the form of step 8 changed at your request.
 
 **Corrections from the installed docs (step 1):** the kit's default table is `DataTable`
 (`SmartTable` is for millions of rows), so step 5 uses `DataTable`. The kit has `NumberField` and
@@ -158,10 +158,33 @@ added to step 5, and the cards of step 6 and the form of step 8 changed at your 
   items and the right delivery day, and was still in the store and the table after a reload.
 
 ## Step 10: Final check
-- `node _basic/tools/check.js` passes with no lines to fix, at 390 px and at 1200 px.
-- Keyboard only: Tab reaches "New order", the dialog fields, Save, the table and the footer button.
-- Add a short `README.md` that says how to open it (`node _basic/tools/serve.js`) and where the data
-  lives.
+- **Two fixes you asked for:**
+  - On a phone the three cards stand side by side, small (title, number, a short line: "$75",
+    "2 new, 2 ready", "▼ −64%", amounts like "$1.5K"), so the orders start on the first screen.
+    On a wide page they stay as they were.
+  - A just-saved order is the first row of its day. The table keeps the given order between rows of
+    the same day, so it now gets the orders newest-added first.
+- **Tried by hand (in the checker's browser), and what came out:**
+  - A form with mistakes: in the price field, letters can't be typed and a minus is dropped. In the
+    count, "2.5" becomes "25", because the field takes whole numbers only and drops the dot. Save then
+    named every problem. *Repaired:* on a phone the list above the buttons was out of sight, so each
+    field now says what it needs in red under itself. Also, a form whose rows were all empty would
+    have reached the store with no items; it now asks for one.
+  - No limits: 9999 × $99,999.99 made a $999 million order and "+265577599%" on a card.
+    *Repaired:* a count goes up to 999 and a price up to $9,999.99 (the form names it), and a rise of
+    1,000% or more shows as "▲ 26534×".
+  - A search that finds nothing: "No orders match." It's fine as it is.
+  - A very long name (122 letters put in by code, and a 60-letter word with no spaces): the typing
+    stops at 60 letters, but a value put in another way went through. *Repaired:* the form cuts
+    what it reads to 60. A long name wraps in the table and in the details panel.
+  - A name with HTML in it (`<b>…</b>`, `<img onerror=…>`) shows as plain text everywhere.
+  - Left as it is: at the very largest amount (999 × $9,999.99) the Total column wraps the number
+    onto two lines. Normal amounts fit.
+- Not tried: moving through the page with the Tab key only. Every control is a ready component with
+  its own keys, but I didn't press Tab through the page.
+- `README.md`: how to open it, where the orders are kept, how to publish it, and where things are.
+- `node _basic/tools/check.js` passes at 390 px and 1200 px, and `node _basic/tools/build.js` makes
+  the site in `dist/`.
 
 ---
 

@@ -1,8 +1,9 @@
 "use strict";
 
 // The form of a new order in a dialog: the customer, the items (a name, a count, a price each), the delivery day.
-// The total follows the typing. Save says what is missing, by name, and after that first try the list follows the
-// typing too. A saved order goes into the store at once (localStorage), so it is there after the page is closed.
+// The total follows the typing. Save says what is missing, by name: in a list above the buttons and in red under
+// each field that needs something; after that first try both follow the typing. A count goes up to 999, a price
+// up to $9,999.99. A saved order goes into the store at once (localStorage), so it is there after the page is closed.
 // The order date is today and the status is "new".
 
 const NEW_ORDER_DIALOG_WIDTH = 600;
@@ -10,8 +11,17 @@ const ITEM_NAME_MIN_WIDTH = 200;
 const ITEM_COUNT_WIDTH = 100;
 const ITEM_PRICE_WIDTH = 150;
 const TEXT_MAX_LENGTH = 60;
+const MAX_ITEM_COUNT = 999;
+const MAX_ITEM_PRICE = 9999.99;
+const PRICE_MAX_LENGTH = 8; // "9,999.99"
+const FIELD_ERROR_COLOR = "#C0392B";
 
 const NewOrderForm = {};
+
+// LABEL: what a field needs, in red under it; hidden until Save was tried
+NewOrderForm.createFieldError = function () {
+    return Label({ text: "", width: "100%", visible: 0, fontSize: 13, bold: 1, textColor: FIELD_ERROR_COLOR, css: { whiteSpace: "normal" } });
+};
 
 // USAGE: NewOrderForm.open(store, { onSave: function (order) { } });
 NewOrderForm.open = function (store, options) {
@@ -20,8 +30,9 @@ NewOrderForm.open = function (store, options) {
 
     // *** PRIVATE FUNCTIONS:
 
+    // WHY the cut: maxLength stops the typing, but a value can still come in another way (a paste in some browsers).
     const readText = function (field) {
-        return String(field.getValue() || "").trim();
+        return String(field.getValue() || "").trim().slice(0, TEXT_MAX_LENGTH);
     };
 
     const readCount = function (row) {
@@ -47,45 +58,61 @@ NewOrderForm.open = function (store, options) {
         return count * price;
     };
 
-    // What is missing, in words: ["the customer's name", "item 2: a price"]
-    const findMissing = function () {
-        const missing = [];
-        if (readText(form.customerField) === "") missing.push("the customer's name");
-        const filledRows = form.itemRows.filter(function (row) { return !isRowEmpty(row); });
-        if (filledRows.length == 0) missing.push("at least one item (a name and a price)");
+    // What one item needs: [{ field, text }]. The only empty row of the form needs a name and a price.
+    const findRowProblems = function (row) {
+        const problems = [];
+        if (isRowEmpty(row) && form.itemRows.length > 1) return problems;
+        const count = readCount(row);
+        const price = row.priceField.getValueAsNumber();
+        if (readText(row.nameField) === "") problems.push({ field: row.nameField, text: "a name" });
+        if (!Number.isInteger(count) || count < 1) problems.push({ field: row.countField, text: "a count of 1 or more" });
+        if (count > MAX_ITEM_COUNT) problems.push({ field: row.countField, text: "a count up to " + MAX_ITEM_COUNT });
+        if (price === null) problems.push({ field: row.priceField, text: "a price" });
+        if (price > MAX_ITEM_PRICE) problems.push({ field: row.priceField, text: "a price up to " + FlowerStore.formatMoney(MAX_ITEM_PRICE) });
+        return problems;
+    };
+
+    // Everything the form needs, in the order of the form: [{ field, text, row }]
+    const findProblems = function () {
+        const problems = [];
+        if (readText(form.customerField) === "") problems.push({ field: form.customerField, text: "the customer's name" });
         form.itemRows.forEach(function (row, index) {
-            if (isRowEmpty(row)) return;
-            const label = "item " + (index + 1) + ": ";
-            const count = readCount(row);
-            if (readText(row.nameField) === "") missing.push(label + "a name");
-            if (!Number.isInteger(count) || count < 1) missing.push(label + "a count of 1 or more");
-            if (row.priceField.getValueAsNumber() === null) missing.push(label + "a price");
+            findRowProblems(row).forEach(function (problem) {
+                problems.push({ field: problem.field, text: "item " + (index + 1) + ": " + problem.text, row: row, rowText: problem.text });
+            });
         });
-        if (!form.deliveryPicker.value) missing.push("the delivery day");
-        return missing;
-    };
-
-    // The first field that needs something, for the focus after a Save that can not save.
-    const findFirstMissingField = function () {
-        if (readText(form.customerField) === "") return form.customerField;
-        for (const row of form.itemRows) {
-            if (isRowEmpty(row) && form.itemRows.length > 1) continue;
-            if (readText(row.nameField) === "") return row.nameField;
-            const count = readCount(row);
-            if (!Number.isInteger(count) || count < 1) return row.countField;
-            if (row.priceField.getValueAsNumber() === null) return row.priceField;
+        // WHY: with more rows every empty one is skipped; when all of them are empty the order has no item at all.
+        const hasItem = form.itemRows.some(function (row) { return !isRowEmpty(row); });
+        if (!hasItem && form.itemRows.length > 1) {
+            const firstRow = form.itemRows[0];
+            problems.push({ field: firstRow.nameField, text: "at least one item", row: firstRow, rowText: "a name and a price" });
         }
-        return null;
+        if (!form.deliveryPicker.value) problems.push({ field: null, text: "the delivery day" });
+        return problems;
     };
 
-    const showMissing = function () {
-        const missing = findMissing();
-        if (missing.length == 0) {
+    // WHY at the fields too: on a phone the list above the buttons is out of sight while the cursor is at the top.
+    const showProblemsAtFields = function (problems) {
+        const customerProblem = problems.find(function (p) { return p.field == form.customerField; });
+        form.lblCustomerError.text = customerProblem ? "Needed: " + customerProblem.text : "";
+        form.lblCustomerError.visible = !!customerProblem;
+        form.itemRows.forEach(function (row) {
+            const texts = problems.filter(function (p) { return p.row == row; }).map(function (p) { return p.rowText; });
+            row.lblError.text = texts.length ? "Needed: " + texts.join(", ") : "";
+            row.lblError.visible = texts.length > 0;
+        });
+    };
+
+    const showProblems = function () {
+        const problems = findProblems();
+        showProblemsAtFields(problems);
+        if (problems.length == 0) {
             form.dialog.setStatus("", "info");
-            return missing;
+            return problems;
         }
-        form.dialog.setStatus("Still missing: " + missing.join(" · "), "error");
-        return missing;
+        const texts = problems.map(function (p) { return p.text; });
+        form.dialog.setStatus("Still missing: " + texts.join(" · "), "error");
+        return problems;
     };
 
     // Every change: the total again, and the missing list again once Save was tried.
@@ -97,7 +124,7 @@ NewOrderForm.open = function (store, options) {
             row.lblLine.text = "Item " + (index + 1) + (lineTotal(row) ? " · " + FlowerStore.formatMoney(FlowerStore.roundMoney(lineTotal(row))) : "");
             row.btnRemove.visible = form.itemRows.length > 1;
         });
-        if (form.hasTriedSave) showMissing();
+        if (form.hasTriedSave) showProblems();
     };
 
     const removeItemRow = function (row) {
@@ -120,14 +147,15 @@ NewOrderForm.open = function (store, options) {
                 endGroup();
                 row.countField = NumberField({
                     width: ITEM_COUNT_WIDTH, titleText: "COUNT", placeholder: "1", value: "1",
-                    maxLength: 4, allowNegative: 0, allowDecimal: 0, onChange: onFormChange,
+                    maxLength: String(MAX_ITEM_COUNT).length, allowNegative: 0, allowDecimal: 0, onChange: onFormChange,
                 });
                 row.priceField = CurrencyField({
                     width: ITEM_PRICE_WIDTH, titleText: "PRICE EACH", placeholder: "0.00",
-                    allowNegative: 0, showUnit: 1, unitText: CURRENCY, onChange: onFormChange,
+                    maxLength: PRICE_MAX_LENGTH, allowNegative: 0, showUnit: 1, unitText: CURRENCY, onChange: onFormChange,
                 });
                 row.btnRemove = SmartButton({ styleName: "ozden4", labelText: "Remove", onClick: function () { removeItemRow(row); } });
             endGroup();
+            row.lblError = NewOrderForm.createFieldError();
         endGroup();
         form.itemRows.push(row);
         return row;
@@ -146,11 +174,14 @@ NewOrderForm.open = function (store, options) {
     const createContent = function () {
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 16, clipContent: 0 });
 
-            form.customerField = TextField({
-                width: "100%", titleText: "CUSTOMER", placeholder: "Name of the customer",
-                maxLength: TEXT_MAX_LENGTH, required: 1, requiredText: "The customer's name is needed",
-                onChange: onFormChange,
-            });
+            VGroup({ width: "100%", height: "auto", align: "left top", gap: 4, clipContent: 0 });
+                form.customerField = TextField({
+                    width: "100%", titleText: "CUSTOMER", placeholder: "Name of the customer",
+                    maxLength: TEXT_MAX_LENGTH, required: 1, requiredText: "The customer's name is needed",
+                    onChange: onFormChange,
+                });
+                form.lblCustomerError = NewOrderForm.createFieldError();
+            endGroup();
 
             createSectionTitle("Items");
             form.itemsBox = VGroup({ width: "100%", height: "auto", align: "left top", gap: 14, clipContent: 0 });
@@ -182,10 +213,10 @@ NewOrderForm.open = function (store, options) {
 
     const save = function () {
         form.hasTriedSave = 1;
-        const missing = showMissing();
-        if (missing.length) {
-            const field = findFirstMissingField();
-            if (field) field.input.focus();
+        const problems = showProblems();
+        if (problems.length) {
+            const first = problems.find(function (p) { return p.field; });
+            if (first) first.field.input.focus();
             return false; // WHY: false keeps the dialog open, with the list of what is missing
         }
         const order = store.addOrder({

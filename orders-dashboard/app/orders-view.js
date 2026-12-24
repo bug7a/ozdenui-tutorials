@@ -99,7 +99,9 @@ OrdersView.create = function (store, options) {
         Object.keys(counts).forEach(function (key) {
             view.tabs.setCount(key, counts[key]);
         });
-        view.table.updateRows(orders.map(OrdersView.toRow));
+        // WHY reversed: the store adds an order at the end, and the table keeps the given order between rows of
+        //     the same day. Newest added first: an order saved now is the first row of today, not the last one.
+        view.table.updateRows(orders.slice().reverse().map(OrdersView.toRow));
     };
 
     // *** OBJECT VIEW:

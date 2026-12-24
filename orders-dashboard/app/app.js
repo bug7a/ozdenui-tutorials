@@ -47,14 +47,53 @@ App.createCardTitle = function (text) {
     return Label({ text: text, fontSize: 17, bold: 1, textColor: App.colors.text });
 };
 
-// GROUP: a card with a title, a big number and a small line under it
-App.createTile = function (titleText) {
-    const tile = App.startCard({ width: 0, grow: 1, gap: 6, css: { minWidth: TILE_MIN_WIDTH + "px" } });
-        Label({ text: titleText, fontSize: 14, textColor: App.colors.softText });
-        tile.lblValue = Label({ text: "–", fontSize: 30, bold: 1, textColor: App.colors.text });
-        tile.lblNote = Label({ text: "", width: "100%", fontSize: 14, textColor: App.colors.softText, css: { whiteSpace: "normal" } });
+// GROUP: a card with a title, a big number and a small line under it.
+// shortTitleText: its title on a phone, where the three cards stand side by side.
+App.createTile = function (titleText, shortTitleText) {
+    const tile = App.startCard({ width: 0, grow: 1, gap: 6 });
+        tile.lblTitle = Label({ text: titleText, width: "100%", textColor: App.colors.softText, css: { whiteSpace: "normal" } });
+        tile.lblValue = Label({ text: "–", bold: 1, textColor: App.colors.text });
+        tile.lblNote = Label({ text: "", width: "100%", textColor: App.colors.softText, css: { whiteSpace: "normal" } });
     endGroup();
+    tile.titleText = titleText;
+    tile.shortTitleText = shortTitleText;
     return tile;
+};
+
+App.isNarrow = function () {
+    return page.width < NARROW_PAGE_WIDTH;
+};
+
+// WHY: on a phone three tall cards one under the other pushed the orders off the first screen. There they stand
+//      side by side, small (about 90 px high), and the orders start on the first screen.
+App.applyTileSize = function () {
+    const isNarrow = App.isNarrow();
+    const size = isNarrow ? App.tileSizes.narrow : App.tileSizes.wide;
+    App.tilesRow.gap = size.gap;
+    App.tiles().forEach(function (tile) {
+        tile.padding = size.padding;
+        tile.css = { minWidth: size.minWidth };
+        tile.lblTitle.fontSize = size.titleFontSize;
+        tile.lblTitle.text = isNarrow ? tile.shortTitleText : tile.titleText;
+        tile.lblValue.fontSize = size.valueFontSize;
+        tile.lblNote.fontSize = size.noteFontSize;
+    });
+};
+
+App.tileSizes = {
+    wide: { gap: 16, padding: CARD_PADDING, minWidth: TILE_MIN_WIDTH + "px", titleFontSize: 14, valueFontSize: 30, noteFontSize: 14 },
+    narrow: { gap: 8, padding: 12, minWidth: "0px", titleFontSize: 12, valueFontSize: 20, noteFontSize: 12 },
+};
+
+App.tiles = function () {
+    return [App.tileToday, App.tileOpen, App.tileIncome];
+};
+
+// On a phone an amount is short: "$134", "$1.5K"; else with its cents.
+App.formatTileMoney = function (amount) {
+    if (!App.isNarrow()) return FlowerStore.formatMoney(amount);
+    const format = { notation: "compact", maximumFractionDigits: 1 };
+    return CURRENCY + Math.round(amount).toLocaleString("en-US", format);
 };
 
 // *** THE PAGE:
@@ -72,11 +111,12 @@ App.createHeader = function () {
 };
 
 App.createTiles = function () {
-    HGroup({ width: "100%", height: "auto", align: "left top", gap: 16, wrap: 1 });
-        App.tileToday = App.createTile("Orders today");
-        App.tileOpen = App.createTile("Open orders");
-        App.tileIncome = App.createTile("Income, last " + INCOME_DAYS + " days");
+    App.tilesRow = HGroup({ width: "100%", height: "auto", align: "left top", gap: 16, wrap: 1, stretch: 1 });
+        App.tileToday = App.createTile("Orders today", "Today");
+        App.tileOpen = App.createTile("Open orders", "Open");
+        App.tileIncome = App.createTile("Income, last " + INCOME_DAYS + " days", INCOME_DAYS + " days");
     endGroup();
+    App.applyTileSize();
 };
 
 // GROUP: the orders and the chart side by side; on a narrow page the chart goes under the orders.
@@ -114,36 +154,50 @@ App.chartHeight = function () {
 
 App.showTodayTile = function (orders) {
     const today = FlowerStore.todayOrders(orders);
+    const money = App.formatTileMoney(today.total);
     App.tileToday.lblValue.text = String(today.count);
-    App.tileToday.lblNote.text = today.count ? FlowerStore.formatMoney(today.total) + " taken today" : "No orders yet today";
+    if (App.isNarrow()) {
+        App.tileToday.lblNote.text = money;
+        return;
+    }
+    App.tileToday.lblNote.text = today.count ? money + " taken today" : "No orders yet today";
 };
 
 App.showOpenTile = function (orders) {
     const open = FlowerStore.openOrders(orders);
     App.tileOpen.lblValue.text = String(open.count);
-    App.tileOpen.lblNote.text = open.new + " new · " + open.ready + " ready";
+    App.tileOpen.lblNote.text = App.isNarrow() ? open.new + " new, " + open.ready + " ready" : open.new + " new · " + open.ready + " ready";
 };
 
 // "▲ 12% vs the 7 days before ($420.00)": the sign and the arrow say the direction, the color only repeats it.
+// On a phone only "▲ +12%".
 App.showIncomeTile = function (orders) {
     const income = FlowerStore.compareIncome(orders, INCOME_DAYS);
     const lblNote = App.tileIncome.lblNote;
-    App.tileIncome.lblValue.text = FlowerStore.formatMoney(income.current);
+    const isNarrow = App.isNarrow();
+    App.tileIncome.lblValue.text = App.formatTileMoney(income.current);
     const before = "the " + INCOME_DAYS + " days before (" + FlowerStore.formatMoney(income.previous) + ")";
+    lblNote.textColor = App.colors.softText;
     if (income.change === null) {
-        lblNote.text = "No income in " + before;
-        lblNote.textColor = App.colors.softText;
+        lblNote.text = isNarrow ? "No income before" : "No income in " + before;
         return;
     }
     const percent = Math.round(Math.abs(income.change) * 100);
     if (percent == 0) {
-        lblNote.text = "Same as " + before;
-        lblNote.textColor = App.colors.softText;
+        lblNote.text = isNarrow ? "Same as before" : "Same as " + before;
         return;
     }
     const isUp = income.change > 0;
-    lblNote.text = (isUp ? "▲ +" : "▼ −") + percent + "% vs " + before;
+    // WHY: after a very quiet week a rise is many thousand percent; "▲ 12×" says it in a few letters.
+    const change = percent >= 1000 ? "▲ " + Math.round(1 + income.change) + "×" : (isUp ? "▲ +" : "▼ −") + percent + "%";
+    lblNote.text = isNarrow ? change : change + " vs " + before;
     lblNote.textColor = isUp ? App.colors.up : App.colors.down;
+};
+
+App.showTiles = function (orders) {
+    App.showTodayTile(orders);
+    App.showOpenTile(orders);
+    App.showIncomeTile(orders);
 };
 
 App.showSampleButton = function (orders) {
@@ -154,9 +208,7 @@ App.showSampleButton = function (orders) {
 App.refresh = function () {
     const orders = App.store.loadOrders();
     App.orders.refresh(orders);
-    App.showTodayTile(orders);
-    App.showOpenTile(orders);
-    App.showIncomeTile(orders);
+    App.showTiles(orders);
     App.chart.refresh(orders);
     App.showSampleButton(orders);
 };
@@ -201,7 +253,11 @@ const start = function () {
     // A status changed in the details panel: everything is read again from the same orders.
     App.details = OrderDetails.create(App.store, { onStatusChange: App.refresh });
 
-    App.scrollArea.onPageResize(function () { App.chart.setHeight(App.chartHeight()); });
+    App.scrollArea.onPageResize(function () {
+        App.chart.setHeight(App.chartHeight());
+        App.applyTileSize();
+        App.showTiles(App.store.loadOrders());
+    });
 
     App.lblToday.text = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     App.refresh();
@@ -239,6 +295,10 @@ window.checkViews = {
         form.itemRows[0].priceField.setValue("3.5");
         // WHY: setValue() does not call onChange (as typing does); inputFunc() is what a key runs.
         form.itemRows[0].priceField.inputFunc();
+    },
+    searchNoMatch: function () {
+        App.scrollArea.scrollToObject(App.ordersCard);
+        App.orders.table.search("zzzz");
     },
     details: function () {
         const newest = App.orders.table.getRows()[0];
