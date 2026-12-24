@@ -11,9 +11,8 @@ BACKEND: the bridge between the page and the Rust side of the app.
 - In a browser (node _basic/tools/serve.js): the same answers from samples, so the page can be drawn without Rust.
   Backend.isInApp() tells which one.
 
-THE NOTES: for now the notes are the samples below, in the app too: nothing is read from a folder or written to it.
-The next step: a command in Rust that reads the .md files of the notes folder (and one that writes a note), and
-Backend.listNotes() calls it in the app. The page does not change: it gets the same list.
+THE NOTES: in the app, the .md files of the folder the person chose (read only: nothing is written yet). In a browser,
+the eight samples below.
 
 A name of two words is written in two ways: show_hidden in Rust is showHidden in the page (Tauri changes it).
 
@@ -37,13 +36,31 @@ Backend.listen = function (eventName, handler) {
     });
 };
 
-// *** THE NOTES
+// *** THE NOTES (src-tauri/src/files.rs). The page never names a folder or a path: Rust keeps the folder the person
+// chose, and a note is asked for by its file name.
 
-// The notes of the folder: [{ name: "welcome.md", text: "# Welcome...", modified: 1766650000000 }]
+// The notes of the kept folder, or null when no folder is chosen yet. The answer:
+// { name, path, total, notes: [{ name: "welcome.md", modified: 1766650000000, head: "# Welcome...", isWhole: true }] }
+// head: the first 4 KB of the text (all of it when isWhole); readNote() gives the whole text.
 Backend.listNotes = function () {
-    return Promise.resolve(Backend.sampleNotes());
+    if (!Backend.isInApp()) return Promise.resolve(Backend.sampleFolder());
+    return window.__TAURI__.core.invoke("list_notes");
 };
-// USAGE: Backend.listNotes().then(showNotes).catch(showError)
+// USAGE: Backend.listNotes().then(showFolder).catch(showError)
+
+// The folder dialog of the system (Rust opens it). The chosen folder is kept and its notes come as in listNotes().
+// null: the dialog was closed with Cancel.
+Backend.chooseNotesFolder = function () {
+    if (!Backend.isInApp()) return Promise.resolve(Backend.sampleFolder());
+    return window.__TAURI__.core.invoke("choose_notes_folder");
+};
+
+// The whole text of a note of the folder, by its file name
+Backend.readNote = function (name) {
+    if (!Backend.isInApp()) return Backend.readSampleNote(name);
+    return window.__TAURI__.core.invoke("read_note", { name: name });
+};
+// USAGE: Backend.readNote("groceries.md").then(showText)
 
 // *** THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in its
 // color at the next start, and the window takes the look at once. theme.js has the button and draws the page again.
@@ -84,11 +101,19 @@ Backend.setSampleTheme = function (theme) {
 
 Backend.HOUR = 60 * 60 * 1000; // ms
 
-Backend.sampleNotes = function () {
+// The same answer as list_notes, for the sample folder (in a browser)
+Backend.sampleFolder = function () {
     const now = Date.now();
-    return Backend.SAMPLE_NOTES.map(function (note) {
-        return { name: note.name, text: note.lines.join("\n"), modified: now - note.hoursAgo * Backend.HOUR };
+    const notes = Backend.SAMPLE_NOTES.map(function (note) {
+        return { name: note.name, modified: now - note.hoursAgo * Backend.HOUR, head: note.lines.join("\n"), isWhole: true };
     });
+    return { name: "Sample notes", path: "", notes: notes, total: notes.length };
+};
+
+Backend.readSampleNote = function (name) {
+    const note = Backend.SAMPLE_NOTES.find(function (sample) { return sample.name == name; });
+    if (!note) return Promise.reject(name + ": not a note of the folder");
+    return Promise.resolve(note.lines.join("\n"));
 };
 
 Backend.SAMPLE_NOTES = [

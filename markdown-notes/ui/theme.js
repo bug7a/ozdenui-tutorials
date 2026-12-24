@@ -7,7 +7,7 @@ theme.js - Tauri Starter v0.1 (OzdenUI for Tauri)
 THE LIGHT AND THE DARK LOOK: the button at the top right and its menu: System, Light, Dark.
 Rust keeps the choice and opens the window in its color (src-tauri/src/theme.rs); the colors are at the top of app.js.
 When the look changes (a choice, or the system while nothing is chosen) the page is drawn again from its start, with
-the notes as they were (their changed texts too) and the note that was open.
+the notes of the folder, the ones written in the page as they were, and the note that was open.
 
 Started Date: December 2026
 
@@ -85,12 +85,14 @@ Theme.drawAgain = function () {
     // WHY: the texts are not saved anywhere yet; the new page must not lose a word
     // (the last letters may still wait for the changeDelay of the editor)
     if (openNote && editor.getValue() != openNote.text) onTextChange(editor);
-    const kept = { notes: notes, openKey: openNote ? openNote.key : "" };
+    // WHY only the changed ones: the others are read again from the folder (a big folder does not fit sessionStorage)
+    const changed = notes.filter(function (note) { return note.isChanged; });
+    const kept = { changed: changed, openKey: openNote ? openNote.key : "" };
     sessionStorage.setItem(Theme.NOTES_KEY, JSON.stringify(kept));
     location.reload();
 };
 
-// The notes before the page was drawn again ({ notes, openKey }), or null (the start of the app)
+// The notes written in the page before it was drawn again ({ changed, openKey }), or null (the start of the app)
 Theme.takeKeptNotes = function () {
     const kept = JSON.parse(sessionStorage.getItem(Theme.NOTES_KEY));
     sessionStorage.removeItem(Theme.NOTES_KEY);

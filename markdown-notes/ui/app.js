@@ -8,10 +8,12 @@ THE WINDOW OF THE NOTES: the list of the notes on the left (ItemList with a sear
 middle (CodeEditor) and the same text as a finished page on the right (MarkdownView). The lines between the three
 areas are two Splitters: a drag gives an area more room.
 
-The notes come from Backend.listNotes() (backend.js): for now eight samples, kept only in the page. A change of a text
-stays while the app is open (also when the look changes: theme.js), and nothing is written to a file.
+The notes are the .md files of the folder the person chose with the folder button (Rust keeps it: src-tauri/src/files.rs;
+in a browser, eight samples). The list gets the first part of every note; a click reads the whole note. A change of a
+text stays while the app is open (also when the look changes: theme.js), and nothing is written to a file yet.
 
-TRY: click a note, write in the middle, search, New note (Cmd / Ctrl + N), Cmd / Ctrl + F in the text, the theme.
+TRY: the folder button (Cmd / Ctrl + O), click a note, write in the middle, search, New note (Cmd / Ctrl + N),
+Cmd / Ctrl + F in the text, the theme.
 
 Started Date: December 2026
 
@@ -60,15 +62,19 @@ const lineIcon = function (paths) {
 };
 const ICONS = {
     newNote: lineIcon('<path d="M12 5v14M5 12h14"/>'),
+    folder: lineIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
 const NEW_NOTE_TEXT = "# Untitled\n\n";
+const NO_FOLDER_NAME = "Notes";
 const SAMPLE_SOURCE_TEXT = "Sample notes: nothing is saved yet";
+const READ_ONLY_SOURCE_TEXT = "Changes are not saved yet";
 
-let notes = []; // [{ key, name, text, modified }]: the notes of the folder, the newest first
+// [{ key, name, text, isLoaded, isChanged, modified }]: the notes of the folder, the newest first. key: the file name.
+// text: the whole text when isLoaded, else its first part (from the list of Rust). isChanged: written in the page.
+let notes = [];
 let openNote = null; // the note in the editor
-let newNoteCount = 0;
-let noteList, editor, preview, lblNoteTitle, lblFileName, lblNoteCount, lblCursor, lblWords;
+let noteList, editor, preview, lblFolderName, lblNoteTitle, lblFileName, lblNoteCount, lblCursor, lblWords, lblSource;
 
 // *** START:
 
@@ -86,12 +92,11 @@ const start = function () {
     window.addEventListener("keydown", onKeyDown);
     Theme.listen();
 
-    const keptNotes = Theme.takeKeptNotes();
-    if (keptNotes) {
-        showNotes(keptNotes.notes, keptNotes.openKey);
-        return;
-    }
-    Backend.listNotes().then(showNotes).catch(showError);
+    // (the changed notes and the open one, when the page is drawn again in another look)
+    const kept = Theme.takeKeptNotes();
+    Backend.listNotes()
+        .then(function (folder) { showFolder(folder, kept); })
+        .catch(showError);
 
 };
 
@@ -99,13 +104,19 @@ const start = function () {
 
 const createSidebar = function () {
 
-    // GROUP: The name of the folder, the count, New note
+    // GROUP: The name of the folder, the count, Choose folder, New note
     HGroup({ width: "100%", height: BAR_HEIGHT, align: "left center", gap: 8, padding: [SPACE - 4, 0, 8, 0], shrink: 0, clipContent: 0 });
-        Label({ text: "Notes", fontSize: 15, bold: 1, textColor: TITLE_COLOR });
+        lblFolderName = Label({ fontSize: 15, bold: 1, textColor: TITLE_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
+        lblFolderName.plainText = NO_FOLDER_NAME;
         lblNoteCount = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR });
+        lblNoteCount.shrink = 0;
         Box({ width: 1, height: 1, color: "transparent", grow: 1 });
+        const btnFolder = SmartButton({ labelText: "", ariaLabel: "Choose the folder of the notes", iconFile: ICONS.folder, styleName: BUTTON_STYLE_NAME, onClick: chooseFolder });
+        btnFolder.elem.title = "Choose the folder of the notes (Cmd + O)";
+        btnFolder.shrink = 0;
         const btnNew = SmartButton({ labelText: "", ariaLabel: "New note", iconFile: ICONS.newNote, styleName: BUTTON_STYLE_NAME, onClick: createNote });
         btnNew.elem.title = "New note (Cmd + N)";
+        btnNew.shrink = 0;
     endGroup();
 
     // ITEM LIST: The notes, with a search box over them
@@ -234,27 +245,81 @@ const createStatusBar = function () {
         lblWords = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR });
         lblCursor = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR });
         Box({ width: 1, height: 1, color: "transparent", grow: 1 });
-        Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR, text: SAMPLE_SOURCE_TEXT, ellipsis: 1, css: { minWidth: "0px" } });
+        lblSource = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
+        lblSource.plainText = Backend.isInApp() ? READ_ONLY_SOURCE_TEXT : SAMPLE_SOURCE_TEXT;
     endGroup();
 
 };
 
 // *** NOTES:
 
-// The notes of the folder (Backend.listNotes()), the newest first. openKey: the note to open (else the first one)
+// The answer of Backend.listNotes() or chooseNotesFolder(): null is "no folder is chosen yet".
+// kept: { changed, openKey } of theme.js: the notes written in the page before it was drawn again
+const showFolder = function (folder, kept = null) {
+
+    if (!folder) {
+        showNoFolder();
+        return;
+    }
+    lblFolderName.plainText = folder.name;
+    lblFolderName.elem.title = folder.path;
+
+    const listed = folder.notes.map(fromNoteFile);
+    showNotes(withChangedNotes(listed, kept), kept ? kept.openKey : "");
+    showNoteCount(folder.total);
+
+};
+
+// A note of the list of Rust: its first part until it is opened
+const fromNoteFile = function (file) {
+    return { key: file.name, name: file.name, text: file.head, isLoaded: file.isWhole, isChanged: false, modified: file.modified };
+};
+
+// The notes written in the page take the place of the ones read from the folder; a new note comes as it is
+const withChangedNotes = function (listed, kept) {
+    if (!kept) return listed;
+    kept.changed.forEach(function (changed) {
+        const index = listed.findIndex(function (note) { return note.key == changed.key; });
+        if (index == -1) listed.push(changed);
+        else listed[index] = changed;
+    });
+    return listed;
+};
+
+const showNoFolder = function () {
+    lblFolderName.plainText = NO_FOLDER_NAME;
+    lblFolderName.elem.title = "";
+    showNotes([]);
+    showNoteCount(0);
+    showEmpty("Choose the folder of your notes", "Choose the folder of your notes with the folder button at the top of the list. The app reads the .md files in it, and nothing else.");
+};
+
+// The notes, the newest first. openKey: the note to open (else the first one)
 const showNotes = function (folderNotes, openKey = "") {
 
-    notes = folderNotes.map(function (note) {
-        return { key: note.key || note.name, name: note.name, text: note.text, modified: note.modified };
-    });
+    notes = folderNotes;
     notes.sort(function (a, b) { return b.modified - a.modified; });
-
     noteList.setItems(notes.map(toListItem));
-    showNoteCount();
 
     const firstNote = notes.find(function (note) { return note.key == openKey; }) || notes[0];
     if (firstNote) noteList.select(firstNote.key);
+    else showEmpty("No notes in this folder", "This folder has no .md files.");
 
+};
+
+// No note in the editor: a title in the bar, a text on the page
+const showEmpty = function (titleText, pageText) {
+    openNote = null;
+    editor.setValue("", 1);
+    editor.setReadOnly(1);
+    // WHY hidden: its "Write here" would ask for a text that can not be written
+    editor.hide();
+    preview.clear();
+    preview.setEmptyText(pageText);
+    lblNoteTitle.plainText = titleText;
+    lblFileName.plainText = "";
+    lblWords.plainText = "";
+    lblCursor.plainText = "";
 };
 
 const toListItem = function (note) {
@@ -265,9 +330,39 @@ const noteOf = function (key) {
     return notes.find(function (note) { return note.key == key; });
 };
 
+// A click on a note: a note that is not read whole yet is read first (Backend.readNote)
 const showNote = function (note) {
 
     openNote = note;
+    if (note.isLoaded) {
+        drawNote(note);
+        return;
+    }
+
+    // WHY read only and empty: no letter is written into a text that is not there yet
+    editor.setReadOnly(1);
+    editor.setValue("", 1);
+    preview.clear();
+    showNoteTitle();
+    Backend.readNote(note.name)
+        .then(function (text) {
+            note.text = text;
+            note.isLoaded = true;
+            refreshNoteRow(note);
+            // WHY: another note may have been clicked while this one was read
+            if (openNote == note) drawNote(note);
+        })
+        .catch(function (error) {
+            if (openNote == note) showEmpty(titleOf(note), "This note could not be opened.");
+            showError(error, "The note could not be opened");
+        });
+
+};
+
+const drawNote = function (note) {
+
+    editor.show();
+    editor.setReadOnly(0);
     // WHY silent: the text is not changed by the person, so the note keeps its time
     editor.setValue(note.text, 1);
     editor.scrollToLine(1);
@@ -284,8 +379,10 @@ const showNoteTitle = function () {
     lblFileName.plainText = openNote.name;
 };
 
-const showNoteCount = function () {
-    lblNoteCount.plainText = String(notes.length);
+// "24", or "10,000 of 12,500" when Rust sent only the newest ones
+const showNoteCount = function (total = notes.length) {
+    const count = notes.length.toLocaleString("en-US");
+    lblNoteCount.plainText = (total > notes.length) ? count + " of " + total.toLocaleString("en-US") : count;
 };
 
 const showWordCount = function () {
@@ -315,9 +412,8 @@ const moveNoteToTop = function (note) {
 // A note that is not in the folder yet: on the top of the list, opened, the cursor under its title
 const createNote = function () {
 
-    newNoteCount++;
-    const name = newNoteCount == 1 ? "untitled.md" : "untitled-" + newNoteCount + ".md";
-    const note = { key: name, name: name, text: NEW_NOTE_TEXT, modified: Date.now() };
+    const name = freeNoteName();
+    const note = { key: name, name: name, text: NEW_NOTE_TEXT, isLoaded: true, isChanged: true, modified: Date.now() };
     notes.unshift(note);
 
     // WHY: a search that hides the new note would open a note the person does not see
@@ -328,6 +424,24 @@ const createNote = function () {
     editor.focusEditor();
     editor.goToLine(NEW_NOTE_TEXT.split("\n").length);
 
+};
+
+// "untitled.md", or "untitled-2.md"... when the folder has one
+const freeNoteName = function () {
+    let name = "untitled.md";
+    for (let number = 2; noteOf(name); number++) name = "untitled-" + number + ".md";
+    return name;
+};
+
+// The folder dialog of the system. Cancel changes nothing.
+const chooseFolder = function () {
+    Backend.chooseNotesFolder()
+        .then(function (folder) {
+            if (folder) showFolder(folder);
+        })
+        .catch(function (error) {
+            showError(error, "The folder could not be opened");
+        });
 };
 
 // *** EVENTS:
@@ -341,6 +455,7 @@ const onNoteSelect = function (self, selectedItems) {
 const onTextChange = function (self) {
     if (!openNote) return;
     openNote.text = self.value;
+    openNote.isChanged = true;
     openNote.modified = Date.now();
     preview.setMarkdownText(openNote.text);
     // WHY: a new text changes the height of the page; it stays at the part the text shows
@@ -361,8 +476,8 @@ const onLinkClick = function (self, address) {
     Toast.show({ type: "info", titleText: "Links open in the browser in a next version", messageText: address });
 };
 
-// Cmd + N (Ctrl + N): a new note
-const KEY_ACTIONS = { n: createNote };
+// Cmd + N (Ctrl + N): a new note. Cmd + O (Ctrl + O): the folder dialog.
+const KEY_ACTIONS = { n: createNote, o: chooseFolder };
 
 const onKeyDown = function (event) {
     const isCommandKey = event.metaKey || event.ctrlKey;
@@ -445,6 +560,15 @@ window.checkViews = {
     },
     newNote: function () {
         createNote();
+    },
+    noFolder: function () {
+        showFolder(null);
+    },
+    // A folder chosen after the empty state: the editor comes back
+    chosenAfterNoFolder: async function () {
+        showFolder(null);
+        await basic.sleep(EDIT_DELAY);
+        showFolder(Backend.sampleFolder());
     },
     code: function () {
         noteList.select("shell-snippets.md");

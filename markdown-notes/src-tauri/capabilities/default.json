@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the page of the main window may use. The commands of src/ need no line here; a plugin needs its permission. dialog:allow-open: the folder dialog of tauri-plugin-dialog, the only dialog the page opens (cargo tauri add dialog wrote dialog:default, which also allows save and message).",
+  "description": "What the page of the main window may use: the core of Tauri only. The commands of src/ need no line here. WHY no permission of tauri-plugin-dialog: Rust opens the folder dialog itself (files.rs), so the page can not open a dialog or choose a folder.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default"]
 }

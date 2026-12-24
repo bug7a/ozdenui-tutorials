@@ -81,8 +81,9 @@ fn ground_of(theme: Theme) -> Option<Color> {
     ground.parse().ok()
 }
 
+// (files.rs keeps the folder of the notes here too)
 #[cfg(not(feature = "window-check"))]
-fn settings_folder(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn settings_folder(app: &AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path()
         .app_config_dir()

@@ -1,35 +1,30 @@
 // Bismillah
 //
-// check.rs - Tauri Starter v0.1 (OzdenUI for Tauri)
+// check.rs - Notes
 // THE WINDOW CHECK: cargo run --features window-check (in src-tauri/). The app opens its real window, the script
-// checks/window-check.js plays the page in it (it opens a folder made for the check, shows the hidden files,
-// measures the sizes), every step is printed as PASS or FAIL and the app closes: exit code 0 when nothing failed.
+// checks/window-check.js plays the page in it (the notes of a folder made for the check), every step is printed as
+// PASS or FAIL and the app closes: exit code 0 when nothing failed.
 // WHY: the page in a browser shows sample data; only the real window tells that the page and Rust understand each
 // other, on every system. This file is not in the app that is built: the feature is off by default.
 //
 // Started Date: November 2026
-// Webpage: https://bug7a.github.io/ozdenui-tauri-template/
-//
-// Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
-// Licensed under the Apache License, Version 2.0
-// SPDX-License-Identifier: Apache-2.0
 
 use serde::Deserialize;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::Listener;
 
 const SCRIPT: &str = include_str!("../../checks/window-check.js");
-// A folder with this name is in the check folder: a page that writes a name as HTML would make a picture of it.
+// A note with this name is in the check folder: a page that writes a name as HTML would make a picture of it.
 // WHY not on Windows: a name can not hold < or > there
 #[cfg(not(windows))]
-const TAG_NAME: &str = "<img src=x onerror=window.CHECK_TAG_RAN=1>";
+const TAG_NAME: &str = "<img src=x onerror=window.CHECK_TAG_RAN=1>.md";
 #[cfg(windows)]
 const TAG_NAME: &str = "";
+// The note that is longer than the part the list gets of it (files.rs: HEAD_BYTES)
+const LONG_NOTE_REPEAT: usize = 3000;
 // WHY: a page that never answers (an error in its code) must not keep the window open
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 // The errors of the page, kept from its first line (window-check.js reads them).
@@ -56,7 +51,7 @@ window.addEventListener("securitypolicyviolation", function (event) {
 /// What the script sends with its "check-done" event
 #[derive(Deserialize)]
 struct Report {
-    lines: Vec<String>, // "PASS the home folder is listed", "FAIL ..."
+    lines: Vec<String>, // "PASS the notes are listed", "FAIL ..."
     failed: usize,
 }
 
@@ -65,6 +60,8 @@ struct Report {
 // main.rs (a menu, a tray, a state) would not run under the check. A plugin has its own, and its script runs in the
 // page before the scripts of the page, at every load.
 pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    // WHY before the window: the page asks for the notes of the kept folder as it starts
+    make_check_folder();
     let check = tauri::plugin::Builder::<tauri::Wry>::new("window-check")
         .js_init_script(PAGE_ERRORS_SCRIPT)
         .setup(|app, _api| {
@@ -82,12 +79,13 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             if !is_loaded || !is_main {
                 return;
             }
-            let folder = make_check_folder();
             // WHY serde_json: a path of Windows has backslashes; as JSON it is a correct JavaScript text
             let facts = serde_json::json!({
-                "folder": folder.display().to_string(),
+                "folderName": check_folder().file_name().unwrap().to_string_lossy(),
                 "tagName": TAG_NAME,
-                "hasLockedFolder": make_locked_folder(),
+                "outsideName": outside_note().file_name().unwrap().to_string_lossy(),
+                "hasLink": cfg!(unix),
+                "longRepeat": LONG_NOTE_REPEAT,
             });
             // WHY if: the script runs once in a page. The last step chooses another theme, the page is loaded again
             // (ui/theme.js), and the script goes on there
@@ -100,55 +98,46 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
 }
 
 fn check_folder() -> PathBuf {
-    std::env::temp_dir().join(format!("tauri-starter-check-{}", std::process::id()))
+    std::env::temp_dir().join(format!("notes-check-{}", std::process::id()))
 }
 
-/// The settings of the app in the check (theme.rs), empty at its start
+/// A note next to the check folder: the page must not be able to read it
+fn outside_note() -> PathBuf {
+    std::env::temp_dir().join(format!("notes-check-{}-outside.md", std::process::id()))
+}
+
+/// The settings of the app in the check (theme.rs, files.rs), with the check folder as the kept folder of the notes
 pub fn settings_folder() -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "tauri-starter-check-{}-settings",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("notes-check-{}-settings", std::process::id()))
 }
 
-/// The folder the script opens: a folder with a file of 3 bytes, a file of 5 bytes, a hidden file, the tag folder
-fn make_check_folder() -> PathBuf {
+/// The notes: three of them (and the tag note), and the files that are not notes
+fn make_check_folder() {
     let folder = check_folder();
-    fs::create_dir_all(folder.join("b-folder")).unwrap();
-    fs::write(folder.join("b-folder").join("inside.txt"), "123").unwrap();
-    fs::write(folder.join("a-file.txt"), "hello").unwrap();
-    fs::write(folder.join(".hidden-file"), "").unwrap();
+    fs::create_dir_all(folder.join("inside")).unwrap();
+    fs::write(folder.join("b-note.md"), "# B note\n\nThe text of B.").unwrap();
+    fs::write(folder.join("a-note.MD"), "# A note\n\nThe text of A.").unwrap();
+    let long_text = format!("# Long note\n\n{}", "€".repeat(LONG_NOTE_REPEAT));
+    fs::write(folder.join("long.md"), long_text).unwrap();
+    fs::write(folder.join("other.txt"), "not a note").unwrap();
+    fs::write(folder.join(".hidden.md"), "# Hidden").unwrap();
+    fs::write(folder.join("inside").join("deep.md"), "# Deep").unwrap();
+    fs::write(outside_note(), "# Outside").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside_note(), folder.join("link.md")).unwrap();
     if !TAG_NAME.is_empty() {
-        fs::create_dir_all(folder.join(TAG_NAME)).unwrap();
+        fs::write(folder.join(TAG_NAME), "A note with a tag in its name.").unwrap();
     }
-    folder
-}
 
-// WHY in b-folder: the list of the check folder stays the same
-#[cfg(unix)]
-fn locked_folder() -> PathBuf {
-    check_folder().join("b-folder").join("locked")
-}
-
-/// A folder that can not be read: "Sizes" must say so. False: there is none (Windows, or the user root, who reads all)
-#[cfg(unix)]
-fn make_locked_folder() -> bool {
-    let folder = locked_folder();
-    fs::create_dir_all(&folder).unwrap();
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
-    fs::read_dir(&folder).is_err()
-}
-
-#[cfg(not(unix))]
-fn make_locked_folder() -> bool {
-    false
+    let settings = settings_folder();
+    fs::create_dir_all(&settings).unwrap();
+    let kept = folder.to_string_lossy().into_owned();
+    fs::write(settings.join(crate::files::FOLDER_FILE), kept).unwrap();
 }
 
 fn remove_check_folder() {
-    // WHY: a folder that can not be read can not be deleted with the others
-    #[cfg(unix)]
-    let _ = fs::set_permissions(locked_folder(), fs::Permissions::from_mode(0o755));
     let _ = fs::remove_dir_all(check_folder());
+    let _ = fs::remove_file(outside_note());
     let _ = fs::remove_dir_all(settings_folder());
 }
 

@@ -1,10 +1,9 @@
 // Bismillah
 //
 // main.rs - Tauri Starter v0.1 (OzdenUI for Tauri)
-// A desktop app with a Rust side and a basic.js interface. The window shows ui/index.html; its code calls the
-// commands of this program: files.rs (the page asks, Rust answers) and sizes.rs (a long job that sends events to
-// the page). The folder dialog of the page comes from a plugin of Tauri (tauri-plugin-dialog). theme.rs opens the
-// window in the color of the page.
+// Notes: Markdown files in one folder. The window shows ui/index.html; its code calls the commands of this program:
+// files.rs (the folder of the notes, chosen in the dialog of tauri-plugin-dialog, and its .md files) and theme.rs
+// (the light and the dark look; it opens the window in the color of the page).
 //
 // Started Date: November 2026
 // Webpage: https://bug7a.github.io/ozdenui-tauri-template/
@@ -19,7 +18,6 @@
 #[cfg(feature = "window-check")]
 mod check;
 mod files;
-mod sizes;
 mod theme;
 
 /// A dev build opened by itself (a double click) gets a console window next to the app: it is closed. In a terminal
@@ -45,12 +43,9 @@ fn main() {
     close_own_console();
 
     let builder = tauri::Builder::default()
-        // A plugin of Tauri brings its own Rust code and its own JavaScript (window.__TAURI__.dialog in the page).
-        // "cargo tauri add dialog" wrote this line, the line of Cargo.toml and "dialog:default" in capabilities/
-        // (made narrower there: "dialog:allow-open", as the page only opens folders).
+        // The folder dialog of the system. WHY only Rust opens it (files.rs): capabilities/ gives the page no
+        // permission of the plugin, so the page can not choose a folder, only ask for the dialog that a person answers.
         .plugin(tauri_plugin_dialog::init())
-        // The state of the jobs of sizes.rs: a command gets it as State<sizes::Measure>
-        .manage(sizes::Measure::default())
         // Once, when the app starts. The builder keeps only one .setup(...): what else your app does then goes in here.
         .setup(|app| {
             // The window of tauri.conf.json ("create": false there), in the color of its page from the first moment
@@ -59,9 +54,9 @@ fn main() {
         })
         // The commands the page can call. A new one: write it with #[tauri::command], then add it here.
         .invoke_handler(tauri::generate_handler![
-            files::list_folder,
-            sizes::measure_folder,
-            sizes::stop_measure,
+            files::list_notes,
+            files::choose_notes_folder,
+            files::read_note,
             theme::get_theme,
             theme::set_theme
         ]);
