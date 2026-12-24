@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>SliderField</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/slider-field.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let lblDefault, lblApi;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: a 320 px slider fits in a card on a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "SliderField",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default
+                startCard(
+                    "1. Default",
+                    "Drag anywhere on the field or click a point. Click the value to type it. Arrow keys, PageUp / PageDown, Home / End work when it has the focus."
+                );
+
+                    SliderField({
+                        labelText: "Width",
+                        value: 3,
+                        minValue: 0,
+                        maxValue: 10,
+                        onChange: function (self) { lblDefault.text = "onChange: " + self.value; },
+                        onChangeEnd: function (self) { lblDefault.text = "onChangeEnd: " + self.value; },
+                    });
+
+                    lblDefault = addInfoLabel("Value: 3");
+
+                endCard();
+
+                // SAMPLE 2: Property panel
+                startCard(
+                    "2. Property panel",
+                    "width: \"100%\" sliders that change a shape. The dots divide the range evenly when there are too many steps (maxTicks)."
+                );
+
+                    HGroup({ width: "100%", height: "auto", align: "left top", gap: 20, wrap: 1 });
+
+                        // BOX: Preview
+                        startBox({ width: 180, height: 220, color: "#F2F2F4", round: 12 });
+                            const boxShape = Box({ width: 100, height: 100, color: "cadetblue", round: 12 });
+                            boxShape.center();
+                            boxShape.setMotion("width 0.1s, height 0.1s, left 0.1s, top 0.1s");
+                        endBox();
+
+                        // GROUP: Sliders
+                        VGroup({ width: 300, height: "auto", align: "left top", gap: 8, css: { flex: "1 1 240px" } });
+
+                            SliderField({
+                                width: "100%", labelText: "Width", value: 100, minValue: 20, maxValue: 160, step: 10, unitText: "px",
+                                onChange: function (self) {
+                                    boxShape.width = self.value;
+                                    boxShape.center();
+                                },
+                            });
+
+                            SliderField({
+                                width: "100%", labelText: "Height", value: 100, minValue: 20, maxValue: 200, step: 10, unitText: "px",
+                                onChange: function (self) {
+                                    boxShape.height = self.value;
+                                    boxShape.center();
+                                },
+                            });
+
+                            SliderField({
+                                width: "100%", labelText: "Radius", value: 12, minValue: 0, maxValue: 50, step: 1,
+                                valueFormat: function (value) { return value + "%"; },
+                                onChange: function (self) { boxShape.css.borderRadius = self.value + "%"; },
+                            });
+
+                            SliderField({
+                                width: "100%", labelText: "Opacity", value: 1, minValue: 0, maxValue: 1, step: 0.05,
+                                valueFormat: function (value) { return Math.round(value * 100) + "%"; },
+                                onChange: function (self) { boxShape.opacity = self.value; },
+                            });
+
+                            SliderField({
+                                width: "100%", labelText: "Rotate", value: 0, minValue: -180, maxValue: 180, step: 15, unitText: "°",
+                                onChange: function (self) { boxShape.rotate = self.value; },
+                            });
+
+                        endGroup();
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: Decimals and formats
+                startCard("3. Decimals, unit text and valueFormat", "precision \"auto\" reads the decimals from the step. showTicks: 0 hides the dots.");
+
+                    SliderField({ labelText: "Scale", value: 1.5, minValue: 0.5, maxValue: 3, step: 0.1, unitText: "×" });
+                    SliderField({ labelText: "Weight", value: 2.25, minValue: 0, maxValue: 5, step: 0.25, unitText: " kg" });
+                    SliderField({
+                        labelText: "Blur", value: 0, minValue: 0, maxValue: 20,
+                        valueFormat: function (value) { return (value === 0) ? "Off" : value + " px"; },
+                    });
+                    SliderField({ labelText: "Volume", value: 64, minValue: 0, maxValue: 100, showTicks: 0, unitText: "%" });
+
+                endCard();
+
+                // SAMPLE 4: Styles
+                startCard(
+                    "4. Styles: ozden, modern and dark",
+                    "styleName: \"ozden\": a look for general use, in the colors of SmartButton (more on slider-field-ozden.htm)."
+                );
+
+                    SliderField({ styleName: "ozden", labelText: "Volume", value: 60, minValue: 0, maxValue: 100, unitText: "%" });
+                    SliderField({ styleName: "ozden", labelText: "Size", value: 4, minValue: 0, maxValue: 10 });
+                    SliderField({ styleName: "modern", labelText: "Brightness", value: 6, minValue: 0, maxValue: 10 });
+                    SliderField({ styleName: "modern", labelText: "Contrast", value: 40, minValue: 0, maxValue: 100, step: 10, unitText: "%" });
+
+                    // GROUP: Dark background
+                    VGroup({ width: "100%", height: "auto", align: "left top", gap: 8, padding: 16, color: "#1C1C1B", round: 10 });
+                        SliderField({ styleName: "dark", width: "100%", labelText: "Width", value: 3, minValue: 0, maxValue: 10 });
+                        SliderField({ styleName: "dark", width: "100%", labelText: "Spacing", value: 16, minValue: 0, maxValue: 48, step: 4, unitText: "px" });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 5: API
+                startCard(
+                    "5. API",
+                    "setValue(), increase(), decrease(), setRange(), setStep(), setLabelText(), setUnitText(), setShowTicks(), setEnabled()"
+                );
+
+                    const sfApi = SliderField({
+                        labelText: "Size",
+                        value: 5,
+                        minValue: 0,
+                        maxValue: 10,
+                        onChange: function (self) {
+                            lblApi.text = "Value: " + self.value + " (range " + self.minValue + " – " + self.maxValue + ", step " + self.step + ")";
+                        },
+                    });
+
+                    // GROUP: Buttons. WHY clipContent 0: the focus ring of a SmartButton is not cut
+                    HGroup({ width: "100%", height: "auto", gap: 8, wrap: 1, clipContent: 0 });
+                        SmartButton({ labelText: "Set 8", onClick: function () { sfApi.setValue(8); } });
+                        SmartButton({ labelText: "+3", onClick: function () { sfApi.increase(3); } });
+                        SmartButton({ tone: "white", labelText: "−3", onClick: function () { sfApi.decrease(3); } });
+
+                        SmartButton({
+                            tone: "white",
+                            labelText: "Range 0–100",
+                            onClick: function () {
+                                sfApi.setRange(0, 100);
+                                sfApi.onChange(sfApi);
+                            },
+                        });
+
+                        SmartButton({
+                            tone: "white",
+                            labelText: "Step 5",
+                            onClick: function () {
+                                sfApi.setStep((sfApi.step === 5) ? 1 : 5);
+                                sfApi.onChange(sfApi);
+                            },
+                        });
+
+                        SmartButton({
+                            tone: "white",
+                            labelText: "Label",
+                            onClick: function () {
+                                sfApi.setLabelText((sfApi.labelText === "Size") ? "Font size" : "Size");
+                            },
+                        });
+
+                        SmartButton({ tone: "white", labelText: "Unit", onClick: function () { sfApi.setUnitText(sfApi.unitText ? "" : "px"); } });
+                        SmartButton({ tone: "white", labelText: "Dots", onClick: function () { sfApi.setShowTicks(!sfApi.showTicks); } });
+                        SmartButton({ tone: "white", labelText: "On / Off", onClick: function () { sfApi.setEnabled(!sfApi.enabled); } });
+                    endGroup();
+
+                    lblApi = addInfoLabel("Value: 5 (range 0 – 10, step 1)");
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description) {
+            VGroup({
+                width: 560,
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { alignItems: "stretch", maxWidth: "100%" },
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+            Label({
+                text: description,
+                fontSize: 13,
+                textColor: Black(0.35),
+                css: { marginTop: "-10px" },
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

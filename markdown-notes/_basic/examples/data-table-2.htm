@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>DataTable - Basic</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+        <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENTS -->
+        <script src="_basic/comp/data-table.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- DATA -->
+        <script src="_basic/assets/data-table/people.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // SAMPLE (DataTable, comp/data-table.js): The simplest table: four columns, a sortable name, a click on a row writes it to the console.
+
+        const TABLE_WIDTH = 600;
+        const TABLE_HEIGHT = 432;
+        const PAGE_SPACE = 20;
+
+        let table;
+
+        const start = function () {
+
+            page.color = "white";
+
+            // GROUP: The page (the table at the top middle)
+            VGroup({ align: "center top", padding: PAGE_SPACE });
+
+                // TABLE: People
+                table = DataTable({
+                    width: TABLE_WIDTH,
+                    height: TABLE_HEIGHT,
+                    styleName: "plain",
+                    css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the table is as wide as the screen (its rows scroll to the side)
+                    columns: [
+                        { key: "id", title: "#", valueIndex: 0, width: 60 },
+                        { key: "name", title: "Name", valueIndex: 1, width: 220, sortable: 1 },
+                        { key: "age", title: "Age", valueIndex: 3, width: 120 },
+                        { key: "city", title: "City", valueIndex: 2 },
+                    ],
+                    rows: testData,
+                    onRowClick: function (self, row) {
+                        println(row.data);
+                    },
+                });
+
+            endGroup();
+
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>

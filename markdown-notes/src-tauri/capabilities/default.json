@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the page of the main window may use. The commands of src/ need no line here; a plugin needs its permission. dialog:allow-open: the folder dialog of tauri-plugin-dialog, the only dialog the page opens (cargo tauri add dialog wrote dialog:default, which also allows save and message).",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

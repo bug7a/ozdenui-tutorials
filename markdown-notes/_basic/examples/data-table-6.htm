@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>DataTable - Select & copy</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+        <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENTS -->
+        <script src="_basic/comp/data-table.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- DATA -->
+        <script src="_basic/assets/data-table/people.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // SAMPLE (DataTable, comp/data-table.js): A table that works like a spreadsheet. Drag the edge of a title to
+        // change the width of its column; select more rows with Shift or Cmd / Ctrl (a click or an arrow) and all of
+        // them with Cmd / Ctrl + A; go from cell to cell with the arrows and Tab; Cmd / Ctrl + C copies the rows (they
+        // paste into a spreadsheet) or the selected cell.
+
+        const TABLE_WIDTH = 600;
+        const TABLE_HEIGHT = 432;
+        const PAGE_SPACE = 20;
+        const NOTE_SIZE = 14;
+        const NOTE_COLOR = "rgba(0, 0, 0, 0.6)";
+
+        let table;
+        let lblNote;
+
+        const start = function () {
+
+            page.color = "white";
+
+            // GROUP: The page (the table at the top middle, a note under it)
+            VGroup({ align: "center top", padding: PAGE_SPACE, gap: 12 });
+
+                // TABLE: People
+                table = DataTable({
+                    width: TABLE_WIDTH,
+                    height: TABLE_HEIGHT,
+                    css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the table is as wide as the screen (its rows scroll to the side)
+                    multiple: 1,
+                    canSelectCell: 1,
+                    columns: [
+                        { key: "id", title: "#", valueIndex: 0, width: 60 },
+                        { key: "name", title: "Name", valueIndex: 1, width: 200, sortable: 1, resizable: 1 },
+                        { key: "age", title: "Age", valueIndex: 3, width: 100, sortable: 1, resizable: 1 },
+                        { key: "city", title: "City", valueIndex: 2, resizable: 1 },
+                    ],
+                    rows: testData,
+                    onSelect: function (self) {
+                        showSelection();
+                    },
+                    onCopy: function (self, text) {
+                        lblNote.text = "Copied. Paste it into a spreadsheet or a text.";
+                    },
+                });
+
+                // Restore a saved selection: table.selectIds(savedIds) with savedIds from table.getSelectedIds().
+                // LABEL: What is selected, and what the keys do
+                lblNote = Label({
+                    width: TABLE_WIDTH,
+                    fontSize: NOTE_SIZE,
+                    textColor: NOTE_COLOR,
+                    css: { maxWidth: "100%", whiteSpace: "normal" },
+                });
+
+            endGroup();
+
+            showSelection();
+
+        };
+
+        const showSelection = function () {
+            const count = table.getSelectedIds().length;
+            if (count == 0) {
+                lblNote.text = "Click a row. Shift and Cmd / Ctrl select more; the arrows and Tab go from cell to cell.";
+                return;
+            }
+            const rowsText = (count == 1) ? "1 row" : count + " rows";
+            lblNote.text = rowsText + " selected. Cmd / Ctrl + C copies them (one row: its cell).";
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>

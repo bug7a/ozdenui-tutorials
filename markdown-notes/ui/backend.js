@@ -1,0 +1,273 @@
+/* Bismillah */
+
+/*
+
+backend.js - Notes (OzdenUI for Tauri)
+
+BACKEND: the bridge between the page and the Rust side of the app.
+
+- In the app (cargo tauri dev, or the built app): window.__TAURI__.core.invoke() runs a command of
+  src-tauri/src/ (a #[tauri::command]) and gives a promise of its answer. An Err of Rust rejects the promise.
+- In a browser (node _basic/tools/serve.js): the same answers from samples, so the page can be drawn without Rust.
+  Backend.isInApp() tells which one.
+
+THE NOTES: for now the notes are the samples below, in the app too: nothing is read from a folder or written to it.
+The next step: a command in Rust that reads the .md files of the notes folder (and one that writes a note), and
+Backend.listNotes() calls it in the app. The page does not change: it gets the same list.
+
+A name of two words is written in two ways: show_hidden in Rust is showHidden in the page (Tauri changes it).
+
+Started Date: December 2026
+
+*/
+
+"use strict";
+
+const Backend = {};
+
+Backend.isInApp = function () {
+    return Boolean(window.__TAURI__);
+};
+
+// handler(payload) runs for every event of this name that Rust sends. USAGE: Backend.listen("note-changed", showNote)
+Backend.listen = function (eventName, handler) {
+    if (!Backend.isInApp()) return;
+    window.__TAURI__.event.listen(eventName, function (event) {
+        handler(event.payload);
+    });
+};
+
+// *** THE NOTES
+
+// The notes of the folder: [{ name: "welcome.md", text: "# Welcome...", modified: 1766650000000 }]
+Backend.listNotes = function () {
+    return Promise.resolve(Backend.sampleNotes());
+};
+// USAGE: Backend.listNotes().then(showNotes).catch(showError)
+
+// *** THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in its
+// color at the next start, and the window takes the look at once. theme.js has the button and draws the page again.
+
+Backend.getTheme = function () {
+    if (!Backend.isInApp()) return Promise.resolve(Backend.getSampleTheme());
+    return window.__TAURI__.core.invoke("get_theme");
+};
+
+Backend.setTheme = function (theme) {
+    if (!Backend.isInApp()) return Backend.setSampleTheme(theme);
+    return window.__TAURI__.core.invoke("set_theme", { theme: theme });
+};
+// USAGE: Backend.setTheme("dark").then(Theme.follow)
+
+// Is the page dark now? The page follows its window, and the window follows the system or the choice.
+Backend.DARK_LOOK = window.matchMedia("(prefers-color-scheme: dark)");
+Backend.isDark = function () {
+    const sampleTheme = Backend.isInApp() ? "system" : Backend.getSampleTheme();
+    if (sampleTheme != "system") return sampleTheme == "dark";
+    return Backend.DARK_LOOK.matches;
+};
+
+// *** A SAMPLE THEME (in a browser): kept until the tab is closed
+
+Backend.SAMPLE_THEME_KEY = "sample-theme";
+
+Backend.getSampleTheme = function () {
+    return sessionStorage.getItem(Backend.SAMPLE_THEME_KEY) || "system";
+};
+
+Backend.setSampleTheme = function (theme) {
+    sessionStorage.setItem(Backend.SAMPLE_THEME_KEY, theme);
+    return Promise.resolve();
+};
+
+// *** THE SAMPLE NOTES: eight Markdown files, each with the time it was changed (hours before now)
+
+Backend.HOUR = 60 * 60 * 1000; // ms
+
+Backend.sampleNotes = function () {
+    const now = Date.now();
+    return Backend.SAMPLE_NOTES.map(function (note) {
+        return { name: note.name, text: note.lines.join("\n"), modified: now - note.hoursAgo * Backend.HOUR };
+    });
+};
+
+Backend.SAMPLE_NOTES = [
+    {
+        name: "welcome.md",
+        hoursAgo: 0.2,
+        lines: [
+            "# Welcome to Notes",
+            "",
+            "Every note is a **Markdown** file in one folder. The list of the notes is on the left, the text you write in the middle, and the same text as a finished page on the right.",
+            "",
+            "## Try it",
+            "",
+            "- Write in the middle: the page on the right follows you.",
+            "- Search the notes with the box over the list.",
+            "- Drag the lines between the areas to give one of them more room.",
+            "- *Cmd + F* in the text finds and replaces.",
+            "",
+            "> These are sample notes. Nothing is written to a file yet.",
+            "",
+            "Markdown in short: `# a heading`, `**bold**`, `*italic*`, `- a list`, `[a link](https://commonmark.org/help/)`.",
+        ],
+    },
+    {
+        name: "groceries.md",
+        hoursAgo: 3,
+        lines: [
+            "# Groceries",
+            "",
+            "## Market on Saturday",
+            "",
+            "- [x] Tomatoes, 1 kg",
+            "- [x] Fresh parsley",
+            "- [ ] Lemons",
+            "- [ ] White cheese",
+            "- [ ] Olives, the small black ones",
+            "",
+            "## Bakery",
+            "",
+            "- [ ] Two loaves of sourdough",
+            "- [ ] Simit for breakfast",
+        ],
+    },
+    {
+        name: "team-meeting-22-december.md",
+        hoursAgo: 52,
+        lines: [
+            "# Team meeting, 22 December",
+            "",
+            "**There:** Elif, Can, Deniz, me",
+            "",
+            "## Decisions",
+            "",
+            "1. The new release goes out on **8 January**.",
+            "2. The old export stays one more version, then it goes.",
+            "3. Every bug of the tracker gets an owner this week.",
+            "",
+            "## Open questions",
+            "",
+            "- Who writes the release notes?",
+            "- Do we keep the beta channel?",
+            "",
+            "> \"Small releases, often.\" (Deniz)",
+        ],
+    },
+    {
+        name: "reading-list.md",
+        hoursAgo: 75,
+        lines: [
+            "# Reading list",
+            "",
+            "| Book | Author | State |",
+            "|---|---|---|",
+            "| The Name of the Rose | Umberto Eco | Reading |",
+            "| Snow | Orhan Pamuk | Next |",
+            "| Thinking in Systems | Donella Meadows | Done |",
+            "| The Design of Everyday Things | Don Norman | Done |",
+            "",
+            "Notes of *Thinking in Systems*: a system is more than the sum of its parts; look at the ~~events~~ **structure** behind the events.",
+        ],
+    },
+    {
+        name: "trip-to-izmir.md",
+        hoursAgo: 120,
+        lines: [
+            "# Trip to İzmir",
+            "",
+            "**When:** 14 to 18 February",
+            "",
+            "## Plan",
+            "",
+            "### Day 1",
+            "- The ferry from Karşıyaka to Konak",
+            "- The clock tower and Kemeraltı market",
+            "",
+            "### Day 2",
+            "- Ephesus, early in the morning before the heat",
+            "- Dinner in Şirince",
+            "",
+            "### Day 3",
+            "- Alaçatı and the windmills",
+            "",
+            "---",
+            "",
+            "Bring: a light jacket, the camera, cash for the market.",
+        ],
+    },
+    {
+        name: "lentil-soup.md",
+        hoursAgo: 190,
+        lines: [
+            "# Lentil soup",
+            "",
+            "For four bowls, in 40 minutes.",
+            "",
+            "## Ingredients",
+            "",
+            "- 1 cup of red lentils",
+            "- 1 onion, 1 carrot, 1 potato",
+            "- 1 spoon of tomato paste",
+            "- 6 cups of water or stock",
+            "- Butter, red pepper flakes, dried mint",
+            "",
+            "## Steps",
+            "",
+            "1. Fry the onion in a little oil until it is soft.",
+            "2. Add the carrot, the potato, the paste and the washed lentils.",
+            "3. Pour the water and cook it for 30 minutes.",
+            "4. Blend it smooth, add salt.",
+            "5. Melt the butter with the pepper and the mint, and pour it over each bowl.",
+            "",
+            "Serve with **lemon**.",
+        ],
+    },
+    {
+        name: "shell-snippets.md",
+        hoursAgo: 340,
+        lines: [
+            "# Shell snippets",
+            "",
+            "The commands I always look for.",
+            "",
+            "## The largest files of a folder",
+            "",
+            "```bash",
+            "du -ah . | sort -rh | head -20",
+            "```",
+            "",
+            "## Find a text in the files",
+            "",
+            "```bash",
+            "grep -rn \"TODO\" --include=\"*.js\" .",
+            "```",
+            "",
+            "## A quick web server for a folder",
+            "",
+            "```python",
+            "# python3 -m http.server 8000",
+            "import http.server",
+            "http.server.test(HandlerClass=http.server.SimpleHTTPRequestHandler, port=8000)",
+            "```",
+        ],
+    },
+    {
+        name: "ideas.md",
+        hoursAgo: 600,
+        lines: [
+            "# Ideas",
+            "",
+            "Things to make one day, in no order.",
+            "",
+            "- **A plant diary:** a photo a week, and the app draws how the plant grew.",
+            "- **A board game night planner**",
+            "  - who comes, which games",
+            "  - a vote for the first game",
+            "- A small app that reads my notes aloud on the way to work.",
+            "- ~~A new to-do app~~ I have enough of them.",
+            "",
+            "*Write first, judge later.*",
+        ],
+    },
+];
