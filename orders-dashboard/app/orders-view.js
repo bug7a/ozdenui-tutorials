@@ -44,7 +44,8 @@ OrdersView.toRow = function (order) {
     };
 };
 
-// USAGE: const view = OrdersView.create(store, { onOrderClick: function (order) { } });
+// It starts empty: view.refresh(orders) fills it, with the same list the cards and the chart get.
+// USAGE: const view = OrdersView.create(store, { onOrderClick: function (order) { } }); view.refresh(orders);
 OrdersView.create = function (store, options) {
 
     const view = { store: store };
@@ -63,17 +64,17 @@ OrdersView.create = function (store, options) {
         OrdersView.createStatusPill(status);
     };
 
-    const countByStatus = function () {
+    const countByStatus = function (orders) {
         const counts = { all: 0, new: 0, ready: 0, delivered: 0, cancelled: 0 };
-        store.loadOrders().forEach(function (order) {
+        orders.forEach(function (order) {
             counts.all++;
             counts[order.status]++;
         });
         return counts;
     };
 
-    const makeStatusTabs = function () {
-        const counts = countByStatus();
+    const makeStatusTabs = function (orders) {
+        const counts = countByStatus(orders);
         const tabs = [{ key: "all", text: "All", count: counts.all }];
         ORDER_STATUSES.forEach(function (status) {
             tabs.push({ key: status, text: OrdersView.statuses[status].text, count: counts[status] });
@@ -91,13 +92,14 @@ OrdersView.create = function (store, options) {
 
     // *** PUBLIC FUNCTIONS:
 
-    // The counts of the tabs and the rows of the table, read again from the store (sort, search and filter stay).
-    view.refresh = function () {
-        const counts = countByStatus();
+    // The counts of the tabs and the rows of the table from this list of orders (sort, search and filter stay).
+    // USAGE: view.refresh(store.loadOrders())
+    view.refresh = function (orders) {
+        const counts = countByStatus(orders);
         Object.keys(counts).forEach(function (key) {
             view.tabs.setCount(key, counts[key]);
         });
-        view.table.updateRows(store.loadOrders().map(OrdersView.toRow));
+        view.table.updateRows(orders.map(OrdersView.toRow));
     };
 
     // *** OBJECT VIEW:
@@ -105,7 +107,7 @@ OrdersView.create = function (store, options) {
     view.tabs = Tabs({
         width: "100%",
         variant: "pill",
-        tabs: makeStatusTabs(),
+        tabs: makeStatusTabs([]),
         value: "all",
         ariaLabel: "Order status",
         onChange: function (self) { applyStatusFilter(self.value); },
@@ -122,11 +124,12 @@ OrdersView.create = function (store, options) {
             { key: "date", title: "Ordered", width: 110, hideBelow: 600 },
             { key: "deliveryDate", title: "Delivery", width: 110, hideBelow: 480 },
             { key: "customer", title: "Customer", minWidth: 110 },
-            { key: "items", title: "Items", minWidth: 200, hideBelow: 760, sortable: 0 },
+            // WHY: beside the chart the table is about 750 px wide; the six columns need 730.
+            { key: "items", title: "Items", minWidth: 200, hideBelow: 730, sortable: 0 },
             { key: "total", title: "Total", type: "number", width: 90, align: "right" },
             { key: "status", title: "Status", width: 110, createView: createStatusCell },
         ],
-        rows: store.loadOrders().map(OrdersView.toRow),
+        rows: [],
         sortKey: "date",
         sortDirection: "desc",
         emptyText: "No orders yet. Click New order to add one.",

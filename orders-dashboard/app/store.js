@@ -139,40 +139,91 @@ FlowerStore.create = function (storageKey) {
         return order;
     };
 
-    // The last `dayCount` days, today last: [{ date, total }], 0 for a day with no sales.
-    // A sale counts on its order date; cancelled orders are left out.
     store.salesByDay = function (dayCount = SALES_DAYS) {
-        const today = FlowerStore.todayKey();
-        const totalByDay = {};
-        const days = [];
-        for (let i = dayCount - 1; i >= 0; i--) {
-            const dayKey = FlowerStore.addDays(today, -i);
-            totalByDay[dayKey] = 0;
-            days.push(dayKey);
-        }
-        store.loadOrders().filter(FlowerStore.isCounted).forEach(function (order) {
-            if (order.date in totalByDay) totalByDay[order.date] += FlowerStore.orderTotal(order);
-        });
-        return days.map(function (dayKey) {
-            return { date: dayKey, total: Math.round(totalByDay[dayKey] * 100) / 100 };
-        });
+        return FlowerStore.salesByDay(store.loadOrders(), dayCount);
     };
 
-    // { total, count, average } of the last `dayCount` days; average is null with no orders.
     store.stats = function (dayCount = SALES_DAYS) {
-        const firstDay = FlowerStore.addDays(FlowerStore.todayKey(), -(dayCount - 1));
-        const counted = store.loadOrders().filter(function (order) {
-            return FlowerStore.isCounted(order) && order.date >= firstDay;
-        });
-        let total = 0;
-        counted.forEach(function (order) {
-            total += FlowerStore.orderTotal(order);
-        });
-        total = Math.round(total * 100) / 100;
-        const average = counted.length ? Math.round(total / counted.length * 100) / 100 : null;
-        return { total: total, count: counted.length, average: average };
+        return FlowerStore.stats(store.loadOrders(), dayCount);
     };
 
     return store;
 
+};
+
+// *** NUMBERS OF A LIST OF ORDERS:
+// They take the list, so the page reads the orders once and gives the same list to the table, the cards and the chart.
+
+FlowerStore.roundMoney = function (amount) {
+    return Math.round(amount * 100) / 100;
+};
+
+FlowerStore.sumOrders = function (orders) {
+    let total = 0;
+    orders.forEach(function (order) {
+        total += FlowerStore.orderTotal(order);
+    });
+    return FlowerStore.roundMoney(total);
+};
+
+// The orders that count as sales, taken from firstDay to lastDay (both in).
+FlowerStore.countedBetween = function (orders, firstDay, lastDay) {
+    return orders.filter(function (order) {
+        return FlowerStore.isCounted(order) && order.date >= firstDay && order.date <= lastDay;
+    });
+};
+
+// The last `dayCount` days, today last: [{ date, total }], 0 for a day with no sales.
+// A sale counts on its order date; cancelled orders are left out.
+FlowerStore.salesByDay = function (orders, dayCount = SALES_DAYS) {
+    const today = FlowerStore.todayKey();
+    const totalByDay = {};
+    const days = [];
+    for (let i = dayCount - 1; i >= 0; i--) {
+        const dayKey = FlowerStore.addDays(today, -i);
+        totalByDay[dayKey] = 0;
+        days.push(dayKey);
+    }
+    orders.filter(FlowerStore.isCounted).forEach(function (order) {
+        if (order.date in totalByDay) totalByDay[order.date] += FlowerStore.orderTotal(order);
+    });
+    return days.map(function (dayKey) {
+        return { date: dayKey, total: FlowerStore.roundMoney(totalByDay[dayKey]) };
+    });
+};
+
+// { total, count, average } of the last `dayCount` days; average is null with no orders.
+FlowerStore.stats = function (orders, dayCount = SALES_DAYS) {
+    const today = FlowerStore.todayKey();
+    const counted = FlowerStore.countedBetween(orders, FlowerStore.addDays(today, -(dayCount - 1)), today);
+    const total = FlowerStore.sumOrders(counted);
+    const average = counted.length ? FlowerStore.roundMoney(total / counted.length) : null;
+    return { total: total, count: counted.length, average: average };
+};
+
+// The orders taken today (cancelled ones left out): { count, total }
+FlowerStore.todayOrders = function (orders) {
+    const today = FlowerStore.todayKey();
+    const counted = FlowerStore.countedBetween(orders, today, today);
+    return { count: counted.length, total: FlowerStore.sumOrders(counted) };
+};
+
+// The orders not delivered and not cancelled yet: { count, new, ready }
+FlowerStore.openOrders = function (orders) {
+    const newCount = orders.filter(function (order) { return order.status == "new"; }).length;
+    const readyCount = orders.filter(function (order) { return order.status == "ready"; }).length;
+    return { count: newCount + readyCount, new: newCount, ready: readyCount };
+};
+
+// The income of the last `dayCount` days (today in) and of the `dayCount` days before them.
+// change: (current - previous) / previous, or null when the days before had no income.
+FlowerStore.compareIncome = function (orders, dayCount = 7) {
+    const today = FlowerStore.todayKey();
+    const firstDay = FlowerStore.addDays(today, -(dayCount - 1));
+    const previousFirstDay = FlowerStore.addDays(firstDay, -dayCount);
+    const previousLastDay = FlowerStore.addDays(firstDay, -1);
+    const current = FlowerStore.sumOrders(FlowerStore.countedBetween(orders, firstDay, today));
+    const previous = FlowerStore.sumOrders(FlowerStore.countedBetween(orders, previousFirstDay, previousLastDay));
+    const change = previous > 0 ? (current - previous) / previous : null;
+    return { current: current, previous: previous, change: change };
 };

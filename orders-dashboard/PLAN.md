@@ -7,8 +7,8 @@ OzdenUI (the web kit, basic.js), with no server and no build step.
 Each step ends with something you can look at. Run `node _basic/tools/check.js` after every step
 that changes code, and look at the pictures in `.check/`.
 
-**Progress:** steps 1 to 5 are done (2026-12-24), with the status filter and the details panel
-added to step 5. Next: step 6.
+**Progress:** steps 1 to 7 are done (2026-12-24), with the status filter and the details panel
+added to step 5, and the cards of step 6 changed at your request. Next: step 8.
 
 **Corrections from the installed docs (step 1):** the kit's default table is `DataTable`
 (`SmartTable` is for millions of rows), so step 5 uses `DataTable`. The kit has `NumberField` and
@@ -28,9 +28,9 @@ added to step 5. Next: step 6.
 
 ## Step 2: The page layout (plain objects, no data yet)
 - A header with the shop name "Flower Shop" and a button on the right: "New order".
-- Under it, a row of 3 stat tiles: **Sales (30 days)**, **Orders (30 days)**, **Average order**.
-- Under the tiles, the orders table area, so the first orders are on the first screen.
-- Under the orders, a chart area for the last 30 days.
+- Under it, a row of 3 stat tiles (their contents: step 6).
+- Under the tiles, the orders table area, so the first orders are on the first screen, and beside
+  it the chart of the last 30 days (under it on a narrow page).
 - Build these with `Box`, `Label`, `HGroup` and `VGroup`. For now the content is placeholder text.
 - **To look at:** check.js pictures at 1200 px (the main screen) and at 390 px (everything stacks into
   one column, no text cut off).
@@ -99,18 +99,32 @@ added to step 5. Next: step 6.
   plus a search for "rose" leaves 6 orders. A click opens the panel, and "Mark as ready" changes the pill
   in the panel, the row and the counts of New and Ready.
 
-## Step 6: The stat tiles
-- Fill the 3 tiles from `stats(30)`: total sales, number of orders, average order (total / count,
-  or "–" when there are no orders).
-- **To look at:** the numbers match a hand count of the sample data (check one by hand).
+## Step 6: The three cards
+(Changed at your request: these replace "Sales (30 days)", "Orders (30 days)" and "Average order".)
+- **Orders today:** the orders taken today, cancelled ones left out, with their total under the
+  number ("$75.00 taken today").
+- **Open orders:** the orders that are New or Ready, with the split under it ("2 new · 2 ready").
+  It is always the New count plus the Ready count of the table's tabs.
+- **Income, last 7 days:** the sales of today and the 6 days before, compared with the 7 days before
+  those ("▲ +12% vs the 7 days before ($420.00)"). The sign and the arrow give the direction, and the
+  color (green up, red down) only repeats it. With no income in the days before: "No income in …".
+- **One list for everything:** `App.refresh()` reads the orders once and gives that list to the
+  table, the cards and the chart. The numbers are worked out by `FlowerStore.todayOrders`,
+  `openOrders`, `compareIncome` and `salesByDay`, which all take that list. A status change in the
+  details panel calls `App.refresh()`.
+- **To look at:** the store test checks every number on a small list counted by hand. In the page,
+  cancelling a $3 order of today changes Orders today (2 → 1, $75 → $72), Open orders (4 → 3), the
+  7-day income and the 30-day total, each by $3.
 
-## Step 7: The 30-day sales chart
-- Read the `dataviz` skill before writing this step.
-- `GraphBox` as a **bar chart**: one bar per day, 30 bars, in a single color. X axis: the day
-  (label every 5th day, like "Dec 1"). Y axis: sales amount. A tooltip on hover shows the date and
-  the total.
-- Days with no sales show as a zero bar, not as a gap.
-- If `GraphBox` can't do bars or tooltips, switch to a line chart, and note that here.
+## Step 7: The 30-day sales chart, beside the table
+- `GraphBox` as a **bar chart** (`app/sales-chart.js`): one bar per day, 30 bars, today at the right,
+  in one color (`#2a78d6`, which passes the colorblind and contrast checks on white). It has no legend,
+  because there's only one series and the title names it. The 30-day total is shown over it.
+- It sits **beside the orders**, as tall as the table. When the page is too narrow for both, it goes
+  under them, 300 px high.
+- Axis: whole dollars, a quiet grid (one line every 64 px or more), and at most 6 day labels.
+  GraphBox's tooltip (mouse, touch, or the arrow keys) shows the day and its total with cents.
+- Days with no sales show as an empty place on the axis.
 - **To look at:** 30 bars, with today on the right. The tallest bar matches the biggest day in the data.
 
 ## Step 8: The "New order" dialog
@@ -132,7 +146,8 @@ added to step 5. Next: step 6.
 ## Step 9: Wire it together
 - Save → `addOrder()` → the table, the tiles and the chart all refresh from the store. Then the
   dialog closes and a `Toast` says "Order saved".
-- One `refresh()` function redraws all three from the store, and nothing keeps its own copy of the data.
+- `App.refresh()` (made in step 6) redraws all three from the store, and nothing keeps its own copy of
+  the data.
 - **To look at:** add an order dated today. It appears at the top of the table, today's bar gets
   taller and the tiles change. Reload the page and it's all still there.
 
@@ -168,3 +183,8 @@ added to step 5. Next: step 6.
     be cleared with one click.
 11. **Chart:** bars, because the data is a daily total and each day stands on its own. A line chart
     would suggest a trend between the days.
+12. **The cards (step 6):** "Orders today" counts the orders *taken* today, not the deliveries of
+    today. Cancelled orders aren't counted. "Open" means New or Ready. "Income" is the sum of the
+    orders that aren't cancelled, counted on the order date, as in the chart. Whether an order has
+    been delivered or paid doesn't matter, since the store doesn't record payment. "Last 7 days" is
+    today and the 6 days before, and the comparison is the 7 days before those.

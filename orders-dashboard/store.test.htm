@@ -63,6 +63,39 @@
         basic.storage.remove(TEST_ORDERS_KEY);
     };
 
+    // The numbers of the cards, on a list made here: every value can be counted by hand.
+    StoreTest.checkCardNumbers = function () {
+        const today = FlowerStore.todayKey();
+        const day = function (daysAgo) { return FlowerStore.addDays(today, -daysAgo); };
+        const one = function (price) { return [{ name: "Tulip", count: 1, price: price }]; };
+        const orders = [
+            StoreTest.makeOrder(day(0), "A", one(10), "new"),
+            StoreTest.makeOrder(day(0), "B", one(20), "ready"),
+            StoreTest.makeOrder(day(0), "C", one(99), "cancelled"),
+            StoreTest.makeOrder(day(6), "D", one(30), "delivered"),
+            StoreTest.makeOrder(day(7), "E", one(40), "delivered"),
+            StoreTest.makeOrder(day(13), "F", one(10), "ready"),
+            StoreTest.makeOrder(day(14), "G", one(500), "delivered"),
+        ];
+
+        const todayNumbers = FlowerStore.todayOrders(orders);
+        StoreTest.check("orders today: 2 for $30 (the cancelled one is left out)", todayNumbers.count == 2 && todayNumbers.total == 30);
+
+        const open = FlowerStore.openOrders(orders);
+        StoreTest.check("open orders: 3 (1 new, 2 ready)", open.count == 3 && open.new == 1 && open.ready == 2);
+
+        const income = FlowerStore.compareIncome(orders, 7);
+        StoreTest.check("income of the last 7 days: 60 (days 0 to 6)", income.current == 60);
+        StoreTest.check("income of the 7 days before: 50 (days 7 to 13, day 14 is out)", income.previous == 50);
+        StoreTest.check("the change is +20%", Math.abs(income.change - 0.2) < 1e-9);
+        StoreTest.check("no income before gives no change", FlowerStore.compareIncome(orders.slice(0, 4), 7).change === null);
+
+        const days = FlowerStore.salesByDay(orders);
+        let chartTotal = 0;
+        days.forEach(function (d) { chartTotal += d.total; });
+        StoreTest.check("the chart holds the same sales as the stats (610)", chartTotal == 610 && FlowerStore.stats(orders).total == 610);
+    };
+
     StoreTest.checkBadData = function () {
         localStorage.setItem(TEST_ORDERS_KEY, "{ this is not JSON");
         // WHY: basic.storage warns about bad JSON; here it is the expected answer, not a problem of the page.
@@ -144,6 +177,7 @@
     const start = function () {
         page.color = "#FFFFFF";
         StoreTest.checkSavedOrders();
+        StoreTest.checkCardNumbers();
         StoreTest.checkBadData();
         StoreTest.checkSamples();
         StoreTest.showResults();
