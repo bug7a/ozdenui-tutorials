@@ -212,6 +212,19 @@ const createTextAndPage = function () {
         });
     });
 
+    // WHY the textarea: the text of CodeEditor scrolls in it (textareaElem); it has no scroll event of its own
+    editor.listenTo(editor.textareaElem, "scroll", followTextScroll);
+
+};
+
+// The page shows the part of the note that the text shows: it is scrolled as far down as the text, in parts of its height
+const followTextScroll = function () {
+    const text = editor.textareaElem;
+    const pageArea = preview.scrollArea.elem;
+    const textRoom = text.scrollHeight - text.clientHeight;
+    const pageRoom = pageArea.scrollHeight - pageArea.clientHeight;
+    if (textRoom <= 0 || pageRoom <= 0) return;
+    pageArea.scrollTop = Math.round(pageRoom * text.scrollTop / textRoom);
 };
 
 const createStatusBar = function () {
@@ -287,6 +300,18 @@ const refreshNoteRow = function (note) {
     if (item) item.searchText = note.text;
 };
 
+// The list stays the newest first: a changed note goes to its top, and stays selected
+const moveNoteToTop = function (note) {
+    if (notes[0] == note) return;
+    notes.splice(notes.indexOf(note), 1);
+    notes.unshift(note);
+    const item = noteList.getItem(note.key);
+    // WHY silent: the note stays open in the editor; it only changes its place
+    noteList.removeItem(note.key, 1);
+    noteList.addItem(item, 0);
+    noteList.select(note.key, 1);
+};
+
 // A note that is not in the folder yet: on the top of the list, opened, the cursor under its title
 const createNote = function () {
 
@@ -318,6 +343,9 @@ const onTextChange = function (self) {
     openNote.text = self.value;
     openNote.modified = Date.now();
     preview.setMarkdownText(openNote.text);
+    // WHY: a new text changes the height of the page; it stays at the part the text shows
+    followTextScroll();
+    moveNoteToTop(openNote);
     refreshNoteRow(openNote);
     showNoteTitle();
     showWordCount();
@@ -402,6 +430,15 @@ window.checkViews = {
         noteList.select("reading-list.md");
         editor.setValue("# Books to read in 2027\n\nA new line, written *now*.\n\n" + openNote.text.split("\n").slice(2).join("\n"));
         await basic.sleep(EDIT_DELAY * 3);
+    },
+    scrolled: async function () {
+        noteList.select("trip-to-izmir.md");
+        const parts = [];
+        for (let i = 1; i <= 30; i++) parts.push("## Part " + i + "\n\nA long note: the page follows the text.");
+        editor.setValue("# A long note\n\n" + parts.join("\n\n"));
+        await basic.sleep(EDIT_DELAY * 3);
+        editor.scrollToLine(60);
+        await basic.sleep(EDIT_DELAY);
     },
     search: function () {
         noteList.search("soup");

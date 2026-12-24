@@ -59,6 +59,15 @@ WindowCheck.until = function (isReady, text) {
     });
 };
 
+WindowCheck.LONG_PARTS = 30;
+
+// A note taller than the window: "# A long note", then 30 parts with a heading and a line
+WindowCheck.longText = function () {
+    const parts = [];
+    for (let i = 1; i <= WindowCheck.LONG_PARTS; i++) parts.push("## Part " + i + "\n\nA long note: the page follows the text.");
+    return "# A long note\n\n" + parts.join("\n\n");
+};
+
 WindowCheck.previewShows = function (text) {
     return preview.elem.textContent.includes(text);
 };
@@ -148,6 +157,17 @@ WindowCheck.run = async function () {
     await WindowCheck.write("# " + WindowCheck.EDITED_TITLE + "\n\n- [ ] Pomegranates", "Pomegranates");
     WindowCheck.expect(WindowCheck.rowTitleOf("groceries.md") == WindowCheck.EDITED_TITLE && lblNoteTitle.elem.textContent == WindowCheck.EDITED_TITLE, "the list and the title show the new heading");
     WindowCheck.expect(groceries.text.includes("Pomegranates") && groceries.modified > oldTime, "the note keeps the new text and its new time");
+    const isOnTop = notes[0] == groceries && noteList.getItems()[0].key == "groceries.md";
+    WindowCheck.expect(isOnTop && noteList.getSelectedKeys()[0] == "groceries.md" && openNote == groceries, "a changed note goes to the top of the list, and stays selected and open");
+
+    // A long note: the page follows the scroll of the text
+    await WindowCheck.open("trip-to-izmir.md");
+    await WindowCheck.write(WindowCheck.longText(), "Part " + WindowCheck.LONG_PARTS);
+    editor.scrollToLine(Math.round(editor.getValue().split("\n").length / 2));
+    const pageArea = preview.scrollArea.elem;
+    await WindowCheck.until(function () { return pageArea.scrollTop > 0; }, "the page to follow the text");
+    const pagePart = pageArea.scrollTop / (pageArea.scrollHeight - pageArea.clientHeight);
+    WindowCheck.expect(pagePart > 0.3 && pagePart < 0.7, "the text scrolled to its middle scrolls the page to its middle: " + pagePart.toFixed(2));
 
     // A title is a text, never HTML: the list, the title bar and the page
     await WindowCheck.open("ideas.md");
