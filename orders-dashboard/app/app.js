@@ -1,7 +1,7 @@
 "use strict";
 
 // The dashboard of the flower shop: a header, three stat tiles, the chart of the last 30 days and the orders.
-// Steps 2 to 4 of PLAN.md: the layout with placeholders, the store and the sample data.
+// Done: steps 1 to 5 of PLAN.md. The tiles and the chart are still placeholders.
 
 const ORDERS_STORAGE_KEY = "flowerShop.orders.v1";
 const PAGE_MAX_WIDTH = 1200;
@@ -83,9 +83,9 @@ App.createChartCard = function () {
 };
 
 App.createOrdersCard = function () {
-    App.startCard();
+    App.ordersCard = App.startCard({ clipContent: 0 });
         App.createCardTitle("Orders");
-        App.lblOrdersPlaceholder = App.createPlaceholder("");
+        App.orders = OrdersView.create(App.store, { onOrderClick: App.openOrder });
     endGroup();
 };
 
@@ -102,16 +102,23 @@ App.createFooter = function () {
 
 // *** DATA ON THE PAGE:
 
-App.showStoreSummary = function () {
-    const orderCount = App.store.loadOrders().length;
-    const sampleCount = FlowerSamples.countIn(App.store);
-    App.lblOrdersPlaceholder.text = orderCount + " orders saved (" + sampleCount + " of them samples). The table comes in step 5.";
-    App.btnClearSamples.visible = sampleCount > 0;
+App.showSampleButton = function () {
+    App.btnClearSamples.visible = FlowerSamples.countIn(App.store) > 0;
 };
 
 App.clearSamples = function () {
     FlowerSamples.clearFrom(App.store);
-    App.showStoreSummary();
+    App.orders.refresh();
+    App.showSampleButton();
+};
+
+App.openOrder = function (order) {
+    App.details.open(order);
+};
+
+// A status changed in the details panel: the row, the counts of the tabs (and later the tiles and the chart).
+App.onStatusChange = function () {
+    App.orders.refresh();
 };
 
 const start = function () {
@@ -122,7 +129,7 @@ const start = function () {
     App.store = FlowerStore.create(ORDERS_STORAGE_KEY);
     FlowerSamples.addIfFirstOpen(App.store);
 
-    ScrollArea({ align: "center top", padding: [16, 24], clipContent: 0 });
+    App.scrollArea = ScrollArea({ align: "center top", padding: [16, 24], clipContent: 0 });
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 16, clipContent: 0, css: { maxWidth: PAGE_MAX_WIDTH + "px" } });
             App.createHeader();
             App.createTiles();
@@ -132,7 +139,25 @@ const start = function () {
         endGroup();
     endGroup();
 
-    App.lblToday.text = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-    App.showStoreSummary();
+    App.details = OrderDetails.create(App.store, { onStatusChange: App.onStatusChange });
 
+    App.lblToday.text = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    App.showSampleButton();
+
+};
+
+// WHY: node _basic/tools/check.js opens these views too, so the details panel is checked at 390 and 1200 px.
+window.checkViews = {
+    orders: function () {
+        App.scrollArea.scrollToObject(App.ordersCard);
+    },
+    deliveredRoses: function () {
+        App.scrollArea.scrollToObject(App.ordersCard);
+        App.orders.tabs.setValue("delivered");
+        App.orders.table.search("rose");
+    },
+    details: function () {
+        const newest = App.orders.table.getRows()[0];
+        if (newest) App.openOrder(App.store.getOrder(newest.id));
+    },
 };

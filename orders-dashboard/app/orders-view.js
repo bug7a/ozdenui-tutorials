@@ -1,0 +1,147 @@
+"use strict";
+
+// The orders card: a status filter (pill tabs with counts) over a table that sorts and searches.
+// A click on a row (or Enter on the selected row) calls onOrderClick(order).
+
+const ORDERS_TABLE_HEIGHT = 520;
+
+const OrdersView = {};
+
+OrdersView.statuses = {
+    new: { text: "New", color: "#E3EEFB", textColor: "#1F5FA8" },
+    ready: { text: "Ready", color: "#FDF1D8", textColor: "#8A5A00" },
+    delivered: { text: "Delivered", color: "#E2F4E8", textColor: "#1E7B45" },
+    cancelled: { text: "Cancelled", color: "#EEEEEC", textColor: "#6B6B6B" },
+};
+
+// LABEL: a small colored status pill (the table and the details panel use it)
+OrdersView.createStatusPill = function (status) {
+    const look = OrdersView.statuses[status];
+    return Label({
+        text: look.text,
+        fontSize: 13,
+        bold: 1,
+        color: look.color,
+        textColor: look.textColor,
+        round: 10,
+        padding: [10, 3],
+    });
+};
+
+OrdersView.summarizeItems = function (items) {
+    return items.map(function (item) { return item.count + " × " + item.name; }).join(", ");
+};
+
+OrdersView.toRow = function (order) {
+    return {
+        id: order.id,
+        date: order.date,
+        deliveryDate: order.deliveryDate,
+        customer: order.customer,
+        items: OrdersView.summarizeItems(order.items),
+        total: FlowerStore.orderTotal(order),
+        status: order.status,
+    };
+};
+
+// USAGE: const view = OrdersView.create(store, { onOrderClick: function (order) { } });
+OrdersView.create = function (store, options) {
+
+    const view = { store: store };
+
+    // *** PRIVATE FUNCTIONS:
+
+    const showDay = function (cell, value) {
+        cell.label.plainText = FlowerStore.formatDay(value);
+    };
+
+    const showMoney = function (cell, value) {
+        cell.label.plainText = FlowerStore.formatMoney(value);
+    };
+
+    const createStatusCell = function (cell, status) {
+        OrdersView.createStatusPill(status);
+    };
+
+    const countByStatus = function () {
+        const counts = { all: 0, new: 0, ready: 0, delivered: 0, cancelled: 0 };
+        store.loadOrders().forEach(function (order) {
+            counts.all++;
+            counts[order.status]++;
+        });
+        return counts;
+    };
+
+    const makeStatusTabs = function () {
+        const counts = countByStatus();
+        const tabs = [{ key: "all", text: "All", count: counts.all }];
+        ORDER_STATUSES.forEach(function (status) {
+            tabs.push({ key: status, text: OrdersView.statuses[status].text, count: counts[status] });
+        });
+        return tabs;
+    };
+
+    const applyStatusFilter = function (status) {
+        if (status == "all") {
+            view.table.setRowFilter(null);
+            return;
+        }
+        view.table.setRowFilter(function (row) { return row.status == status; });
+    };
+
+    // *** PUBLIC FUNCTIONS:
+
+    // The counts of the tabs and the rows of the table, read again from the store (sort, search and filter stay).
+    view.refresh = function () {
+        const counts = countByStatus();
+        Object.keys(counts).forEach(function (key) {
+            view.tabs.setCount(key, counts[key]);
+        });
+        view.table.updateRows(store.loadOrders().map(OrdersView.toRow));
+    };
+
+    // *** OBJECT VIEW:
+
+    view.tabs = Tabs({
+        width: "100%",
+        variant: "pill",
+        tabs: makeStatusTabs(),
+        value: "all",
+        ariaLabel: "Order status",
+        onChange: function (self) { applyStatusFilter(self.value); },
+    });
+
+    view.table = DataTable({
+        width: "100%",
+        height: ORDERS_TABLE_HEIGHT,
+        showSearch: 1,
+        // WHY: the table keeps its search box under 60% of its width; 180 px fits that on a phone too.
+        searchParams: { placeholder: "Search orders", width: 180 },
+        // WHY: on a phone only Customer, Total and Status fit; the hidden columns still sort and search.
+        columns: [
+            { key: "date", title: "Ordered", width: 110, hideBelow: 600 },
+            { key: "deliveryDate", title: "Delivery", width: 110, hideBelow: 480 },
+            { key: "customer", title: "Customer", minWidth: 110 },
+            { key: "items", title: "Items", minWidth: 200, hideBelow: 760, sortable: 0 },
+            { key: "total", title: "Total", type: "number", width: 90, align: "right" },
+            { key: "status", title: "Status", width: 110, createView: createStatusCell },
+        ],
+        rows: store.loadOrders().map(OrdersView.toRow),
+        sortKey: "date",
+        sortDirection: "desc",
+        emptyText: "No orders yet. Click New order to add one.",
+        noResultText: "No orders match.",
+        paintCell: function (cell, value) {
+            const key = cell.column.key;
+            if (key == "date" || key == "deliveryDate") showDay(cell, value);
+            if (key == "total") showMoney(cell, value);
+        },
+        onRowClick: function (self, row) {
+            const order = store.getOrder(row.data.id);
+            if (order) options.onOrderClick(order);
+        },
+    });
+
+    return view;
+
+};

@@ -28,6 +28,29 @@ FlowerStore.addDays = function (dayKey, dayCount) {
     return FlowerStore.toDayKey(new Date(parts[0], parts[1] - 1, parts[2] + dayCount));
 };
 
+FlowerStore.toDate = function (dayKey) {
+    const parts = dayKey.split("-").map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+};
+
+// "Dec 24", with the year when it is not this year: "Dec 24, 2025"
+FlowerStore.formatDay = function (dayKey) {
+    const date = FlowerStore.toDate(dayKey);
+    const format = { month: "short", day: "numeric" };
+    if (date.getFullYear() != new Date().getFullYear()) format.year = "numeric";
+    return date.toLocaleDateString("en-US", format);
+};
+
+// "Thursday, Dec 24", or "Today" / "Tomorrow" / "Yesterday"
+FlowerStore.formatLongDay = function (dayKey) {
+    const today = FlowerStore.todayKey();
+    if (dayKey == today) return "Today";
+    if (dayKey == FlowerStore.addDays(today, 1)) return "Tomorrow";
+    if (dayKey == FlowerStore.addDays(today, -1)) return "Yesterday";
+    const weekday = FlowerStore.toDate(dayKey).toLocaleDateString("en-US", { weekday: "long" });
+    return weekday + ", " + FlowerStore.formatDay(dayKey);
+};
+
 FlowerStore.isDayKey = function (value) {
     return typeof value == "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 };
@@ -97,6 +120,23 @@ FlowerStore.create = function (storageKey) {
         orderList.push(newOrder);
         store.saveOrders(orderList);
         return newOrder;
+    };
+
+    store.getOrder = function (id) {
+        return store.loadOrders().find(function (order) { return order.id == id; }) || null;
+    };
+
+    // USAGE: store.setStatus(order.id, "delivered") -> the changed order, or null when the id is unknown
+    store.setStatus = function (id, status) {
+        if (!ORDER_STATUSES.includes(status)) {
+            throw new Error("FlowerStore.setStatus: unknown status " + status);
+        }
+        const orderList = store.loadOrders();
+        const order = orderList.find(function (o) { return o.id == id; });
+        if (!order) return null;
+        order.status = status;
+        store.saveOrders(orderList);
+        return order;
     };
 
     // The last `dayCount` days, today last: [{ date, total }], 0 for a day with no sales.

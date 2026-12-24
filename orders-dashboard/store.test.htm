@@ -55,6 +55,11 @@
 
         const stats = store.stats();
         StoreTest.check("stats: total 64, 2 orders, average 32", stats.total == 64 && stats.count == 2 && stats.average == 32);
+
+        store.setStatus(reloaded[2].id, "new");
+        StoreTest.check("a status change is saved", FlowerStore.create(TEST_ORDERS_KEY).getOrder(reloaded[2].id).status == "new");
+        StoreTest.check("an order taken back from cancelled counts again (42 + 16.5)", store.salesByDay()[29].total == 58.5);
+        StoreTest.check("an unknown id changes nothing", store.setStatus("no-such-id", "ready") === null);
         basic.storage.remove(TEST_ORDERS_KEY);
     };
 

@@ -7,7 +7,8 @@ OzdenUI (the web kit, basic.js), with no server and no build step.
 Each step ends with something you can look at. Run `node _basic/tools/check.js` after every step
 that changes code, and look at the pictures in `.check/`.
 
-**Progress:** steps 1 to 4 are done (2026-12-24). Next: step 5.
+**Progress:** steps 1 to 5 are done (2026-12-24), with the status filter and the details panel
+added to step 5. Next: step 6.
 
 **Corrections from the installed docs (step 1):** the kit's default table is `DataTable`
 (`SmartTable` is for millions of rows), so step 5 uses `DataTable`. The kit has `NumberField` and
@@ -50,7 +51,7 @@ that changes code, and look at the pictures in `.check/`.
   can never disagree with the items.
 - Functions: `loadOrders()`, `saveOrders(list)`, `addOrder(order)`, `orderTotal(order)`,
   `salesByDay(days = 30)` (returns 30 `{ date, total }` rows, with 0 for days that had no sales),
-  and `stats(days = 30)`.
+  `stats(days = 30)`, and (added in step 5) `getOrder(id)` and `setStatus(id, status)`.
 - Storage: `localStorage`, key `flowerShop.orders.v1`, the list saved as JSON.
   Bad or missing data gives an empty list, and the page still opens.
 - Cancelled orders stay in the table but are left out of sales and stats.
@@ -67,16 +68,29 @@ that changes code, and look at the pictures in `.check/`.
   only the sample orders, never the ones you add.
 - **To look at:** the first open fills the store with 40 orders. A reload doesn't add them a second time.
 
-## Step 5: The orders table
-- `DataTable` with the columns: Date, Delivery, Customer, Items, Total, Status.
-- Items shows a short summary ("12 × Red rose, 1 × Vase"). Total is `orderTotal(order)`, right-aligned
-  with 2 decimals.
-- Newest first by default. Sorting by clicking a column, and the table's own search/filter box.
-- Status is shown as a word (a small colored label if the table supports a cell renderer, otherwise
-  plain text).
-- An empty state: "No orders yet. Click New order to add one."
-- **To look at:** the 40 sample rows show up, sorting by Total and by Delivery works, and a search for
-  a customer name filters the rows.
+## Step 5: The orders table, the status filter and the details panel
+- `DataTable` (`app/orders-view.js`) with the columns: Ordered, Delivery, Customer, Items, Total, Status.
+- Items shows a short summary ("12 × Red rose, 1 × Glass vase"). Total is `orderTotal(order)`,
+  right-aligned with 2 decimals. The dates show as "Dec 24" but sort by the real day.
+- Newest first by default. Every column except Items sorts with a click. The table's own search box
+  searches the customer, the items and the status.
+- Status is a small colored pill (`createView` of the column).
+- **Status filter:** pill `Tabs` over the table: All, New, Ready, Delivered, Cancelled, each with its
+  count. It works together with the search (`setRowFilter`).
+- **On a phone** only Customer, Total and Status are shown (`hideBelow`). The hidden columns still
+  sort and search.
+- **Details:** a click on a row (or Enter on the selected row) opens a `SidePanel` at the right
+  (`app/order-details.js`): the customer, the order date and the delivery day ("Today", "Tomorrow",
+  "Sunday, Dec 27"), each item with count × price and its line total, the total, the note, and the status.
+- **Status buttons** in the panel, one for each other status: the usual next step is the main
+  (cyan) button (New → "Mark as ready", Ready → "Mark as delivered"), going backwards says "Back to …",
+  and "Cancel order" asks again before it cancels. A cancelled order has one button: "Take the order back"
+  (to New). A change saves at once (`store.setStatus`), redraws the panel, and updates the row and the
+  tab counts. Sorting, search and filter stay as they were.
+- Empty states: "No orders yet. Click New order to add one." and "No orders match."
+- **To look at:** the 40 sample rows show up. Sorting by Total and by Delivery works. The Delivered tab
+  plus a search for "rose" leaves 6 orders. A click opens the panel, and "Mark as ready" changes the pill
+  in the panel, the row and the counts of New and Ready.
 
 ## Step 6: The stat tiles
 - Fill the 3 tiles from `stats(30)`: total sales, number of orders, average order (total / count,
