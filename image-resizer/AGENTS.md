@@ -36,9 +36,15 @@ ui/index.html            the page: the scripts in order (basic.js, the component
 ui/backend.js            the ONLY file that calls Rust; each function has a sample answer for a browser (a sample job)
 ui/app.js                the page (start() runs first): the target cards, the "why" panel, the drop area, the table
 ui/copies.js             the job: the events of copies.rs fill the rows of the table; Stop
+ui/compare.js            a finished row clicked: yours and its copy in the same place, a line to drag, Close up
+ui/samples/              the sample photos of a browser and samples.js (made by examples/make-samples.rs: do not
+                         edit them, run it again)
+src-tauri/examples/      blind-test.rs (a blind test of the quality from photos/), make-samples.rs: both make their
+                         copies with src/copies.rs itself (#[path]), so they show what the app makes
 ui/theme.js              the button of the light and the dark look; it draws the page again when the look changes
                          (it waits while a job runs; the table of the last job comes back)
-src-tauri/src/copies.rs  the job: plan (which photos, where), the copies in a few threads, the events; show_folder
+src-tauri/src/copies.rs  the job: plan (which photos, where), the copies in a few threads, the events; show_folder;
+                         compare_picture (only the photos of the jobs of the app, as bytes)
 ui/basic/, ui/comp/      the library and the components of the page (copies: do not edit them)
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)

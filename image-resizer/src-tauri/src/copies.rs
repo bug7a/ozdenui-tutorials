@@ -11,6 +11,8 @@
 //                      state: "made" (a new small copy), "kept" (already small: copied as it is), "failed"
 //   "copies-done"     { job, folder, made, kept, failed, bytesBefore, bytesAfter, millis, stopped, error }
 // invoke("stop_copies") stops it: the photo that is being made is finished, the others are not started.
+// invoke("compare_picture", { job, index, side }) gives the compare view of the page a photo ("original") or its copy
+// ("copy") of a job, as bytes: only the photos of the jobs of this app (Copies.pictures), never another path.
 //
 // THE PHOTOS OF THE USER ARE ONLY READ. Every file this job writes is inside the new folder, which is made here
 // (create_dir: it fails when a folder of that name is there, so nothing is ever written over). A copy is written
@@ -26,7 +28,7 @@ use image::{
     DynamicImage, ExtendedColorType, GenericImageView, ImageDecoder, ImageEncoder, ImageReader,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -47,6 +49,11 @@ const THUMB_SIZE: u32 = 88;
 const THUMB_QUALITY: u8 = 70;
 /// WHY at most 4: each worker holds a whole photo in memory (a 48 MP photo is about 600 MB while it is made smaller)
 const MAX_WORKERS: usize = 4;
+/// The jobs whose photos can still be compared with their copies
+const KEPT_JOBS: usize = 8;
+/// The photo of the compare view is made at most this many times the size of its copy: the zoom of the page shows
+/// the copy at 2 screen pixels for each of its pixels, and the photo as sharp as the screen can show it there
+const COMPARE_ZOOM: u32 = 2;
 
 /// Where the copies go: chosen in the page (ui/copies.js, TARGETS), checked here
 #[derive(Clone, Deserialize)]
@@ -91,6 +98,55 @@ impl Target {
 pub struct Copies {
     stop_flag: Mutex<Option<Arc<AtomicBool>>>,
     made_folders: Mutex<Vec<PathBuf>>, // show_folder opens only these
+    // job -> its photos and their copies, in the order of the plan: compare_picture shows only these
+    pictures: Mutex<BTreeMap<u32, Vec<Pair>>>,
+}
+
+/// A photo of a job and its copy (None: not made yet, or not made)
+struct Pair {
+    source: PathBuf,
+    copy: Option<PathBuf>,
+}
+
+impl Copies {
+    fn remember(&self, job: u32, photos: &[Photo]) {
+        let pairs = photos
+            .iter()
+            .map(|photo| Pair {
+                source: photo.source.clone(),
+                copy: None,
+            })
+            .collect();
+        let mut pictures = self.pictures.lock().unwrap();
+        pictures.insert(job, pairs);
+        // WHY: the page shows one job; a few more are kept for a page drawn again (theme.js)
+        while pictures.len() > KEPT_JOBS {
+            pictures.pop_first();
+        }
+    }
+
+    fn set_copy(&self, job: u32, index: usize, copy: Option<PathBuf>) {
+        let mut pictures = self.pictures.lock().unwrap();
+        if let Some(pair) = pictures
+            .get_mut(&job)
+            .and_then(|pairs| pairs.get_mut(index))
+        {
+            pair.copy = copy;
+        }
+    }
+
+    /// The photo and the copy of a row of the page, when the copy was made
+    fn pair_of(&self, job: u32, index: usize) -> Result<(PathBuf, PathBuf), String> {
+        let pictures = self.pictures.lock().unwrap();
+        let pair = pictures
+            .get(&job)
+            .and_then(|pairs| pairs.get(index))
+            .ok_or(format!(
+                "photo {index} of job {job}: not a photo of Small Copies"
+            ))?;
+        let copy = pair.copy.clone().ok_or("This photo has no copy")?;
+        Ok((pair.source.clone(), copy))
+    }
 }
 
 /// A photo that was found, and where its copy goes
@@ -145,6 +201,8 @@ struct PhotoEvent {
     thumb: String, // a data: address of a small picture of the copy
     file: String,  // the name of the copy in the new folder
     error: Option<String>,
+    #[serde(skip)]
+    copy_path: Option<PathBuf>, // the whole path of the copy (for compare_picture, not sent)
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -201,6 +259,59 @@ pub fn show_folder(copies: State<Copies>, path: String) -> Result<(), String> {
     tauri_plugin_opener::reveal_item_in_dir(&folder).map_err(|error| format!("{path}: {error}"))
 }
 
+/// A picture of the compare view of the page (ui/compare.js), as bytes (an ArrayBuffer in the page):
+/// side "copy": the file of the copy itself, as it is in the new folder (the page shows what was made, nothing more);
+/// side "original": the photo, turned as the camera held it, made COMPARE_ZOOM times the size of the copy (never
+/// bigger than it is), as a PNG: no loss of its own is added to the photo the copy is compared with.
+// WHY async: reading and resizing a big photo takes a part of a second, the window must not wait
+#[tauri::command(async)]
+pub fn compare_picture(
+    copies: State<'_, Copies>,
+    job: u32,
+    index: usize,
+    side: String,
+) -> Result<tauri::ipc::Response, String> {
+    let (source, copy) = copies.pair_of(job, index)?;
+    compare_bytes(&source, &copy, &side).map(tauri::ipc::Response::new)
+}
+
+/// The work of compare_picture without Tauri (the tests)
+fn compare_bytes(source: &Path, copy: &Path, side: &str) -> Result<Vec<u8>, String> {
+    let text = |path: &Path, error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
+    match side {
+        "copy" => fs::read(copy).map_err(|error| text(copy, &error)),
+        "original" => {
+            let (copy_width, copy_height) =
+                image::image_dimensions(copy).map_err(|error| text(copy, &error))?;
+            let (picture, _) = read_photo(source)?;
+            let shown = shrink(
+                picture,
+                copy_width * COMPARE_ZOOM,
+                copy_height * COMPARE_ZOOM,
+            );
+            png_of(&shown)
+        }
+        _ => Err(format!("\"{side}\" is not a side (original, copy)")),
+    }
+}
+
+/// A PNG made fast (the page reads it once): RGBA when the picture has transparency, else RGB
+fn png_of(picture: &DynamicImage) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let encoder =
+        PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, PngFilter::Adaptive);
+    let (width, height) = picture.dimensions();
+    let result = if has_transparency(picture) {
+        let pixels = picture.to_rgba8();
+        encoder.write_image(pixels.as_raw(), width, height, ExtendedColorType::Rgba8)
+    } else {
+        let pixels = picture.to_rgb8();
+        encoder.write_image(pixels.as_raw(), width, height, ExtendedColorType::Rgb8)
+    };
+    result.map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
 fn run_job(app: &AppHandle, job: u32, paths: &[PathBuf], target: &Target, stop: &AtomicBool) {
     let started = Instant::now();
     let mut done = DoneEvent {
@@ -238,10 +349,15 @@ fn run_job(app: &AppHandle, job: u32, paths: &[PathBuf], target: &Target, stop: 
         let copies = app.state::<Copies>();
         copies.made_folders.lock().unwrap().push(folder.clone());
         let photos = with_folder(plan.photos, &plan.folder, &folder);
+        copies.remember(job, &photos);
         make_all(&photos, target, stop, &mut done, |event| {
             let _ = match event {
                 Progress::Working(index) => app.emit("copies-working", WorkingEvent { job, index }),
-                Progress::Photo(photo) => app.emit("copies-photo", photo),
+                Progress::Photo(photo) => {
+                    let state = app.state::<Copies>();
+                    state.set_copy(job, photo.index, photo.copy_path.clone());
+                    app.emit("copies-photo", photo)
+                }
             };
         });
         // WHY remove_dir: it removes only an empty folder (a job stopped before its first copy)
@@ -543,6 +659,7 @@ fn try_make_copy(photo: &Photo, target: &Target, event: &mut PhotoEvent) -> Resu
         event.state = "kept";
         event.bytes = photo.bytes;
         event.file = file_name_of(&copy);
+        event.copy_path = Some(copy);
     } else {
         let copy = with_extension(
             &photo.copy_stem,
@@ -552,6 +669,7 @@ fn try_make_copy(photo: &Photo, target: &Target, event: &mut PhotoEvent) -> Resu
         event.state = "made";
         event.bytes = encoded.len() as u64;
         event.file = file_name_of(&copy);
+        event.copy_path = Some(copy);
     }
     event.width = new_width;
     event.height = new_height;
@@ -917,6 +1035,48 @@ mod tests {
             ("made", 1600, 1200)
         );
         assert!(plan.folder.join("IMG_0001.jpg").is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_compare_view_gets_the_copy_as_it_is_and_the_photo_at_twice_its_size() {
+        let root = test_folder("compare");
+        let shots = root.join("Shots");
+        fs::create_dir_all(&shots).unwrap();
+        write_photo(&shots.join("big.jpg"), 4000, 3000);
+        write_photo(&shots.join("small.jpg"), 640, 480);
+        let (plan, events, _) = run(&[shots.join("big.jpg"), shots.join("small.jpg")], &email());
+        let big_copy = plan.folder.join(&events[0].file);
+        let small_copy = plan.folder.join(&events[1].file);
+
+        let copy = compare_bytes(&shots.join("big.jpg"), &big_copy, "copy").unwrap();
+        assert_eq!(
+            copy,
+            fs::read(&big_copy).unwrap(),
+            "the copy is sent as its file"
+        );
+        let original = compare_bytes(&shots.join("big.jpg"), &big_copy, "original").unwrap();
+        let shown =
+            image::load_from_memory_with_format(&original, image::ImageFormat::Png).unwrap();
+        assert_eq!(shown.dimensions(), (3200, 2400));
+        // A photo smaller than twice its copy is sent at its own size, never bigger
+        let original = compare_bytes(&shots.join("small.jpg"), &small_copy, "original").unwrap();
+        assert_eq!(
+            image::load_from_memory(&original).unwrap().dimensions(),
+            (640, 480)
+        );
+        assert!(compare_bytes(&shots.join("big.jpg"), &big_copy, "other").is_err());
+
+        // Only the photos of a job of the app, once their copy is made
+        let copies = Copies::default();
+        copies.remember(7, &plan.photos);
+        assert_eq!(
+            copies.pair_of(7, 0),
+            Err("This photo has no copy".to_string())
+        );
+        copies.set_copy(7, 0, Some(big_copy.clone()));
+        assert_eq!(copies.pair_of(7, 0), Ok((shots.join("big.jpg"), big_copy)));
+        assert!(copies.pair_of(8, 0).is_err() && copies.pair_of(7, 5).is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 

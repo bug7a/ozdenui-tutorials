@@ -58,6 +58,7 @@ fn main() {
             copies::make_copies,
             copies::stop_copies,
             copies::show_folder,
+            copies::compare_picture,
             theme::get_theme,
             theme::set_theme
         ]);

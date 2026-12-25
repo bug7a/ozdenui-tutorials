@@ -5,7 +5,7 @@ where they go; the app chooses the size and the quality, and tells why:
 
 | Where they go | Size (a copy fits in it) | JPEG quality | Why |
 |---|---|---|---|
-| An email | 1600 px on the long side | 75 | Fills a phone or laptop screen; ~300-500 KB, so 30-40 photos fit under the 25 MB limit of Gmail and Outlook |
+| An email | 1600 px on the long side | 75 | Fills a phone or laptop screen; a 12 MP photo is ~150-300 KB, so about 50 photos fit under the 25 MB limit of Gmail and Outlook |
 | A web page | 1920 px on the long side | 70 | Wide enough for a full-width photo; small files load fast; a web page is public |
 | A big screen | 3840 × 2160 | 90 | A 4K TV or projector, pixel for pixel; faults a phone hides show on a big screen |
 
@@ -17,6 +17,14 @@ where they go; the app chooses the size and the quality, and tells why:
   Raw camera files get a row that says why they were not copied. Folders inside are copied with their names.
 - While it works, every photo has a row: its small picture, its size before and after, its pixels, the result.
   **Stop** (or Escape) finishes the photos being made and starts no other.
+- **Compare:** click a finished photo: yours and its copy are shown in the same place, with a line between them to
+  drag (or ← →). **Close up** (or a double click) shows one pixel of the screen for each pixel of yours (twice the
+  copy at most); ↑ ↓ go to the next photo, Escape closes it. The copy shown is its file, as it is in the new folder.
+- **A blind test:** `cargo run --example blind-test` (in `src-tauri/`) makes `blind-test/blind-test.png` from the
+  photos of `photos/`: the part where an email copy loses most, five times, mixed: yours, the three copies of the
+  app, and one far too small. `blind-test/key.txt` tells which is which. Both folders are not in git.
+- **The samples of a browser** (`node _basic/tools/serve.js`): `ui/samples/`, made from `photos/` by
+  `cargo run --example make-samples`, with the real sizes of the whole photos.
 
 Made with the Tauri template of OzdenUI: the window is an OzdenUI page (`ui/`), the work is done in Rust
 (`src-tauri/src/copies.rs`). Run it with `cargo tauri dev` in this folder.

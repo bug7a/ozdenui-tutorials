@@ -60,8 +60,8 @@ const TARGETS = [
         key: "email", title: "An email", detail: "1600 px · quality 75",
         folderName: "small for email", maxWidth: 1600, maxHeight: 1600, quality: 75,
         why: "1600 px on the long side fills a phone or a laptop screen when the photo is opened there, and stays sharp. " +
-            "Quality 75 looks the same to the eye and keeps a photo at about 300 to 500 KB, so 30 to 40 photos fit in one email " +
-            "under the 25 MB limit of Gmail and Outlook.",
+            "Quality 75 looks the same to the eye and keeps a 12 MP photo at about 150 to 300 KB, so about 50 photos fit in " +
+            "one email under the 25 MB limit of Gmail and Outlook.",
     },
     {
         key: "web", title: "A web page", detail: "1920 px · quality 70",
@@ -124,7 +124,7 @@ const pageIcon = function (name, color) {
 let chosenTarget = null; // one of TARGETS
 let cards = []; // { target, box }
 let lblWhy, lblForAll, dropView, jobView, dropOverlay, lblOverlay, table;
-let lblJobTitle, lblJobLine, lblJobFolder, barFill, btnStop, btnShow, btnAgain;
+let lblJobTitle, lblJobLine, lblJobFolder, lblCompareHint, barFill, btnStop, btnShow, btnAgain;
 
 // *** START:
 
@@ -304,7 +304,12 @@ const createJobView = function () {
         // GROUP: The sizes before and after, and the new folder
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 3 });
             lblJobLine = Label({ fontSize: 14, textColor: TEXT_COLOR, ellipsis: 1, width: "100%" });
-            lblJobFolder = Label({ fontSize: 13, textColor: MUTED_TEXT_COLOR, ellipsis: 1, width: "100%", selectable: 1 });
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: GAP });
+                lblJobFolder = Label({ fontSize: 13, textColor: MUTED_TEXT_COLOR, ellipsis: 1, width: 1, grow: 1, selectable: 1, css: { minWidth: "0px" } });
+                lblCompareHint = Label({ text: "Click a photo to compare it with yours", fontSize: 13, bold: 1, textColor: ACCENT_COLOR });
+                lblCompareHint.shrink = 0;
+                lblCompareHint.visible = 0;
+            endGroup();
         endGroup();
 
         // BOX: The place of the table
@@ -322,7 +327,8 @@ const createJobView = function () {
                 searchTitleIndex: COLUMN.name, // the filter looks at the names
                 showSearchTitleSelect: 0,
                 wheelScroll: 1,
-                canSelect: 0,
+                canSelect: 1, // a click (or ↑ ↓ and Enter) on a finished photo opens the compare view
+                onSelect: onRowSelect,
                 noDataFoundAlert: "Looking for photos...",
                 createCellView: createCellView,
                 updateCellView: updateCellView,
@@ -361,7 +367,7 @@ const createCellView = function (cell, columnIndex) {
     if (columnIndex == COLUMN.thumb) {
         cell.label.visible = 0;
         // ICON: The copy, small
-        cell.thumb = Icon({ width: THUMB_SIZE, height: THUMB_SIZE, round: 8, css: { objectFit: "cover" } });
+        cell.thumb = Icon({ width: THUMB_SIZE, height: THUMB_SIZE, round: 8, imageFit: "cover" });
         cell.add(cell.thumb);
     }
     // WHY css: a group gets its align when it is made; the numbers stand at the right
@@ -394,6 +400,11 @@ const fitColumns = function () {
         return (index == COLUMN.name) ? sum : sum + column.width;
     }, 0);
     table.setTitleCellWidth(COLUMN.name, Math.max(MIN_NAME_WIDTH, table.width - otherWidths - table.getVerticalScrollWidth()));
+};
+
+// A finished photo: the compare view (compare.js). A row that waits, or that failed, has no copy to compare.
+const onRowSelect = function (self, row) {
+    if (Compare.canOpen(row)) Compare.open(row);
 };
 
 // *** THE TARGET:
@@ -505,6 +516,16 @@ const onKeyDown = function (event) {
 // The pictures of node _basic/tools/check.js: the job with the sample photos (backend.js), and the drag over the window
 window.checkViews = {
     job: function () { startCopies(Backend.SAMPLE_DROP); },
+    compare: function () {
+        startCopies(Backend.SAMPLE_DROP);
+        setTimeout(function () { Compare.open(Copies.rows[2]); }, 2500);
+    },
+    closeUp: function () {
+        startCopies(Backend.SAMPLE_DROP);
+        setTimeout(function () { Compare.open(Copies.rows[0]); }, 2500);
+        // (a timer of 3 s or more never comes in the check)
+        setTimeout(function () { Compare.setSplit(0.4); Compare.setCloseUp(1); }, 2900);
+    },
     web: function () { chooseTarget(TARGETS[1], 1); startCopies(Backend.SAMPLE_DROP); },
     dragging: function () { onDrop({ type: "enter", paths: [] }); },
 };

@@ -18,10 +18,15 @@
         <script src="comp/components.min.js" type="text/javascript" charset="utf-8"></script>
 
         <!-- THE APP: backend.js calls the Rust side, app.js draws the page (the targets, the drop area, the table),
-             copies.js follows the job of Rust with its events, theme.js has the button of the light and the dark look -->
+             copies.js follows the job of Rust with its events, compare.js shows a photo and its copy with a line
+             between them, theme.js has the button of the light and the dark look. samples/: the photos of the page in
+             a browser (made by src-tauri/examples/make-samples.rs) -->
+
         <script src="backend.js" type="text/javascript" charset="utf-8"></script>
+        <script src="samples/samples.js" type="text/javascript" charset="utf-8"></script>
         <script src="app.js" type="text/javascript" charset="utf-8"></script>
         <script src="copies.js" type="text/javascript" charset="utf-8"></script>
+        <script src="compare.js" type="text/javascript" charset="utf-8"></script>
         <script src="theme.js" type="text/javascript" charset="utf-8"></script>
 
     </head>

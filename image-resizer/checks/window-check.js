@@ -157,6 +157,28 @@ WindowCheck.run = async function () {
     WindowCheck.expect(btnShow.visible == 1 && btnAgain.visible == 1 && btnStop.visible == 0, "after the job: Show in Finder and New copies, no Stop");
     WindowCheck.expect(WindowCheck.brokenPictureCount() == 0, "the small pictures are drawn (img-src of the security policy): " + WindowCheck.pictures().length + " pictures");
 
+    // THE COMPARE VIEW: a click on a finished row shows yours and its copy in the same place
+    onRowSelect(table, big);
+    await WindowCheck.until(function () { return Compare.isOpen() && Compare.size.width > 0; }, "the two pictures of the compare view");
+    const copyPicture = Compare.imgCopy.elem;
+    WindowCheck.expect(Compare.size.width == 3200 && Compare.size.height == 2400, "the compare view shows yours at twice the size of the copy: " + Compare.size.width + "×" + Compare.size.height);
+    WindowCheck.expect(copyPicture.naturalWidth == 1600 && copyPicture.naturalHeight == 1200, "the compare view shows the copy file itself: " + copyPicture.naturalWidth + "×" + copyPicture.naturalHeight);
+    WindowCheck.expect(Compare.frame.width > 0 && Compare.imgOriginal.elem.style.clipPath.includes("50%"), "yours and the copy are in the same place, cut at the line in the middle");
+    WindowCheck.expect(document.activeElement == Compare.handle.elem && Compare.handle.elem.getAttribute("role") == "slider", "the line has the keyboard (a slider)");
+    Compare.handle.elem.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }));
+    WindowCheck.expect(Compare.handle.elem.getAttribute("aria-valuenow") == "40", "Shift + ← moves the line: " + Compare.handle.elem.getAttribute("aria-valuenow") + "%");
+    const fitWidth = Compare.frame.width;
+    Compare.btnZoom.press();
+    WindowCheck.expect(Compare.isCloseUp == 1 && Compare.frame.width > fitWidth, "Close up shows it larger: " + fitWidth + " → " + Compare.frame.width + " px");
+    Compare.btnZoom.press();
+    const before = Compare.row;
+    Compare.layer.elem.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    WindowCheck.expect(Compare.row != before && Compare.canOpen(Compare.row), "↓ shows the next finished photo: " + (Compare.row && Compare.row.name));
+    Compare.layer.elem.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    WindowCheck.expect(!Compare.isOpen(), "Escape closes the compare view");
+    const notOfTheApp = await Backend.comparePicture(999, 0, "original").then(function () { return ""; }, String);
+    WindowCheck.expect(notOfTheApp.includes("not a photo of Small Copies"), "Rust shows only the photos of a job of the app: " + notOfTheApp);
+
     // A name is a text, never HTML
     if (CHECK.tagName) {
         WindowCheck.expect(Copies.rows.some(function (row) { return row.name.startsWith(CHECK.tagName); }), "a folder with a tag in its name is copied");

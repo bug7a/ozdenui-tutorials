@@ -24,6 +24,7 @@ Copies.KEPT_KEY = "small-copies-job"; // sessionStorage: the job, while the page
 
 Copies.lastJob = 0;
 Copies.job = 0; // the number of the running job (0: none). WHY: an event of an old job is not shown
+Copies.shownJob = 0; // the job of the rows of the table (the compare view asks Rust for its photos)
 Copies.target = null; // the target of the job that is shown
 Copies.folder = ""; // the new folder ("": not made)
 Copies.rows = []; // the rows of the table, in the order of the plan
@@ -48,7 +49,9 @@ Copies.listen = function () {
 Copies.start = function (paths, target) {
     Copies.lastJob++;
     Copies.job = Copies.lastJob;
+    Copies.shownJob = Copies.job;
     Copies.target = target;
+    lblCompareHint.visible = 0;
     Copies.folder = "";
     Copies.done = null;
     Copies.started = Date.now();
@@ -138,6 +141,11 @@ Copies.showPhoto = function (photo) {
         row.after = photo.bytes;
         row.pixels = pixelsText(photo);
         row.result = photo.state == "kept" ? "Already small: copied" : savedText(row.before, photo.bytes);
+        row.copyWidth = photo.width;
+        row.copyHeight = photo.height;
+        row.fromWidth = photo.fromWidth;
+        row.fromHeight = photo.fromHeight;
+        lblCompareHint.visible = 1;
     }
     Copies.refresh();
 };
@@ -225,7 +233,7 @@ const savedText = function (before, after) {
 
 Copies.keep = function () {
     if (!Copies.done) return;
-    const kept = { targetKey: Copies.target.key, folder: Copies.folder, rows: Copies.rows, counts: Copies.counts, done: Copies.done };
+    const kept = { job: Copies.shownJob, lastJob: Copies.lastJob, targetKey: Copies.target.key, folder: Copies.folder, rows: Copies.rows, counts: Copies.counts, done: Copies.done };
     try {
         sessionStorage.setItem(Copies.KEPT_KEY, JSON.stringify(kept));
     } catch (error) {
@@ -242,6 +250,10 @@ Copies.forget = function () {
 Copies.restore = function (kept) {
     if (!kept) return;
     Copies.target = TARGETS.find(function (target) { return target.key == kept.targetKey; }) || chosenTarget;
+    // WHY: Rust still knows the photos of this job, and the next job must get a new number
+    Copies.shownJob = kept.job;
+    Copies.lastJob = kept.lastJob;
+    lblCompareHint.visible = kept.rows.some(function (row) { return Compare.canOpen(row); });
     Copies.folder = kept.folder;
     Copies.counts = kept.counts;
     Copies.done = kept.done;

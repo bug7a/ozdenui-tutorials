@@ -56,6 +56,22 @@ Backend.showFolder = function (path) {
     return window.__TAURI__.core.invoke("show_folder", { path: path });
 };
 
+// THE COMPARE VIEW (copies.rs: compare_picture): a picture of a finished photo of a job, side "original" (the photo,
+// twice the size of its copy at most, as a PNG) or "copy" (the file of the copy as it is). The answer: an address for
+// an <img>: a blob: address in the app (give it back with Backend.forgetPicture), a file of samples/ in a browser.
+Backend.comparePicture = function (job, index, side) {
+    if (!Backend.isInApp()) return Backend.sampleComparePicture(job, index, side);
+    return window.__TAURI__.core.invoke("compare_picture", { job: job, index: index, side: side })
+        .then(function (bytes) {
+            // WHY a blob: the bytes come as an ArrayBuffer, without the size of a text that a data: address would have
+            return URL.createObjectURL(new Blob([bytes]));
+        });
+};
+
+Backend.forgetPicture = function (address) {
+    if (address && address.startsWith("blob:")) URL.revokeObjectURL(address);
+};
+
 // THE DIALOGS of the system (tauri-plugin-dialog). The answer: a list of paths, or null when Cancel was pressed.
 Backend.PHOTO_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff", "bmp"];
 
@@ -126,54 +142,21 @@ Backend.setSampleTheme = function (theme) {
 Backend.SAMPLE_STEP = 300; // ms
 Backend.SAMPLE_DROP = ["/Users/you/Pictures/Holiday"];
 Backend.sampleListeners = {}; // event name -> handler
-Backend.sampleJob = null; // { job, timer, step, done }
+Backend.sampleJob = null; // { job, timer, step, done, files }
+Backend.SAMPLE_FOLDER = "samples/"; // made by src-tauri/examples/make-samples.rs from six real photos
+Backend.sampleFiles = {}; // job -> index -> { original, copy }: the pictures of the compare view
+// Backend.SAMPLE_PHOTOS is in ui/samples/samples.js:
+// [name, bytes, width, height, { email: [bytes, width, height], web: [...], screen: [...] }], measured on the whole photos
 
-// [name, bytes, width, height]: what the sample folder has
-Backend.SAMPLE_PHOTOS = [
-    ["IMG_0412.HEIC", 2861000, 4032, 3024], ["IMG_0413.HEIC", 3104000, 3024, 4032], ["IMG_0418.jpg", 5240000, 4032, 3024],
-    ["Beach/DSC_1021.jpg", 9876000, 6000, 4000], ["Beach/DSC_1022.jpg", 10230000, 6000, 4000],
-    ["Beach/DSC_1030.jpg", 8410000, 4000, 6000], ["Beach/sunset panorama.jpg", 14650000, 12000, 3000],
-    ["Market/IMG_0450.jpg", 4380000, 4032, 3024], ["Market/IMG_0451.jpg", 4120000, 4032, 3024],
-    ["Market/spices.png", 18200000, 4032, 3024], ["Market/IMG_0462.jpg", 4990000, 3024, 4032],
-    ["map screenshot.png", 912000, 1280, 960], ["old scan.tif", 31400000, 5100, 3300], ["camera/DSC_2001.NEF", 25100000, 0, 0],
-];
-Backend.SAMPLE_COLORS = [["#F2B25C", "#D9534F"], ["#6FB7E9", "#2F6FED"], ["#8FD19E", "#2E8B57"], ["#F7D774", "#E07A5F"]];
+// The sample of a target: its key in samples.js
+Backend.sampleKeyOf = function (target) {
+    if (target.maxWidth >= 3840) return "screen";
+    return target.maxWidth >= 1920 ? "web" : "email";
+};
 
 Backend.emitSample = function (eventName, payload) {
     const handler = Backend.sampleListeners[eventName];
     if (handler) handler(payload);
-};
-
-// The size inside the target, never bigger (fit of copies.rs)
-Backend.fitSample = function (width, height, target) {
-    const scale = Math.min(target.maxWidth / width, target.maxHeight / height);
-    if (scale >= 1) return [width, height];
-    return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
-};
-
-// A small picture of a sample photo: a sky, a sun and a hill in two colors
-Backend.sampleThumb = function (index) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 88;
-    canvas.height = 88;
-    const pen = canvas.getContext("2d");
-    const colors = Backend.SAMPLE_COLORS[index % Backend.SAMPLE_COLORS.length];
-    const sky = pen.createLinearGradient(0, 0, 0, 88);
-    sky.addColorStop(0, colors[0]);
-    sky.addColorStop(1, colors[1]);
-    pen.fillStyle = sky;
-    pen.fillRect(0, 0, 88, 88);
-    pen.fillStyle = "rgba(255, 255, 255, 0.85)";
-    pen.beginPath();
-    pen.arc(26 + (index * 13) % 40, 30, 10, 0, Math.PI * 2);
-    pen.fill();
-    pen.fillStyle = "rgba(0, 0, 0, 0.28)";
-    pen.beginPath();
-    pen.moveTo(0, 88);
-    pen.quadraticCurveTo(44, 40 + (index * 7) % 20, 88, 70);
-    pen.lineTo(88, 88);
-    pen.fill();
-    return canvas.toDataURL("image/jpeg", 0.8);
 };
 
 Backend.makeSampleCopies = function (paths, target, job) {
@@ -184,19 +167,21 @@ Backend.makeSampleCopies = function (paths, target, job) {
     const photos = Backend.SAMPLE_PHOTOS.map(function (item, index) {
         return { index: index, name: item[0], bytes: item[1] };
     });
-    const sample = { job: job, timer: null, step: 0 };
+    const sample = { job: job, timer: null, step: 0, files: [] };
     sample.done = { job: job, folder: folder, made: 0, kept: 0, failed: 0, bytesBefore: 0, bytesAfter: 0, millis: 0, stopped: false, error: null };
     Backend.sampleJob = sample;
+    Backend.sampleFiles = {};
+    Backend.sampleFiles[job] = sample.files;
 
     setTimeout(function () {
-        Backend.emitSample("copies-plan", { job: job, folder: folder, photos: photos, others: 3 });
+        Backend.emitSample("copies-plan", { job: job, folder: folder, photos: photos, others: 0 });
         Backend.emitSample("copies-working", { job: job, index: 0 });
     }, 0);
 
     const makeNext = function () {
         const index = sample.step;
         const item = Backend.SAMPLE_PHOTOS[index];
-        Backend.emitSample("copies-photo", Backend.samplePhotoEvent(job, index, item, target, sample.done));
+        Backend.emitSample("copies-photo", Backend.samplePhotoEvent(job, index, item, target, sample));
         sample.step++;
         if (sample.step == Backend.SAMPLE_PHOTOS.length) {
             Backend.endSampleCopies(false);
@@ -210,26 +195,24 @@ Backend.makeSampleCopies = function (paths, target, job) {
 
 };
 
-Backend.samplePhotoEvent = function (job, index, item, target, done) {
-    const name = item[0];
-    const file = name.split("/").pop();
-    if (!item[2]) {
-        done.failed++;
-        return { job: job, index: index, state: "failed", bytes: 0, width: 0, height: 0, fromWidth: 0, fromHeight: 0, thumb: "", file: "", error: "A raw file of a camera (NEF) can not be read: export it as a JPEG first" };
-    }
-    const size = Backend.fitSample(item[2], item[3], target);
-    const pixelShare = (size[0] * size[1]) / (item[2] * item[3]);
-    // About what a JPEG of this quality weighs: 0.3 bytes a pixel at 75, more at a higher quality, more for a busy photo
-    const detail = 0.75 + (index * 37 % 50) / 100;
-    const bytes = Math.round(size[0] * size[1] * (0.08 + target.quality * target.quality / 25000) * detail);
-    const isKept = pixelShare == 1 && bytes >= item[1];
-    const newBytes = isKept ? item[1] : bytes;
-    if (isKept) done.kept++;
-    else done.made++;
+// The numbers of the real copy (samples.js); its pictures are the small samples of the photo and of its copy
+Backend.samplePhotoEvent = function (job, index, item, target, sample) {
+    const key = Backend.sampleKeyOf(target);
+    const made = item[4][key];
+    const stem = item[0].replace(/\.[^.]+$/, "");
+    const done = sample.done;
+    done.made++;
     done.bytesBefore += item[1];
-    done.bytesAfter += newBytes;
-    const newFile = isKept ? file : file.replace(/\.[^.]+$/, ".jpg");
-    return { job: job, index: index, state: isKept ? "kept" : "made", bytes: newBytes, width: size[0], height: size[1], fromWidth: item[2], fromHeight: item[3], thumb: Backend.sampleThumb(index), file: newFile, error: null };
+    done.bytesAfter += made[0];
+    const copyFile = Backend.SAMPLE_FOLDER + stem + "-" + key + ".jpg";
+    sample.files[index] = { original: Backend.SAMPLE_FOLDER + stem + ".jpg", copy: copyFile };
+    return { job: job, index: index, state: "made", bytes: made[0], width: made[1], height: made[2], fromWidth: item[2], fromHeight: item[3], thumb: copyFile, file: stem + ".jpg", error: null };
+};
+
+Backend.sampleComparePicture = function (job, index, side) {
+    const files = (Backend.sampleFiles[job] || [])[index];
+    if (!files) return Promise.reject("This photo has no copy");
+    return Promise.resolve(files[side]);
 };
 
 Backend.stopSampleCopies = function () {
