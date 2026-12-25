@@ -17,6 +17,9 @@
 
 #[cfg(feature = "window-check")]
 mod check;
+// The practice folder, where the answer is known (the tests of scan.rs and the window check measure it)
+#[cfg(any(test, feature = "window-check"))]
+mod practice;
 mod scan;
 mod theme;
 

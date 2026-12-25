@@ -55,8 +55,8 @@ struct Folder {
     files: u64,   // the same
     skipped: u64, // the folders in it that could not be read (Ex: no permission): the size is a part of the whole
     folders: Vec<usize>,
-    files_here: Vec<(String, u64)>, // name, bytes
-    pending: usize,                 // the folders in it that are not done
+    files_here: Vec<Item>,
+    pending: usize, // the folders in it that are not done
     step: Step,
 }
 
@@ -84,11 +84,19 @@ pub struct Tree {
     running: bool,
 }
 
+/// A file of a folder, or a link: a link has its own room, and it is not a file of data (it is not in `files`)
+struct Item {
+    name: String,
+    bytes: u64,
+    is_link: bool,
+}
+
 /// What one folder holds, read without the lock of the tree
 #[derive(Default)]
 struct ReadFolder {
-    files: Vec<(String, u64)>,
-    folders: Vec<String>,
+    files: Vec<Item>,
+    // WHY two names: a name that is not Unicode is shown with "�", but the folder is read with its own name
+    folders: Vec<(String, std::ffi::OsString)>,
 }
 
 /// A file or a folder of a view. Its fields reach JavaScript in camelCase.
@@ -169,12 +177,12 @@ impl Tree {
     /// The folder is read: its files and its folders go into the tree. The answer: the ids of its folders, in the
     /// order of read.folders.
     fn add_read(&mut self, id: usize, read: ReadFolder) -> Vec<usize> {
-        let bytes: u64 = read.files.iter().map(|file| file.1).sum();
-        let files = read.files.len() as u64;
+        let bytes: u64 = read.files.iter().map(|file| file.bytes).sum();
+        let files = read.files.iter().filter(|file| !file.is_link).count() as u64;
         let first_id = self.folders.len();
         let count = read.folders.len();
         let ids: Vec<usize> = (first_id..first_id + count).collect();
-        for name in read.folders {
+        for (name, _) in read.folders {
             self.folders.push(Folder::new(name, Some(id)));
         }
         let folder = &mut self.folders[id];
@@ -253,12 +261,12 @@ impl Tree {
                     step: inside.step,
                 }
             })
-            .chain(folder.files_here.iter().map(|(name, bytes)| Entry {
-                name: name.clone(),
+            .chain(folder.files_here.iter().map(|file| Entry {
+                name: file.name.clone(),
                 id: None,
                 is_folder: false,
-                bytes: *bytes,
-                files: 1,
+                bytes: file.bytes,
+                files: u64::from(!file.is_link),
                 skipped: 0,
                 step: Step::Done,
             }))
@@ -406,7 +414,7 @@ fn scan(
 ) -> Result<(), String> {
     let mut seen = Seen::default();
     if let Ok(metadata) = fs::metadata(root) {
-        seen.is_first_time(&metadata);
+        seen.is_first_time(root, &metadata);
     }
     let mut waiting = vec![(ROOT, root.to_path_buf())];
     let mut last_progress = Instant::now();
@@ -421,7 +429,11 @@ fn scan(
         let mut tree = tree.lock().unwrap();
         match read {
             Ok(read) => {
-                let paths: Vec<PathBuf> = read.folders.iter().map(|name| path.join(name)).collect();
+                let paths: Vec<PathBuf> = read
+                    .folders
+                    .iter()
+                    .map(|(_, own_name)| path.join(own_name))
+                    .collect();
                 let ids = tree.add_read(id, read);
                 waiting.extend(ids.into_iter().zip(paths));
             }
@@ -454,14 +466,19 @@ fn read_folder(path: &Path, seen: &mut Seen) -> std::io::Result<ReadFolder> {
         let Ok(metadata) = item.metadata() else {
             continue;
         };
-        if !seen.is_first_time(&metadata) {
+        if !seen.is_first_time(&item.path(), &metadata) {
             continue;
         }
-        let name = item.file_name().to_string_lossy().into_owned();
+        let own_name = item.file_name();
+        let name = own_name.to_string_lossy().into_owned();
         if metadata.is_dir() {
-            read.folders.push(name);
+            read.folders.push((name, own_name));
         } else {
-            read.files.push((name, size_on_disk(&metadata)));
+            read.files.push(Item {
+                name,
+                bytes: size_on_disk(&metadata),
+                is_link: metadata.file_type().is_symlink(),
+            });
         }
     }
     Ok(read)
@@ -470,13 +487,12 @@ fn read_folder(path: &Path, seen: &mut Seen) -> std::io::Result<ReadFolder> {
 /// The files with more than one name and the folders seen so far (a device and a number of the disk)
 #[derive(Default)]
 struct Seen {
-    #[cfg(unix)]
     ids: std::collections::HashSet<(u64, u64)>,
 }
 
 impl Seen {
     #[cfg(unix)]
-    fn is_first_time(&mut self, metadata: &fs::Metadata) -> bool {
+    fn is_first_time(&mut self, _path: &Path, metadata: &fs::Metadata) -> bool {
         use std::os::unix::fs::MetadataExt;
         // WHY: most files have one name; keeping them all would take much memory for nothing
         if !metadata.is_dir() && metadata.nlink() < 2 {
@@ -485,10 +501,47 @@ impl Seen {
         self.ids.insert((metadata.dev(), metadata.ino()))
     }
 
-    #[cfg(not(unix))]
-    fn is_first_time(&mut self, _metadata: &fs::Metadata) -> bool {
-        true
+    // WHY only the files: a folder can not have two names on Windows, and a junction is not followed (it is a link)
+    #[cfg(windows)]
+    fn is_first_time(&mut self, path: &Path, metadata: &fs::Metadata) -> bool {
+        if metadata.is_dir() || metadata.file_type().is_symlink() {
+            return true;
+        }
+        match names_and_id(path) {
+            Some((names, id)) if names > 1 => self.ids.insert(id),
+            _ => true,
+        }
     }
+}
+
+/// The number of names of a file and its number on the disk (the volume, the index). None: it could not be opened
+/// (a file that is in use is then counted as it is).
+// WHY a handle: the list of a folder on Windows does not tell the names of a file. Opened with no right to read
+// (access 0), as std::fs::metadata does, and through std, which writes the long paths (over 260) for Windows.
+#[cfg(windows)]
+fn names_and_id(path: &Path) -> Option<(u32, (u64, u64))> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+    let file = fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .ok()?;
+    // SAFETY: the handle is open for the whole call (file lives), and the struct is the size the call writes
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    let is_read = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } != 0;
+    if !is_read {
+        return None;
+    }
+    let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    Some((
+        info.nNumberOfLinks,
+        (u64::from(info.dwVolumeSerialNumber), index),
+    ))
 }
 
 #[cfg(unix)]
@@ -608,6 +661,107 @@ mod tests {
         assert!(view.entries.iter().any(|entry| entry.step == Step::Waiting));
 
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// What the measure found for a path of the answer of practice.rs ("" the chosen folder, "a/b" a folder in it,
+    /// "big.bin" a file of the chosen folder). None: the measure has no such entry.
+    fn found(tree: &Tree, path: &str) -> Option<crate::practice::Totals> {
+        let mut id = ROOT;
+        let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+        for (index, part) in parts.iter().enumerate() {
+            let folder = &tree.folders[id];
+            let child = folder
+                .folders
+                .iter()
+                .find(|&&child| tree.folders[child].name == *part);
+            if let Some(&child) = child {
+                id = child;
+                continue;
+            }
+            let file = folder.files_here.iter().find(|file| file.name == *part);
+            return match file {
+                Some(file) if index == parts.len() - 1 => Some(crate::practice::Totals {
+                    bytes: file.bytes,
+                    files: u64::from(!file.is_link),
+                    skipped: 0,
+                }),
+                _ => None,
+            };
+        }
+        let folder = &tree.folders[id];
+        Some(crate::practice::Totals {
+            bytes: folder.bytes,
+            files: folder.files,
+            skipped: folder.skipped,
+        })
+    }
+
+    fn totals_text(totals: Option<crate::practice::Totals>) -> String {
+        match totals {
+            Some(totals) => format!(
+                "{:>11} bytes {:>5} files {} skipped",
+                totals.bytes, totals.files, totals.skipped
+            ),
+            None => "not found".to_string(),
+        }
+    }
+
+    // cargo test practice -- --nocapture: the two answers side by side
+    #[test]
+    fn the_practice_folder_is_measured_as_known() {
+        let base = test_folder("practice");
+        let practice = crate::practice::make(&base);
+        let started = Instant::now();
+        let (tree, result) = measure(&practice.root);
+        let millis = started.elapsed().as_millis();
+        let tree = tree.into_inner().unwrap();
+
+        let mut lines = vec![format!(
+            "  {:<34} {:<38} {}",
+            "PATH", "THE KNOWN ANSWER", "THE APP"
+        )];
+        let mut wrong = Vec::new();
+        for (path, answer) in &practice.answers {
+            let app = found(&tree, path);
+            let is_same = app == Some(answer.totals);
+            let line = format!(
+                "{} {:<34} {:<38} {}",
+                if is_same { " " } else { "✗" },
+                if path.is_empty() {
+                    "(the practice folder)"
+                } else {
+                    path
+                },
+                totals_text(Some(answer.totals)),
+                totals_text(app)
+            );
+            // WHY: the 40 levels of deep say the same; the first and the last are shown
+            let is_middle_level = path.contains("/level-")
+                && !path.ends_with("level-01")
+                && !path.ends_with(&format!("level-{:02}", crate::practice::DEEP_LEVELS));
+            if !is_same {
+                wrong.push(line.clone());
+            }
+            if !is_middle_level || !is_same {
+                lines.push(line);
+            }
+        }
+        println!("{}", lines.join("\n"));
+        println!("measured in {millis} ms");
+        for note in &practice.notes {
+            println!("note: {note}");
+        }
+        practice.remove();
+        let _ = fs::remove_dir_all(&base);
+
+        assert_eq!(result, Ok(()));
+        assert!(wrong.is_empty(), "different:\n{}", wrong.join("\n"));
+        // What the window check gets (check.rs): the total, and the entries of the practice folder itself
+        assert_eq!(found(&tree, ""), Some(practice.total()));
+        assert!(practice
+            .children()
+            .iter()
+            .all(|(name, answer)| found(&tree, name) == Some(answer.totals)));
     }
 
     #[test]

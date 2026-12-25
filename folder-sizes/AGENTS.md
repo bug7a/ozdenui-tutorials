@@ -41,6 +41,7 @@ ui/basic/, ui/comp/      the library and the components of the page (copies: do 
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
 src-tauri/src/scan.rs    the measure: a job in a thread that keeps the tree, sends events; folder_view reads the tree
+src-tauri/src/practice.rs  a practice folder whose answer is known (cargo test practice -- --nocapture, window check)
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it
 src-tauri/tauri.conf.json      the window, the security policy (CSP), the bundle

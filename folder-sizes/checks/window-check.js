@@ -231,6 +231,11 @@ WindowCheck.run = async function () {
     WindowCheck.expect(stoppedView.job == Scan.job && !stoppedView.running, "what a stopped measure found can still be opened");
     await WindowCheck.measure(folderPath);
 
+    // THE PRACTICE FOLDER (src-tauri/src/practice.rs): the answer is known before the app measures it. Each entry of
+    // the folder: the known answer beside the answer of the app, through the real window.
+    await WindowCheck.measurePractice();
+    await WindowCheck.measure(folderPath);
+
     // THE DIALOG: a plugin of Tauri (the dialog itself waits for a person: only its function is looked at)
     const dialog = window.__TAURI__.dialog;
     WindowCheck.expect(Boolean(dialog) && typeof dialog.open == "function", "the dialog plugin is in the page (window.__TAURI__.dialog.open)");
@@ -245,6 +250,35 @@ WindowCheck.run = async function () {
     await WindowCheck.open(WindowCheck.entryOf("b-folder").id);
     await WindowCheck.chooseOtherLook();
 
+};
+
+WindowCheck.totalsText = function (totals) {
+    return formatNumber(totals.bytes) + " bytes, " + countText(totals.files, "file") + (totals.skipped ? ", " + totals.skipped + " skipped" : "");
+};
+
+WindowCheck.isSame = function (known, app) {
+    return Boolean(app) && known.bytes == app.bytes && known.files == app.files && known.skipped == app.skipped;
+};
+
+WindowCheck.measurePractice = async function () {
+    const practice = CHECK.practice;
+    await WindowCheck.measure(practice.folder);
+    const total = { bytes: currentView.bytes, files: currentView.files, skipped: currentView.skipped };
+    WindowCheck.expect(WindowCheck.isSame(practice.total, total), "practice folder: known " + WindowCheck.totalsText(practice.total) + " | app " + WindowCheck.totalsText(total));
+    practice.children.forEach(function (child) {
+        const entry = WindowCheck.entryOf(child.name);
+        const app = entry ? { bytes: entry.bytes, files: entry.files, skipped: entry.skipped } : null;
+        const appText = app ? WindowCheck.totalsText(app) : "not found";
+        WindowCheck.expect(WindowCheck.isSame(child.answer.totals, app), "practice " + child.name + ": known " + WindowCheck.totalsText(child.answer.totals) + " | app " + appText);
+    });
+    // The status bar and the table write the same total
+    const totalText = formatSize(practice.total.bytes);
+    WindowCheck.expect(lblCount.elem.textContent.includes(totalText) && lblScan.elem.textContent.includes(totalText), "practice: the status bar writes the known total, " + totalText);
+    // More files than the 1000 rows of a view: the table has 1000, the folder counts all
+    await WindowCheck.open(WindowCheck.entryOf("many").id);
+    const isCut = currentView.entries.length == 1000 && currentView.itemCount == practice.manyFiles && currentView.files == practice.manyFiles;
+    WindowCheck.expect(isCut, "practice many: 1000 rows of " + formatNumber(currentView.itemCount) + " items, " + countText(currentView.files, "file") + " counted");
+    practice.notes.forEach(function (note) { WindowCheck.lines.push("NOTE " + note); });
 };
 
 WindowCheck.expectNoPageError = function (text) {

@@ -82,6 +82,7 @@ In `src-tauri/`:
 cargo fmt --check
 cargo clippy --all-targets --features window-check -- -D warnings
 cargo test                          # the measure, and the page and Rust read together
+cargo test practice -- --nocapture  # a practice folder: the known answer beside the answer of the app
 cargo run --features window-check   # the page in its real window: PASS / FAIL lines
 ```
 

@@ -18,6 +18,10 @@ serde = { version = "1", features = ["derive"] }
 tauri-plugin-dialog = "2"
 serde_json = { version = "1", optional = true }
 
+# Windows: the number of names of a file (a hard link is counted once, src/scan.rs). Already in Cargo.lock (Tauri).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [features]
 # cargo run --features window-check: the page is played in its real window (src/check.rs, checks/window-check.js)
 window-check = ["dep:serde_json"]

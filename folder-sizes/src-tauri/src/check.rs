@@ -83,11 +83,25 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
                 return;
             }
             let folder = make_check_folder();
+            // WHY its own folder: the steps before it measure the check folder, and must not see it
+            let practice = PRACTICE.get_or_init(|| crate::practice::make(&practice_base()));
+            let children: Vec<_> = practice
+                .children()
+                .into_iter()
+                .map(|(name, answer)| serde_json::json!({ "name": name, "answer": answer }))
+                .collect();
             // WHY serde_json: a path of Windows has backslashes; as JSON it is a correct JavaScript text
             let facts = serde_json::json!({
                 "folder": folder.display().to_string(),
                 "tagName": TAG_NAME,
                 "hasLockedFolder": make_locked_folder(),
+                "practice": {
+                    "folder": practice.root.display().to_string(),
+                    "total": practice.total(),
+                    "children": children,
+                    "manyFiles": crate::practice::MANY_FILES,
+                    "notes": practice.notes,
+                },
             });
             // WHY if: the script runs once in a page. The last step chooses another theme, the page is loaded again
             // (ui/theme.js), and the script goes on there
@@ -97,6 +111,13 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .build();
 
     builder.plugin(check)
+}
+
+// The practice folder (practice.rs), made once: the page is loaded twice (a new theme), it is measured in the first
+static PRACTICE: std::sync::OnceLock<crate::practice::Practice> = std::sync::OnceLock::new();
+
+fn practice_base() -> PathBuf {
+    std::env::temp_dir().join(format!("folder-sizes-practice-{}", std::process::id()))
 }
 
 fn check_folder() -> PathBuf {
@@ -153,6 +174,10 @@ fn remove_check_folder() {
     // WHY: a folder that can not be read can not be deleted with the others
     #[cfg(unix)]
     let _ = fs::set_permissions(locked_folder(), fs::Permissions::from_mode(0o755));
+    if let Some(practice) = PRACTICE.get() {
+        practice.remove();
+        let _ = fs::remove_dir_all(practice_base());
+    }
     let _ = fs::remove_dir_all(check_folder());
     let _ = fs::remove_dir_all(settings_folder());
 }
