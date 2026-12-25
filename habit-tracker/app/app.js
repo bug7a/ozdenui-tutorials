@@ -61,7 +61,7 @@ const App = {
     addPressableCss: function () {
         basic.addCss("ss-pressable", `
             .ss-pressable { transition: transform 0.2s, filter 0.2s, background-color 0.25s, border-color 0.25s; }
-            .ss-pressable:hover { filter: brightness(1.12); }
+            @media (hover: hover) { .ss-pressable:hover { filter: brightness(1.12); } }
             .ss-pressable:active { transform: scale(0.95); }
             .ss-pressable:focus-visible { outline: 2px solid ${RING_COLOR}; outline-offset: 2px; }
         `);
