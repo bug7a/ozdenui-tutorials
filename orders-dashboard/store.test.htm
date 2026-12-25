@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>Flower Shop: store test</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" type="text/css" href="basic/basic.min.css">
+    <script src="basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+    <script src="basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+    <script src="comp/components.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="app/store.js" type="text/javascript" charset="utf-8"></script>
+    <script src="app/samples.js" type="text/javascript" charset="utf-8"></script>
+
+    <script type="text/javascript" charset="utf-8">
+    "use strict";
+
+    // Checks of app/store.js and app/samples.js on their own storage keys: the orders of the shop stay as they are.
+
+    const TEST_ORDERS_KEY = "flowerShop.test.orders";
+    const TEST_SEEDED_KEY = SAMPLE_SEEDED_KEY;
+
+    const StoreTest = { results: [] };
+
+    StoreTest.check = function (name, isPassed) {
+        StoreTest.results.push({ name: name, isPassed: isPassed });
+        if (!isPassed) console.error("store test failed: " + name);
+    };
+
+    StoreTest.makeOrder = function (date, customer, items, status) {
+        return { date: date, deliveryDate: FlowerStore.addDays(date, 1), customer: customer, items: items, status: status };
+    };
+
+    StoreTest.checkSavedOrders = function () {
+        basic.storage.remove(TEST_ORDERS_KEY);
+        const today = FlowerStore.todayKey();
+        const store = FlowerStore.create(TEST_ORDERS_KEY);
+        store.addOrder(StoreTest.makeOrder(today, "Ada", [{ name: "Red rose", count: 12, price: 3.5 }], "new"));
+        store.addOrder(StoreTest.makeOrder(FlowerStore.addDays(today, -2), "Ben", [{ name: "Tulip", count: 5, price: 2 }, { name: "Glass vase", count: 1, price: 12 }], "ready"));
+        store.addOrder(StoreTest.makeOrder(today, "Cem", [{ name: "Peony", count: 3, price: 5.5 }], "cancelled"));
+
+        // WHY: a new store on the same key reads localStorage again, as a reload of the page does.
+        const reloaded = FlowerStore.create(TEST_ORDERS_KEY).loadOrders();
+        StoreTest.check("3 orders are found again after a reload", reloaded.length == 3);
+        StoreTest.check("every order has its own id", new Set(reloaded.map(function (o) { return o.id; })).size == 3);
+        StoreTest.check("the total is the sum of count x price (5 x 2 + 1 x 12 = 22)", FlowerStore.orderTotal(reloaded[1]) == 22);
+
+        const days = store.salesByDay();
+        StoreTest.check("salesByDay gives exactly 30 rows", days.length == 30);
+        StoreTest.check("today is the last row", days[29].date == today);
+        StoreTest.check("today's sale is 42 (the cancelled order is left out)", days[29].total == 42);
+        StoreTest.check("2 days ago the sale is 22", days[27].total == 22);
+
+        const stats = store.stats();
+        StoreTest.check("stats: total 64, 2 orders, average 32", stats.total == 64 && stats.count == 2 && stats.average == 32);
+
+        store.setStatus(reloaded[2].id, "new");
+        StoreTest.check("a status change is saved", FlowerStore.create(TEST_ORDERS_KEY).getOrder(reloaded[2].id).status == "new");
+        StoreTest.check("an order taken back from cancelled counts again (42 + 16.5)", store.salesByDay()[29].total == 58.5);
+        StoreTest.check("an unknown id changes nothing", store.setStatus("no-such-id", "ready") === null);
+        basic.storage.remove(TEST_ORDERS_KEY);
+    };
+
+    // The numbers of the cards, on a list made here: every value can be counted by hand.
+    StoreTest.checkCardNumbers = function () {
+        const today = FlowerStore.todayKey();
+        const day = function (daysAgo) { return FlowerStore.addDays(today, -daysAgo); };
+        const one = function (price) { return [{ name: "Tulip", count: 1, price: price }]; };
+        const orders = [
+            StoreTest.makeOrder(day(0), "A", one(10), "new"),
+            StoreTest.makeOrder(day(0), "B", one(20), "ready"),
+            StoreTest.makeOrder(day(0), "C", one(99), "cancelled"),
+            StoreTest.makeOrder(day(6), "D", one(30), "delivered"),
+            StoreTest.makeOrder(day(7), "E", one(40), "delivered"),
+            StoreTest.makeOrder(day(13), "F", one(10), "ready"),
+            StoreTest.makeOrder(day(14), "G", one(500), "delivered"),
+        ];
+
+        const todayNumbers = FlowerStore.todayOrders(orders);
+        StoreTest.check("orders today: 2 for $30 (the cancelled one is left out)", todayNumbers.count == 2 && todayNumbers.total == 30);
+
+        const open = FlowerStore.openOrders(orders);
+        StoreTest.check("open orders: 3 (1 new, 2 ready)", open.count == 3 && open.new == 1 && open.ready == 2);
+
+        const income = FlowerStore.compareIncome(orders, 7);
+        StoreTest.check("income of the last 7 days: 60 (days 0 to 6)", income.current == 60);
+        StoreTest.check("income of the 7 days before: 50 (days 7 to 13, day 14 is out)", income.previous == 50);
+        StoreTest.check("the change is +20%", Math.abs(income.change - 0.2) < 1e-9);
+        StoreTest.check("no income before gives no change", FlowerStore.compareIncome(orders.slice(0, 4), 7).change === null);
+
+        const days = FlowerStore.salesByDay(orders);
+        let chartTotal = 0;
+        days.forEach(function (d) { chartTotal += d.total; });
+        StoreTest.check("the chart holds the same sales as the stats (610)", chartTotal == 610 && FlowerStore.stats(orders).total == 610);
+    };
+
+    StoreTest.checkBadData = function () {
+        localStorage.setItem(TEST_ORDERS_KEY, "{ this is not JSON");
+        // WHY: basic.storage warns about bad JSON; here it is the expected answer, not a problem of the page.
+        const consoleWarn = console.warn;
+        console.warn = function () {};
+        const badDataOrders = FlowerStore.create(TEST_ORDERS_KEY).loadOrders();
+        console.warn = consoleWarn;
+        StoreTest.check("bad JSON gives an empty list", badDataOrders.length == 0);
+        basic.storage.save(TEST_ORDERS_KEY, [{ id: "x", customer: "No items" }]);
+        StoreTest.check("an order without items is left out", FlowerStore.create(TEST_ORDERS_KEY).loadOrders().length == 0);
+        let isRefused = false;
+        try {
+            FlowerStore.create(TEST_ORDERS_KEY).addOrder({ date: "2026-12-24", deliveryDate: "2026-12-20", customer: "Ada", items: [{ name: "Tulip", count: 1, price: 2 }], status: "new" });
+        } catch (e) {
+            isRefused = true;
+        }
+        StoreTest.check("a delivery day before the order date is refused", isRefused);
+        basic.storage.remove(TEST_ORDERS_KEY);
+    };
+
+    StoreTest.checkSamples = function () {
+        const seededBefore = localStorage.getItem(TEST_SEEDED_KEY);
+        localStorage.removeItem(TEST_SEEDED_KEY);
+        basic.storage.remove(TEST_ORDERS_KEY);
+        const store = FlowerStore.create(TEST_ORDERS_KEY);
+
+        FlowerSamples.addIfFirstOpen(store);
+        const orders = store.loadOrders();
+        StoreTest.check("the first open adds 40 sample orders", orders.length == 40);
+        const firstDay = FlowerStore.addDays(FlowerStore.todayKey(), -29);
+        StoreTest.check("all samples are in the last 30 days", orders.every(function (o) { return o.date >= firstDay; }));
+        const today = FlowerStore.todayKey();
+        StoreTest.check("no sample is delivered before its delivery day", orders.every(function (o) {
+            return o.status != "delivered" || o.deliveryDate <= today;
+        }));
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("a second open adds nothing", store.loadOrders().length == 40);
+        FlowerSamples.clearFrom(store);
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("after clearing, the samples do not come back", store.loadOrders().length == 0);
+
+        // The samples of version 1 in a store: they are replaced once, an order of the shop stays.
+        const oldSample = StoreTest.makeOrder(today, "Old sample", [{ name: "Tulip", count: 1, price: 2 }], "delivered");
+        oldSample.deliveryDate = FlowerStore.addDays(today, 1);
+        oldSample.sample = 1;
+        store.addOrder(oldSample);
+        store.addOrder(StoreTest.makeOrder(today, "Own order", [{ name: "Tulip", count: 2, price: 2 }], "new"));
+        basic.storage.save(TEST_SEEDED_KEY, 1);
+        FlowerSamples.addIfFirstOpen(store);
+        const upgraded = store.loadOrders();
+        StoreTest.check("old samples are replaced by 40 new ones", FlowerSamples.countIn(store) == 40 && !upgraded.some(function (o) { return o.customer == "Old sample"; }));
+        StoreTest.check("the own order stays through the replacement", upgraded.some(function (o) { return o.customer == "Own order"; }));
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("the replacement happens only once", store.loadOrders().length == 41);
+
+        // Version 1 with the samples cleared: nothing comes back.
+        FlowerSamples.clearFrom(store);
+        basic.storage.save(TEST_SEEDED_KEY, 1);
+        FlowerSamples.addIfFirstOpen(store);
+        StoreTest.check("cleared old samples do not come back", FlowerSamples.countIn(store) == 0);
+
+        basic.storage.remove(TEST_ORDERS_KEY);
+        // WHY: the seeded flag is shared with the app: put back what it was before the test.
+        if (seededBefore === null) localStorage.removeItem(TEST_SEEDED_KEY);
+        else localStorage.setItem(TEST_SEEDED_KEY, seededBefore);
+    };
+
+    StoreTest.showResults = function () {
+        const passedCount = StoreTest.results.filter(function (r) { return r.isPassed; }).length;
+        ScrollArea({ align: "left top", gap: 8, padding: 24 });
+            Label({ text: "Store test: " + passedCount + " of " + StoreTest.results.length + " passed", fontSize: 22, bold: 1 });
+            StoreTest.results.forEach(function (result) {
+                const mark = result.isPassed ? "✓ " : "✗ ";
+                Label({ plainText: mark + result.name, fontSize: 15, textColor: result.isPassed ? "#1E7B45" : "#C0392B" });
+            });
+        endGroup();
+    };
+
+    const start = function () {
+        page.color = "#FFFFFF";
+        StoreTest.checkSavedOrders();
+        StoreTest.checkCardNumbers();
+        StoreTest.checkBadData();
+        StoreTest.checkSamples();
+        StoreTest.showResults();
+    };
+    </script>
+</head>
+
+<body></body>
+
+</html>
