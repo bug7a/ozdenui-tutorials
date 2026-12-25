@@ -110,6 +110,12 @@ const App = {
                 card.dayCells = App.days.map(function (day) { return App.createDayCell(card, day); });
             endGroup();
 
+            card.yesterdayRow = HGroup({ width: "100%", height: "auto", align: "left center", gap: 10, padding: [4, 0, 0, 4], clipContent: 0 });
+                card.lblYesterday = Label({ text: "", fontSize: 14, width: 0, grow: 1, textColor: SOFT_TEXT_COLOR, css: { minWidth: "0px" } });
+                card.btnYesterday = SmartButton({ styleName: "ozdenDark", labelText: "I did it", onClick: function () { App.toggleYesterday(card); } });
+            endGroup();
+            App.showYesterday(card);
+
         endGroup();
         return card;
     },
@@ -154,6 +160,39 @@ const App = {
         App.paintDayCell(card, cell);
         App.popMark(cell);
         App.showStreak(card);
+        App.showYesterday(card);
+        App.showWeekProgress();
+    },
+
+    // *** YESTERDAY, WHEN IT IS NOT IN THE WEEK: on a Monday, Sunday is in the week before, so it has no mark on the
+    //     screen. A habit whose streak hangs on it (Saturday done, Sunday not) gets a line to mark it, and to take
+    //     that mark back while the day lasts. The streak counts the day as any other.
+
+    yesterdayKey: function () {
+        return CalendarWeek.shiftDay(App.todayKey, -1);
+    },
+
+    isYesterdayInWeek: function () {
+        const yesterdayKey = App.yesterdayKey();
+        return App.days.some(function (day) { return day.key === yesterdayKey; });
+    },
+
+    showYesterday: function (card) {
+        const yesterdayKey = App.yesterdayKey();
+        const isDone = HabitStore.isDone(card.habitId, yesterdayKey);
+        const isDayBeforeDone = HabitStore.isDone(card.habitId, CalendarWeek.shiftDay(yesterdayKey, -1));
+        const isAsked = !isDone && isDayBeforeDone;
+        const isMarkedHere = isDone && card.isYesterdayMarkedHere === 1;
+        card.yesterdayRow.visible = !App.isYesterdayInWeek() && (isAsked || isMarkedHere) ? 1 : 0;
+        card.lblYesterday.text = isDone ? "Sunday is marked." : "Sunday is not marked.";
+        card.btnYesterday.setLabelText(isDone ? "Take back" : "I did it");
+    },
+
+    toggleYesterday: function (card) {
+        const isDoneNow = HabitStore.toggleDay(card.habitId, App.yesterdayKey());
+        card.isYesterdayMarkedHere = isDoneNow ? 1 : 0;
+        App.showStreak(card);
+        App.showYesterday(card);
         App.showWeekProgress();
     },
 

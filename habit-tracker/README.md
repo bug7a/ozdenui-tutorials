@@ -25,7 +25,7 @@ written. **Start over** makes the copy again from your real days; **Back to the 
 
 `node --experimental-websocket tests/nights.js` (Node 22 and newer: `node tests/nights.js`) lives through the nights
 that could break a streak in Chrome: midnight with the app open and with a dialog open, Sunday to Monday, New Year, a
-flight west and a flight east, a summer time night. Each step says what should be seen, then what was seen. Pictures:
+flight west and a flight east, a summer time night, a Sunday forgotten until Monday morning. Each step says what should be seen, then what was seen. Pictures:
 `.check/nights/`.
 
 ## Publish it

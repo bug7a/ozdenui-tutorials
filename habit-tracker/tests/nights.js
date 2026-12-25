@@ -116,10 +116,13 @@ const send = function (chrome, method, params = {}) {
     });
 };
 
-const stopChrome = function (chrome) {
+// WHY wait for the exit: Chrome still writes its profile for a moment after it is told to stop
+const stopChrome = async function (chrome) {
+    const exited = new Promise((resolve) => chrome.child.once("exit", resolve));
     chrome.socket.close();
     chrome.child.kill();
-    fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 3 });
+    await exited;
+    fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 };
 
 // *** WHAT A PERSON DOES
@@ -157,6 +160,7 @@ const readScreen = function () {
             marked: c.dayCells.filter((d) => d.elem.getAttribute("aria-pressed") === "true").map((d) => d.day.key),
             ring: c.dayCells.filter((d) => d.borderColor !== "transparent").map((d) => d.day.key),
             open: c.dayCells.filter((d) => d.elem.getAttribute("aria-disabled") !== "true").map((d) => d.day.key),
+            yesterday: c.yesterdayRow.visible ? c.lblYesterday.elem.textContent + " / " + c.btnYesterday.elem.textContent.trim() : "",
         });
         return {
             band: App.lblTestTime ? App.lblTestTime.elem.textContent : "",
@@ -456,6 +460,59 @@ const sceneSummerTime = async function () {
     see("a tap on the new day: 4 in a row", "4 days in a row", (await readScreen()).cards[0].streak);
 };
 
+// 25 days in a row up to Saturday 9 January 2027
+const DAYS_UP_TO_SATURDAY = Array.from({ length: 25 }, (_, i) => {
+    const date = new Date(2027, 0, 9 - 24 + i);
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+});
+
+const pressYesterday = (name) => run(`
+    App.cards.find((c) => c.lblName.elem.textContent === ${JSON.stringify(name)}).btnYesterday.elem.click();
+`);
+
+const sceneForgotSunday = async function () {
+    startScene("7. Monday morning: read on Sunday night, went to bed without marking it");
+    await setZone(HOME_ZONE);
+    await openApp("?now=2027-01-11T08:00");
+    await setTestCopy([
+        { id: "t1", name: "Read", days: DAYS_UP_TO_SATURDAY },
+        { id: "t2", name: "Walk", days: ["2027-01-07"] },
+        { id: "t3", name: "Stretch", days: DAYS_UP_TO_SATURDAY.concat(["2027-01-10"]) },
+    ]);
+    await openApp("?now=2027-01-11T08:00");
+    let screen = await readScreen();
+    see("Read: 25 days up to Saturday and Sunday forgotten, so 0", "0 days in a row", cardOf(screen, "Read").streak);
+    see("Read: asks about Sunday", "Sunday is not marked. / I did it", cardOf(screen, "Read").yesterday);
+    see("Walk: no streak hangs on Sunday (Saturday not done), so no question", "", cardOf(screen, "Walk").yesterday);
+    see("Stretch: Sunday is marked already, so no question", ["", "26 days in a row"], [cardOf(screen, "Stretch").yesterday, cardOf(screen, "Stretch").streak]);
+    await picture("7-monday-asks");
+    await pressYesterday("Read");
+    screen = await readScreen();
+    see("I did it: Read 26 in a row, today still open", "26 days in a row Today is still open", cardOf(screen, "Read").streak + " " + cardOf(screen, "Read").today);
+    see("I did it: Sunday is saved in the test copy", true, (await savedDaysOf(TEST_KEY, "Read")).includes("2027-01-10"));
+    see("I did it: the line stays, to take it back", "Sunday is marked. / Take back", cardOf(screen, "Read").yesterday);
+    see("I did it: the week does not count Sunday (it is last week)", "Nothing to count yet this week · –", screen.week);
+    await picture("7-monday-marked");
+    await pressYesterday("Read");
+    screen = await readScreen();
+    see("Take back: 0 again, and the question again", ["0 days in a row", "Sunday is not marked. / I did it"], [cardOf(screen, "Read").streak, cardOf(screen, "Read").yesterday]);
+    await pressYesterday("Read");
+    await tapDay("Read", "2027-01-11");
+    screen = await readScreen();
+    see("Sunday and then Monday marked: 27 in a row, done today", "27 days in a row Done today", cardOf(screen, "Read").streak + " " + cardOf(screen, "Read").today);
+
+    await openApp("?now=2027-01-12T08:00");
+    screen = await readScreen();
+    see("Tuesday: yesterday is in the week, so no line", "", cardOf(screen, "Read").yesterday);
+
+    await setTestCopy([{ id: "t1", name: "Read", days: DAYS_UP_TO_SATURDAY }]);
+    await openApp("?now=2027-01-10T23:59:56");
+    see("Sunday night, not marked yet: 25 stands, no line (Sunday is on the screen)", ["25 days in a row Today is still open", ""], [cardOf(await readScreen(), "Read").streak + " " + cardOf(await readScreen(), "Read").today, cardOf(await readScreen(), "Read").yesterday]);
+    await wait(CROSS_MIDNIGHT_MS);
+    screen = await readScreen();
+    see("midnight into Monday with the app open: 0, and the question comes", ["0 days in a row", "Sunday is not marked. / I did it"], [cardOf(screen, "Read").streak, cardOf(screen, "Read").yesterday]);
+};
+
 // *** RUN
 
 const main = async function () {
@@ -474,7 +531,7 @@ const main = async function () {
     chrome = await startChrome(program);
     try {
         const realBefore = await sceneIsolation();
-        for (const runScene of [sceneMidnight, sceneMidnightDialogs, sceneSundayToMonday, sceneNewYear, sceneFlightWest, sceneFlightEast, sceneSummerTime]) {
+        for (const runScene of [sceneMidnight, sceneMidnightDialogs, sceneSundayToMonday, sceneNewYear, sceneFlightWest, sceneFlightEast, sceneSummerTime, sceneForgotSunday]) {
             try {
                 await runScene();
             } catch (error) {
@@ -484,7 +541,7 @@ const main = async function () {
         startScene("At the end");
         see("the real days are exactly as before the first test day", realBefore, await storageOf(REAL_KEY));
     } finally {
-        stopChrome(chrome);
+        await stopChrome(chrome);
         server.close();
     }
     console.log("\n" + results.seen + " things looked at, " + results.surprises.length + " surprise(s).");
