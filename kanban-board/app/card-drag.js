@@ -1,0 +1,423 @@
+"use strict";
+
+// Dragging the cards of the board.
+//
+// A press and a move lifts the card: a copy of it follows the hand over the page, and the card itself stays in the
+// board, unseen, as the gap where it will land (as tall as the card). The cards around the gap step aside. On the
+// drop the copy settles into the gap and the board saves the new place. A drag that goes wrong flies back to where
+// it started, so nothing changed.
+//
+// How a drag ends:
+// - dropped in a column (another one or its own): the card stays where it was dropped, and is saved;
+// - dropped outside every column, out of the window, Escape, the window loses the focus, the pointer is taken by the
+//   system (pointercancel), the window gets narrower or wider: it flies back;
+// - a click without a move (under MOUSE_THRESHOLD px), a press on the menu button: no drag;
+// - a finger: it drags after a long press only; a finger that moves before is the scroll of the page;
+// - a second finger is not followed; near the top or the bottom of the board the board scrolls.
+// The keyboard moves the cards with the menu of the card.
+
+const CardDrag = {
+    MOUSE_THRESHOLD: 5,       // px: a smaller move of the mouse is a click
+    TOUCH_SLOP: 8,            // px: a finger that moves more before the long press scrolls the page
+    LONG_PRESS_TIME: 300,     // ms
+    LIFT_TIME: 150,
+    SHIFT_TIME: 200,          // the cards that step aside
+    SETTLE_TIME: 220,         // the drop: into the gap
+    FLY_BACK_TIME: 360,       // a drag that went wrong: slower, so it is seen
+    EASE: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    LIFT_SCALE: "1.03",
+    LIFT_ROTATE: "1.5deg",
+    LIFT_SHADOW: "0 14px 30px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08)",
+    REST_SHADOW: "0 0 0 rgba(0, 0, 0, 0), 0 0 0 rgba(0, 0, 0, 0)",
+    AUTO_SCROLL_EDGE: 60,     // px from the top or the bottom of the board
+    AUTO_SCROLL_SLOWDOWN: 3,
+    AUTO_SCROLL_MAX_SPEED: 18,
+    PREVIEW_Z_INDEX: "2147483000",
+    DRAGGING_CLASS: "card-dragging",
+
+    pressing: null,           // a pointer is down on a card; the drag has not started
+    drag: null,               // the drag that is on
+    isSettling: 0,            // the copy is on its way into the gap (or back)
+    isClickSuppressed: 0,
+    autoScrollFrame: null,
+};
+
+// *** START:
+
+CardDrag.start = function () {
+    const board = App.board;
+    board.listenTo(document, "pointermove", CardDrag.onPointerMove);
+    board.listenTo(document, "pointerup", CardDrag.onPointerUp);
+    board.listenTo(document, "pointercancel", CardDrag.onPointerCancel);
+    board.listenTo(window, "keydown", CardDrag.onKeyDown, true);
+    board.listenTo(window, "blur", function () { CardDrag.cancel(); });
+    board.onPageResize(CardDrag.onPageResize);
+    // WHY not listenTo: a touchmove must be cancelable (passive: false) to stop the scroll of the page while a finger drags
+    document.addEventListener("touchmove", CardDrag.onTouchMove, { passive: false });
+    basic.addCss("card-drag", "html." + CardDrag.DRAGGING_CLASS + ", html." + CardDrag.DRAGGING_CLASS + " * { cursor: grabbing !important; }");
+};
+
+CardDrag.isMotionOn = function () {
+    return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+};
+
+// WHY: the click that ends a drag of the mouse comes in the same turn as the pointerup; it must not open the card
+CardDrag.isClickAfterDrag = function () {
+    return CardDrag.isClickSuppressed === 1;
+};
+
+// *** THE POINTER:
+
+CardDrag.press = function (cardView, card, event) {
+    if (CardDrag.pressing || CardDrag.drag || CardDrag.isSettling) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (cardView.btnMenu.elem.contains(event.target)) return;
+    CardDrag.pressing = {
+        cardView: cardView,
+        cardId: card.id,
+        pointerId: event.pointerId,
+        isTouch: event.pointerType === "touch",
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        cancelTimer: null,
+    };
+    if (CardDrag.pressing.isTouch) {
+        CardDrag.pressing.cancelTimer = App.board.after(CardDrag.LONG_PRESS_TIME, CardDrag.begin);
+        return;
+    }
+    try {
+        cardView.elem.setPointerCapture(event.pointerId); // WHY: the moves out of the window come to the page too
+    } catch (error) {
+        // WHY: it throws when the pointer is gone already; the drag works without it
+    }
+};
+
+CardDrag.forgetPress = function () {
+    const pressing = CardDrag.pressing;
+    if (!pressing) return;
+    if (pressing.cancelTimer) pressing.cancelTimer();
+    CardDrag.pressing = null;
+};
+
+CardDrag.onPointerMove = function (self, event) {
+    const drag = CardDrag.drag;
+    if (drag) {
+        if (event.pointerId !== drag.pointerId) return; // a second finger
+        drag.lastX = event.clientX;
+        drag.lastY = event.clientY;
+        CardDrag.followHand();
+        CardDrag.updateTarget();
+        CardDrag.updateAutoScroll();
+        return;
+    }
+    const pressing = CardDrag.pressing;
+    if (!pressing || event.pointerId !== pressing.pointerId) return;
+    pressing.lastX = event.clientX;
+    pressing.lastY = event.clientY;
+    const distance = Math.hypot(pressing.lastX - pressing.startX, pressing.lastY - pressing.startY);
+    if (pressing.isTouch) {
+        if (distance > CardDrag.TOUCH_SLOP) CardDrag.forgetPress(); // the finger scrolls the page
+        return;
+    }
+    if (event.buttons === 0) {
+        CardDrag.forgetPress(); // WHY: the button was let go out of the window
+        return;
+    }
+    if (distance >= CardDrag.MOUSE_THRESHOLD) CardDrag.begin();
+};
+
+CardDrag.onPointerUp = function (self, event) {
+    const drag = CardDrag.drag;
+    if (drag && event.pointerId === drag.pointerId) {
+        CardDrag.isClickSuppressed = 1;
+        // WHY after 0: a finger makes no click, and the flag must not eat the next real tap
+        App.board.after(0, function () { CardDrag.isClickSuppressed = 0; });
+        CardDrag.finish(1);
+        return;
+    }
+    if (CardDrag.pressing && event.pointerId === CardDrag.pressing.pointerId) CardDrag.forgetPress();
+};
+
+CardDrag.onPointerCancel = function (self, event) {
+    const drag = CardDrag.drag;
+    if (drag && event.pointerId === drag.pointerId) {
+        CardDrag.finish(0);
+        return;
+    }
+    if (CardDrag.pressing && event.pointerId === CardDrag.pressing.pointerId) CardDrag.forgetPress();
+};
+
+CardDrag.onKeyDown = function (self, event) {
+    if (!CardDrag.drag || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    CardDrag.finish(0);
+};
+
+CardDrag.onTouchMove = function (event) {
+    if (CardDrag.drag && event.cancelable) event.preventDefault();
+};
+
+CardDrag.onPageResize = function () {
+    const drag = CardDrag.drag;
+    if (!drag || page.width === drag.pageWidth) return; // WHY the width: the bar of a phone browser changes only the height
+    CardDrag.finish(0);
+};
+
+CardDrag.cancel = function () {
+    CardDrag.forgetPress();
+    if (CardDrag.drag) CardDrag.finish(0);
+};
+
+// *** LIFT AND FOLLOW:
+
+CardDrag.begin = function () {
+    const pressing = CardDrag.pressing;
+    if (!pressing) return;
+    CardDrag.forgetPress();
+    const cardView = pressing.cardView;
+    const rect = cardView.elem.getBoundingClientRect();
+    CardDrag.drag = {
+        cardId: pressing.cardId,
+        cardView: cardView,
+        pointerId: pressing.pointerId,
+        startX: pressing.startX,
+        startY: pressing.startY,
+        lastX: pressing.lastX,
+        lastY: pressing.lastY,
+        rect: rect,
+        pageWidth: page.width,
+        originList: cardView.elem.parentElement,
+        originNext: cardView.elem.nextElementSibling,
+        isOutside: 0,
+        preview: CardDrag.createPreview(cardView, rect),
+    };
+    cardView.opacity = 0; // the card is the gap now
+    document.documentElement.classList.add(CardDrag.DRAGGING_CLASS);
+    if (pressing.isTouch && navigator.vibrate) navigator.vibrate(10);
+    CardDrag.lift();
+    CardDrag.followHand();
+    CardDrag.updateTarget();
+};
+
+// WHY a copy over the page: the board scrolls and clips its content, and the real card keeps its place, its focus and the pointer
+CardDrag.createPreview = function (cardView, rect) {
+    const preview = cardView.elem.cloneNode(true);
+    preview.removeAttribute("id");
+    preview.querySelectorAll("[id]").forEach(function (elem) { elem.removeAttribute("id"); });
+    preview.setAttribute("aria-hidden", "true");
+    preview.inert = true;
+    Object.assign(preview.style, {
+        position: "fixed", left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px",
+        margin: "0", pointerEvents: "none", zIndex: CardDrag.PREVIEW_Z_INDEX, transition: "none", transformOrigin: "center",
+        scale: CardDrag.LIFT_SCALE, rotate: CardDrag.LIFT_ROTATE, boxShadow: CardDrag.LIFT_SHADOW,
+    });
+    document.body.appendChild(preview);
+    return preview;
+};
+
+CardDrag.lift = function () {
+    if (!CardDrag.isMotionOn()) return;
+    CardDrag.drag.preview.animate({
+        scale: ["1", CardDrag.LIFT_SCALE],
+        rotate: ["0deg", CardDrag.LIFT_ROTATE],
+        boxShadow: [CardDrag.REST_SHADOW, CardDrag.LIFT_SHADOW],
+    }, { duration: CardDrag.LIFT_TIME, easing: CardDrag.EASE });
+};
+
+// A drag has no motion while it drags: the copy is where the hand is.
+CardDrag.followHand = function () {
+    const drag = CardDrag.drag;
+    drag.preview.style.transform = "translate(" + (drag.lastX - drag.startX) + "px, " + (drag.lastY - drag.startY) + "px)";
+};
+
+// *** THE GAP:
+
+// How far a column is from its place while it steps aside.
+// WHY: the target is found from the places the columns go to: on a phone (one column under the other) a column that
+//      slides up under a still hand was read at its old place, and the gap went one card too high.
+CardDrag.slideOf = function (elem) {
+    if (!elem.stepMotion) return { x: 0, y: 0 };
+    const matrix = new DOMMatrix(getComputedStyle(elem).transform);
+    return { x: matrix.m41, y: matrix.m42 };
+};
+
+CardDrag.layoutRect = function (elem) {
+    const rect = elem.getBoundingClientRect();
+    const slide = CardDrag.slideOf(elem);
+    return { left: rect.left - slide.x, right: rect.right - slide.x, top: rect.top - slide.y, bottom: rect.bottom - slide.y };
+};
+
+// The column under the hand: also in the space under a short column and in half of the gap between two columns.
+CardDrag.findColumnKey = function (x, y) {
+    const area = App.pageArea.scrollBox.elem.getBoundingClientRect();
+    if (x < area.left || x > area.right || y < area.top || y > area.bottom) return "";
+    const slack = App.COLUMN_GAP / 2;
+    let found = null;
+    App.COLUMNS.forEach(function (column) {
+        const rect = CardDrag.layoutRect(App.columnViews[column.key].group.elem);
+        if (x < rect.left - slack || x > rect.right + slack || y < rect.top - slack) return;
+        if (!found || rect.top > found.top) found = { key: column.key, top: rect.top }; // stacked columns: the lowest one above the hand
+    });
+    return found ? found.key : "";
+};
+
+CardDrag.otherCards = function (listElem) {
+    const placeholder = CardDrag.drag.cardView.elem;
+    return Array.from(listElem.children).filter(function (elem) { return elem !== placeholder; });
+};
+
+// The place in the list: before the first card whose middle is under the hand.
+CardDrag.findBeforeElem = function (listElem, y) {
+    const listTop = listElem.getBoundingClientRect().top - CardDrag.slideOf(listElem.parentElement).y;
+    const cards = CardDrag.otherCards(listElem);
+    return cards.find(function (elem) { return y < listTop + elem.offsetTop + elem.offsetHeight / 2; }) || null;
+};
+
+CardDrag.updateTarget = function () {
+    const drag = CardDrag.drag;
+    const columnKey = CardDrag.findColumnKey(drag.lastX, drag.lastY);
+    drag.isOutside = columnKey ? 0 : 1;
+    if (!columnKey) {
+        CardDrag.moveGap(drag.originList, drag.originNext); // the gap goes home: a drop here flies back
+        return;
+    }
+    const listElem = App.columnViews[columnKey].list.elem;
+    CardDrag.moveGap(listElem, CardDrag.findBeforeElem(listElem, drag.lastY));
+};
+
+CardDrag.moveGap = function (listElem, beforeElem) {
+    const placeholder = CardDrag.drag.cardView.elem;
+    if (placeholder.parentElement === listElem && placeholder.nextElementSibling === beforeElem) return;
+    const seenPlaces = CardDrag.measurePlaces();
+    listElem.insertBefore(placeholder, beforeElem); // WHY the DOM: basic.js has no call that moves an object into another group
+    App.COLUMNS.forEach(function (column) { App.refreshEmptyLabel(column.key); });
+    CardDrag.stepAside(seenPlaces);
+};
+
+// *** THE CARDS STEP ASIDE: the columns and the cards slide from where they are seen to their new places.
+
+CardDrag.movingElems = function () {
+    const placeholder = CardDrag.drag ? CardDrag.drag.cardView.elem : null;
+    const elems = [];
+    App.COLUMNS.forEach(function (column) {
+        const view = App.columnViews[column.key];
+        elems.push(view.group.elem);
+        Array.from(view.list.elem.children).forEach(function (elem) {
+            if (elem !== placeholder) elems.push(elem);
+        });
+    });
+    return elems;
+};
+
+// WHY each place from its holder: a card moves in its column, a column moves in the board (one under the other on a phone)
+CardDrag.placeOf = function (elem) {
+    const rect = elem.getBoundingClientRect();
+    const holderRect = elem.parentElement.getBoundingClientRect();
+    return { x: rect.left - holderRect.left, y: rect.top - holderRect.top };
+};
+
+CardDrag.measurePlaces = function () {
+    const places = new Map();
+    CardDrag.movingElems().forEach(function (elem) { places.set(elem, CardDrag.placeOf(elem)); });
+    return places;
+};
+
+CardDrag.stepAside = function (seenPlaces) {
+    const elems = CardDrag.movingElems();
+    elems.forEach(function (elem) {
+        if (elem.stepMotion) elem.stepMotion.cancel();
+        elem.stepMotion = null;
+    });
+    if (!CardDrag.isMotionOn()) return;
+    elems.forEach(function (elem) {
+        const seen = seenPlaces.get(elem);
+        if (!seen) return;
+        const place = CardDrag.placeOf(elem);
+        const dx = seen.x - place.x;
+        const dy = seen.y - place.y;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+        elem.stepMotion = elem.animate(
+            { transform: ["translate(" + dx + "px, " + dy + "px)", "none"] },
+            { duration: CardDrag.SHIFT_TIME, easing: CardDrag.EASE }
+        );
+    });
+};
+
+// *** THE BOARD SCROLLS near its top and its bottom edge.
+
+CardDrag.updateAutoScroll = function () {
+    const drag = CardDrag.drag;
+    const rect = App.pageArea.scrollBox.elem.getBoundingClientRect();
+    const edge = Math.min(CardDrag.AUTO_SCROLL_EDGE, rect.height / 4);
+    let speed = 0;
+    if (drag.lastY < rect.top + edge) speed = -(rect.top + edge - drag.lastY) / CardDrag.AUTO_SCROLL_SLOWDOWN;
+    if (drag.lastY > rect.bottom - edge) speed = (drag.lastY - (rect.bottom - edge)) / CardDrag.AUTO_SCROLL_SLOWDOWN;
+    drag.scrollSpeed = Math.round(Math.max(-CardDrag.AUTO_SCROLL_MAX_SPEED, Math.min(CardDrag.AUTO_SCROLL_MAX_SPEED, speed)));
+    if (drag.scrollSpeed && !CardDrag.autoScrollFrame) CardDrag.autoScrollFrame = requestAnimationFrame(CardDrag.autoScrollTick);
+};
+
+CardDrag.autoScrollTick = function () {
+    CardDrag.autoScrollFrame = null;
+    const drag = CardDrag.drag;
+    if (!drag || !drag.scrollSpeed) return;
+    const before = App.pageArea.getScrollTop();
+    App.pageArea.setScrollTop(before + drag.scrollSpeed);
+    if (App.pageArea.getScrollTop() === before) return; // at the end
+    CardDrag.updateTarget();
+    CardDrag.autoScrollFrame = requestAnimationFrame(CardDrag.autoScrollTick);
+};
+
+CardDrag.stopAutoScroll = function () {
+    if (CardDrag.autoScrollFrame) cancelAnimationFrame(CardDrag.autoScrollFrame);
+    CardDrag.autoScrollFrame = null;
+};
+
+// *** THE END: into the gap (isDrop and over a column), or back home.
+
+CardDrag.finish = function (isDrop) {
+    const drag = CardDrag.drag;
+    CardDrag.stopAutoScroll();
+    const isBack = !isDrop || drag.isOutside === 1;
+    if (isBack) CardDrag.moveGap(drag.originList, drag.originNext);
+    CardDrag.drag = null;
+    CardDrag.isSettling = 1;
+    document.documentElement.classList.remove(CardDrag.DRAGGING_CLASS);
+
+    const time = isBack ? CardDrag.FLY_BACK_TIME : CardDrag.SETTLE_TIME;
+    CardDrag.settlePreview(drag, time);
+    App.board.after(CardDrag.isMotionOn() ? time : 0, function () {
+        drag.preview.remove();
+        drag.cardView.opacity = 1;
+        CardDrag.isSettling = 0;
+        if (isBack) return;
+        const listElem = drag.cardView.elem.parentElement;
+        const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
+        App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
+    });
+};
+
+// The copy goes from where it is seen to the place of the gap, and lands: its lift goes away on the way.
+CardDrag.settlePreview = function (drag, time) {
+    const preview = drag.preview;
+    const gapRect = drag.cardView.elem.getBoundingClientRect();
+    const seen = getComputedStyle(preview);
+    const seenLook = { transform: seen.transform, scale: seen.scale, rotate: seen.rotate, boxShadow: seen.boxShadow };
+    preview.getAnimations().forEach(function (motion) { motion.cancel(); });
+    const landing = {
+        transform: "translate(" + (gapRect.left - drag.rect.left) + "px, " + (gapRect.top - drag.rect.top) + "px)",
+        scale: "1",
+        rotate: "0deg",
+        boxShadow: CardDrag.REST_SHADOW,
+    };
+    Object.assign(preview.style, landing);
+    if (!CardDrag.isMotionOn()) return;
+    preview.animate({
+        transform: [seenLook.transform, landing.transform],
+        scale: [seenLook.scale, landing.scale],
+        rotate: [seenLook.rotate, landing.rotate],
+        boxShadow: [seenLook.boxShadow, landing.boxShadow],
+    }, { duration: time, easing: CardDrag.EASE });
+};

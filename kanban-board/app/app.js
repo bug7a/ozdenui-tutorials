@@ -7,6 +7,7 @@ const LOOK = "minimal";
 
 const App = {
     STORAGE_KEY: "firstShow.board",
+    DATA_VERSION: 2,     // 2: the order of the cards is the user's own
     DAYS_TO_SHOW: 21,
     PEOPLE: ["Mia", "Leo", "Sam", "Ada"],
     PERSON_COLORS: { Mia: "#C2417A", Leo: "#2F6FD0", Sam: "#2E8B57", Ada: "#B8741A" },
@@ -27,7 +28,7 @@ const App = {
     SOON_COLOR: "#B8741A",
     COLUMN_GAP: 12,
     PAGE_PADDING: 16,
-    HOVER_MOTION: "background-color 0.2s, border-color 0.2s, transform 0.2s",
+    HOVER_MOTION: "background-color 0.2s, border-color 0.2s", // WHY no transform: the drag moves the cards with its own motion
     TITLE_MAX_LENGTH: 80,
 
     data: null,          // { showDate, nextId, cards: [{ id, title, person, due, column }] }
@@ -93,11 +94,28 @@ App.makeSampleData = function () {
 App.loadData = function () {
     const saved = basic.storage.load(App.STORAGE_KEY);
     App.data = (saved && Array.isArray(saved.cards)) ? saved : App.makeSampleData();
+    App.upgradeData();
     App.saveData();
 };
 
+// The order of the cards in App.data.cards is the order of each column: the user sets it by dragging.
+// WHY the sort: a board saved before (and the samples) was shown sorted by day, so it keeps the order it had on the screen.
+App.upgradeData = function () {
+    if (App.data.version === App.DATA_VERSION) return;
+    App.data.cards.sort(function (a, b) { return a.due.localeCompare(b.due) || a.id - b.id; });
+    App.data.version = App.DATA_VERSION;
+};
+
+// Returns 1 when the board is in the browser; 0 (and a message) when the browser did not let it be saved.
 App.saveData = function () {
-    basic.storage.save(App.STORAGE_KEY, App.data);
+    const isSaved = basic.storage.save(App.STORAGE_KEY, App.data);
+    if (!isSaved) {
+        Toast.show({
+            key: "save", theme: LOOK, type: "error", titleText: "Not saved",
+            messageText: "The browser did not let the board be saved. This change is only on the screen until the page is closed.",
+        });
+    }
+    return isSaved;
 };
 
 App.findCard = function (id) {
@@ -105,13 +123,28 @@ App.findCard = function (id) {
 };
 
 App.cardsOfColumn = function (columnKey) {
-    return App.data.cards
-        .filter(function (card) { return card.column === columnKey; })
-        .sort(function (a, b) { return a.due.localeCompare(b.due) || a.id - b.id; });
+    return App.data.cards.filter(function (card) { return card.column === columnKey; });
 };
 
 App.columnText = function (columnKey) {
     return App.COLUMNS.find(function (column) { return column.key === columnKey; }).text;
+};
+
+// Puts the card into the column, before the card that is at that index of the column now (at its end when the index is past it).
+App.placeCard = function (id, columnKey, index) {
+    const card = App.findCard(id);
+    App.data.cards.splice(App.data.cards.indexOf(card), 1);
+    const others = App.cardsOfColumn(columnKey);
+    card.column = columnKey;
+    if (index < others.length) {
+        App.data.cards.splice(App.data.cards.indexOf(others[index]), 0, card);
+        return;
+    }
+    if (others.length) {
+        App.data.cards.splice(App.data.cards.indexOf(others[others.length - 1]) + 1, 0, card);
+        return;
+    }
+    App.data.cards.push(card);
 };
 
 App.addCard = function (values) {
@@ -123,9 +156,11 @@ App.addCard = function (values) {
     App.refreshHeader();
 };
 
+// A card that changes its column (the dialog, the menu) goes to the end of the new column.
 App.updateCard = function (id, values) {
     const card = App.findCard(id);
     const oldColumn = card.column;
+    if (values.column && values.column !== oldColumn) App.placeCard(id, values.column, Infinity);
     Object.assign(card, values);
     App.saveData();
     App.drawColumn(oldColumn);
@@ -135,7 +170,25 @@ App.updateCard = function (id, values) {
 
 App.moveCard = function (id, columnKey) {
     App.updateCard(id, { column: columnKey });
+    App.showMoved(columnKey);
+};
+
+App.showMoved = function (columnKey) {
     Toast.show({ key: "move", theme: LOOK, type: "success", messageText: "Moved to " + App.columnText(columnKey) + "." });
+};
+
+// The end of a drag: the card is at the index of the column where it was dropped.
+App.dropCard = function (id, columnKey, index) {
+    const card = App.findCard(id);
+    const oldColumn = card.column;
+    const oldIndex = App.cardsOfColumn(oldColumn).indexOf(card);
+    if (columnKey === oldColumn && index === oldIndex) return;
+    App.placeCard(id, columnKey, index);
+    const isSaved = App.saveData();
+    App.drawColumn(oldColumn);
+    if (columnKey !== oldColumn) App.drawColumn(columnKey);
+    App.refreshHeader();
+    if (isSaved && columnKey !== oldColumn) App.showMoved(columnKey);
 };
 
 App.deleteCard = function (id) {
@@ -191,6 +244,7 @@ App.createBoard = function () {
     endGroup();
     App.board.onPageResize(App.refreshLayout);
     App.refreshLayout();
+    CardDrag.start();
 };
 
 App.createColumn = function (column) {
@@ -228,7 +282,13 @@ App.drawColumn = function (columnKey) {
         return cards.map(App.createCard);
     });
     view.lblCount.text = String(cards.length);
-    view.lblEmpty.visible = cards.length ? 0 : 1;
+    App.refreshEmptyLabel(columnKey);
+};
+
+// "No cards" when nothing is in the list: no card, and no gap of a card being dragged.
+App.refreshEmptyLabel = function (columnKey) {
+    const view = App.columnViews[columnKey];
+    view.lblEmpty.visible = view.list.elem.children.length ? 0 : 1;
 };
 
 App.drawAllColumns = function () {
@@ -280,7 +340,13 @@ App.createCard = function (card) {
     cardView.on("click", function (self, event) {
         // WHY: the click of the menu button comes up to the card too; it must not open the card
         if (self.btnMenu.elem.contains(event.target)) return;
+        if (CardDrag.isClickAfterDrag()) return;
         App.openCardDialog(card.id);
+    });
+    cardView.on("pointerdown", function (self, event) { CardDrag.press(self, card, event); });
+    // WHY: a long press of a finger starts a drag; the menu of the browser must not open over it
+    cardView.on("contextmenu", function (self, event) {
+        if (event.pointerType !== "mouse") event.preventDefault();
     });
     cardView.on("keydown", function (self, event) {
         if (event.target !== self.elem) return;
