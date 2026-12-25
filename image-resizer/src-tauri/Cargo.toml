@@ -40,3 +40,6 @@ strip = true
 debug = false
 # WHY: reading and resizing a photo is many times slower without it (cargo tauri dev, cargo test, the window check)
 opt-level = 3
+
+[dev-dependencies]
+ab_glyph = "0.2.33"

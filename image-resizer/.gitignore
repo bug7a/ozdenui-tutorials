@@ -7,5 +7,9 @@ Thumbs.db
 # The pictures of _basic/tools/check.js
 .check/
 
+# Your photos for trying, and the blind test made from them (cargo run --example blind-test)
+photos/
+blind-test/
+
 # Your own notes
 _notes*.md

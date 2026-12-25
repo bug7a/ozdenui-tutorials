@@ -528,12 +528,7 @@ fn try_make_copy(photo: &Photo, target: &Target, event: &mut PhotoEvent) -> Resu
     event.from_width = width;
     event.from_height = height;
 
-    let small = if (new_width, new_height) == (width, height) {
-        picture
-    } else {
-        // WHY Lanczos3: the sharpest of the filters for a photo made many times smaller
-        picture.resize_exact(new_width, new_height, FilterType::Lanczos3)
-    };
+    let small = shrink(picture, target.max_width, target.max_height);
     let keeps_transparency = has_transparency(&small);
     let encoded = encode(&small, keeps_transparency, target.quality, icc.as_deref())?;
 
@@ -578,6 +573,18 @@ fn with_extension(stem: &Path, extension: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// The photo made to fit max_width x max_height (a smaller one is given back as it is).
+/// pub(crate): examples/blind-test.rs makes its copies with it, so the test shows what the app makes.
+pub(crate) fn shrink(picture: DynamicImage, max_width: u32, max_height: u32) -> DynamicImage {
+    let (width, height) = picture.dimensions();
+    let (new_width, new_height) = fit(width, height, max_width, max_height);
+    if (new_width, new_height) == (width, height) {
+        return picture;
+    }
+    // WHY Lanczos3: the sharpest of the filters for a photo made many times smaller
+    picture.resize_exact(new_width, new_height, FilterType::Lanczos3)
+}
+
 /// The size inside max_width x max_height with the shape of the photo; a smaller photo keeps its size
 fn fit(width: u32, height: u32, max_width: u32, max_height: u32) -> (u32, u32) {
     let scale = (max_width as f64 / width as f64).min(max_height as f64 / height as f64);
@@ -589,7 +596,7 @@ fn fit(width: u32, height: u32, max_width: u32, max_height: u32) -> (u32, u32) {
 }
 
 /// The photo turned as the camera held it (the orientation of EXIF), and its color profile
-fn read_photo(path: &Path) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
+pub(crate) fn read_photo(path: &Path) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     if HEIC_EXTENSIONS.contains(&extension_of(path).as_str()) {
         return read_heic(path);
     }
@@ -646,7 +653,7 @@ fn has_transparency(picture: &DynamicImage) -> bool {
 
 /// A JPEG (the quality of the target) with the color profile of the photo, or a PNG that keeps transparency.
 /// WHY nothing else of the photo: the place (GPS), the camera and the time are left out of the copy.
-fn encode(
+pub(crate) fn encode(
     picture: &DynamicImage,
     as_png: bool,
     quality: u8,
