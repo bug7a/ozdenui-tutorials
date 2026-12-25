@@ -34,9 +34,14 @@ const HabitStore = {
         HabitStore.isSample = 0;
     },
 
+    // Called when the phone refuses to save (its storage full, site data blocked): the screen must say so,
+    // else a mark looks kept and is gone at the next open.
+    onSaveError: null,
+
     save: function () {
         if (HabitStore.isSample) return;
-        basic.storage.save(HabitStore.storageKey(), { habits: HabitStore.habits });
+        const isSaved = basic.storage.save(HabitStore.storageKey(), { habits: HabitStore.habits });
+        if (!isSaved && typeof HabitStore.onSaveError === "function") HabitStore.onSaveError();
     },
 
     // The test copy starts again as the real days are now.

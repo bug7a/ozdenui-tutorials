@@ -309,6 +309,18 @@ const App = {
         App.showWeekProgress();
     },
 
+    // Seen only when the phone did not save: once, until it saves again.
+    showSaveError: function () {
+        if (App.isSaveErrorShown) return;
+        App.isSaveErrorShown = 1;
+        Dialog.alert({
+            styleName: "ozdenDark",
+            titleText: "Not saved",
+            messageText: "This phone did not let the app save. The last change is on the screen, but it will be gone when the app opens again. The storage of the phone may be full.",
+            buttonText: "OK",
+        }).then(function () { App.isSaveErrorShown = 0; });
+    },
+
     // *** A TEST DAY (?now= in the address, AppClock): a band says so, with the clock of the test day.
 
     createTestBand: function () {
@@ -366,6 +378,7 @@ const start = function () {
 
     page.color = PAGE_COLOR;
     App.addPressableCss();
+    HabitStore.onSaveError = App.showSaveError;
     HabitStore.load();
 
     App.pageArea = ScrollArea({ styleName: "dark", align: "center top", gap: 14, padding: [12, 24, 12, 40] });

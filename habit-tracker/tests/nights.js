@@ -8,10 +8,8 @@
 // (Node 22 and newer: node tests/nights.js.) It needs Chrome or Edge. Pictures: .check/nights/
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
-const { spawn } = require("child_process");
+const { wait, findChrome, startServer, startChrome, stopChrome, send, navigate, evaluate, screenshot } = require("../tools/chrome.js");
 
 const PROJECT = path.join(__dirname, "..");
 const PICTURES = path.join(PROJECT, ".check", "nights");
@@ -21,8 +19,6 @@ const SETTLE_MS = 700;
 const REAL_KEY = "small-steps";
 const TEST_KEY = "small-steps-test-copy";
 const HOME_ZONE = "Europe/Istanbul";
-
-const CONTENT_TYPES = { ".htm": "text/html", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2", ".json": "application/json" };
 
 // *** RESULTS
 
@@ -45,86 +41,6 @@ const see = function (what, expected, actual) {
     }
 };
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// *** A SERVER FOR THE PROJECT FOLDER
-
-const startServer = function () {
-    const server = http.createServer(function (request, response) {
-        const urlPath = decodeURIComponent(new URL(request.url, "http://x").pathname);
-        const file = path.join(PROJECT, urlPath === "/" ? "index.htm" : urlPath);
-        if (!file.startsWith(PROJECT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-            response.writeHead(404);
-            response.end();
-            return;
-        }
-        response.writeHead(200, { "Content-Type": CONTENT_TYPES[path.extname(file)] || "application/octet-stream" });
-        fs.createReadStream(file).pipe(response);
-    });
-    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
-};
-
-// *** CHROME, DRIVEN OVER ITS DEVTOOLS PROTOCOL
-
-const findChrome = function () {
-    const places = [
-        process.env.CHROME_PATH,
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge",
-    ];
-    return places.find((place) => place && fs.existsSync(place)) || null;
-};
-
-const startChrome = async function (program) {
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "small-steps-nights-"));
-    const child = spawn(program, [
-        "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
-        "--remote-debugging-port=0", "--user-data-dir=" + profile, "--window-size=" + PHONE.width + "," + PHONE.height, "about:blank",
-    ], { stdio: "ignore" });
-    const portFile = path.join(profile, "DevToolsActivePort");
-    for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await wait(100);
-    const port = fs.readFileSync(portFile, "utf8").split("\n")[0];
-    const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
-    const pageTarget = targets.find((target) => target.type === "page");
-    const socket = new WebSocket(pageTarget.webSocketDebuggerUrl);
-    await new Promise((resolve) => socket.addEventListener("open", resolve));
-    const chrome = { child, profile, socket, nextId: 1, waiting: new Map(), loadWaiters: [] };
-    socket.addEventListener("message", function (event) {
-        const message = JSON.parse(event.data);
-        if (message.id && chrome.waiting.has(message.id)) {
-            chrome.waiting.get(message.id)(message);
-            chrome.waiting.delete(message.id);
-        }
-        if (message.method === "Page.loadEventFired") chrome.loadWaiters.splice(0).forEach((resolve) => resolve());
-    });
-    await send(chrome, "Page.enable");
-    await send(chrome, "Runtime.enable");
-    await send(chrome, "Emulation.setDeviceMetricsOverride", { width: PHONE.width, height: PHONE.height, deviceScaleFactor: 1, mobile: false });
-    return chrome;
-};
-
-const send = function (chrome, method, params = {}) {
-    const id = chrome.nextId++;
-    chrome.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise(function (resolve, reject) {
-        chrome.waiting.set(id, function (message) {
-            if (message.error) reject(new Error(method + ": " + message.error.message));
-            else resolve(message.result);
-        });
-    });
-};
-
-// WHY wait for the exit: Chrome still writes its profile for a moment after it is told to stop
-const stopChrome = async function (chrome) {
-    const exited = new Promise((resolve) => chrome.child.once("exit", resolve));
-    chrome.socket.close();
-    chrome.child.kill();
-    await exited;
-    fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-};
-
 // *** WHAT A PERSON DOES
 
 let chrome = null;
@@ -132,23 +48,11 @@ let origin = "";
 
 const setZone = (timezoneId) => send(chrome, "Emulation.setTimezoneOverride", { timezoneId });
 
-const openApp = async function (search = "") {
-    const loaded = new Promise((resolve) => chrome.loadWaiters.push(resolve));
-    await send(chrome, "Page.navigate", { url: origin + "/index.htm" + search });
-    await loaded;
-    await wait(SETTLE_MS);
-};
+const openApp = (search = "") => navigate(chrome, origin + "/index.htm" + search, SETTLE_MS);
 
-const run = async function (code) {
-    const result = await send(chrome, "Runtime.evaluate", { expression: "(function () { " + code + " })()", returnByValue: true, awaitPromise: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception ? result.exceptionDetails.exception.description : result.exceptionDetails.text);
-    return result.result.value;
-};
+const run = (code) => evaluate(chrome, code);
 
-const picture = async function (name) {
-    const shot = await send(chrome, "Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(path.join(PICTURES, name + ".png"), Buffer.from(shot.data, "base64"));
-};
+const picture = (name) => screenshot(chrome, path.join(PICTURES, name + ".png"));
 
 // What the screen says: the week, and for every card its streak and its marks.
 const readScreen = function () {
@@ -526,9 +430,9 @@ const main = async function () {
         return 2;
     }
     fs.mkdirSync(PICTURES, { recursive: true });
-    const server = await startServer();
+    const server = await startServer({ "/": PROJECT });
     origin = "http://127.0.0.1:" + server.address().port;
-    chrome = await startChrome(program);
+    chrome = await startChrome(program, PHONE);
     try {
         const realBefore = await sceneIsolation();
         for (const runScene of [sceneMidnight, sceneMidnightDialogs, sceneSundayToMonday, sceneNewYear, sceneFlightWest, sceneFlightEast, sceneSummerTime, sceneForgotSunday]) {

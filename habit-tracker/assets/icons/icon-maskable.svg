@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+    <!-- Full bleed: the phone cuts its own shape. The steps stay inside the safe circle (radius 205 around the middle). -->
+    <rect width="512" height="512" fill="#141414"/>
+    <rect x="152" y="276" width="56" height="96" rx="16" fill="#7FB8A4"/>
+    <rect x="228" y="214" width="56" height="158" rx="16" fill="#8FA8D6"/>
+    <rect x="304" y="152" width="56" height="220" rx="16" fill="#C9A66B"/>
+</svg>
