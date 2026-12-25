@@ -1,0 +1,38 @@
+# OzdenUI Tutorials
+
+Projects built with an AI coding tool and [OzdenUI](https://bug7a.github.io/js-components/), one request at a time. Each
+one belongs to a video of [@js-components](https://www.youtube.com/@js-components) that shows how it was asked for: what was
+requested, what came back, what was wrong, and what to say next.
+
+| Project | What it is | Live | Requests | Video |
+| :--- | :--- | :--- | ---: | :--- |
+| [A dashboard for a flower shop](orders-dashboard) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/orders-dashboard/) | 8 | "Why does your AI app fall apart after the first prompt?", soon on [@js-components](https://www.youtube.com/@js-components) |
+
+## How to read a project
+
+- Its folder has the finished code and a README with every request, word for word.
+- **Each request is one commit.** Open "What it changed" beside a request to see what the tool did with it.
+- The code is as the tool left it. Nobody changed it by hand, so you see what you would get.
+
+## Take one project
+
+```sh
+npx degit bug7a/ozdenui-tutorials/booking-page my-app
+cd my-app
+node _basic/tools/serve.js
+```
+
+## Build your own
+
+Install the skill in an empty folder and describe your app. It works in Claude Code, Codex, Cursor and others.
+
+```sh
+npx skills add bug7a/ozdenui-skills --skill ozdenui
+```
+
+Requests that work: [PROMPTS.md](https://github.com/bug7a/ozdenui-skills/blob/main/PROMPTS.md).
+
+## License
+
+[Apache 2.0](LICENSE). The shops, the people and the data in the projects are made up. OzdenUI is made by Buğra Özden,
+developed with the help of Claude Code (Anthropic).
