@@ -17,6 +17,20 @@ const HabitCounts = {
         return count;
     },
 
+    // The longest run of days in a row the habit ever had (the streak of today too).
+    longestStreak: function (habit) {
+        const doneDays = [...new Set(habit.days)].sort();
+        let longest = 0;
+        let run = 0;
+        let previousDay = "";
+        doneDays.forEach(function (day) {
+            run = (previousDay && CalendarWeek.shiftDay(previousDay, 1) === day) ? run + 1 : 1;
+            longest = Math.max(longest, run);
+            previousDay = day;
+        });
+        return longest;
+    },
+
     // How much of the week is done, out of the days that came: the days before today always count,
     // today only when it is done (as the streak: the day is not over), the days to come never.
     // -> { doneCount, totalCount }

@@ -97,10 +97,11 @@ const App = {
                 endGroup();
                 App.makePressable(card.nameRow, "Edit " + habit.name, function () { App.openEditDialog(card); });
 
-                VGroup({ hug: 1, align: "right center", gap: 0 });
+                card.streakBox = VGroup({ hug: 1, align: "right center", gap: 0, round: 8 });
                     card.lblStreak = Label({ text: "", fontSize: STREAK_FONT_SIZE, bold: 1, height: STREAK_FONT_SIZE + 6, lineHeight: (STREAK_FONT_SIZE + 6) + "px" });
                     card.lblStreakUnit = Label({ text: "", fontSize: 12, height: 16, textColor: SOFT_TEXT_COLOR });
                 endGroup();
+                App.makePressable(card.streakBox, "The month of " + habit.name, function () { MonthView.open(card.habitId, card.habitColor); });
             endGroup();
             App.showStreak(card);
 
@@ -223,6 +224,7 @@ const App = {
         HabitStore.rename(card.habitId, name);
         card.lblName.plainText = name;
         card.nameRow.elem.setAttribute("aria-label", "Edit " + name);
+        card.streakBox.elem.setAttribute("aria-label", "The month of " + name);
     },
 
     removeHabit: function (card) {
@@ -317,7 +319,7 @@ const loop = function () {
     if (CalendarWeek.todayKey() !== App.todayKey) App.showThisWeek();
 };
 
-// For node _basic/tools/check.js: the screen with habits and marked days, the edit dialog, the samples.
+// For node _basic/tools/check.js: the screen with habits and marked days, the edit dialog, the samples, a month.
 window.checkViews = {
     habits: function () {
         App.addHabit("Read 10 pages");
@@ -333,5 +335,9 @@ window.checkViews = {
     },
     samples: function () {
         App.emptyBox.elem.querySelector("[role=button]").click();
+    },
+    month: function () {
+        App.showSamples();
+        App.cards[0].streakBox.elem.click();
     },
 };
