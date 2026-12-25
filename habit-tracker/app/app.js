@@ -14,6 +14,7 @@ const FAINT_TEXT_COLOR = White(0.35);
 const DONE_TEXT_COLOR = "#141414";
 const RING_COLOR = White(0.8);
 const SAMPLE_COLOR = "#2A2619";
+const TEST_COLOR = "#1B2330";
 const WEEK_COLOR = "#A9C7BC";
 // The colors of the habits: soft on the dark cards, a dark text reads on each of them.
 const HABIT_COLORS = ["#7FB8A4", "#8FA8D6", "#C9A66B", "#C88E9E", "#9F95CF", "#7DB5C6", "#B9B97A", "#D49A7E"];
@@ -128,20 +129,27 @@ const App = {
         const isDone = HabitStore.isDone(card.habitId, cell.day.key);
         const isToday = cell.day.key === App.todayKey;
         const isFuture = cell.day.key > App.todayKey;
+        const isLocked = App.isDayLocked(card, cell);
         cell.color = isDone ? card.habitColor : OPEN_DAY_COLOR;
         cell.borderColor = isToday ? card.habitColor : "transparent";
         cell.lblWeekday.textColor = isDone ? Alpha(DONE_TEXT_COLOR, 0.7) : SOFT_TEXT_COLOR;
         cell.lblNumber.textColor = isDone ? DONE_TEXT_COLOR : TEXT_COLOR;
         cell.opacity = isFuture ? 0.35 : 1;
-        cell.clickable = isFuture ? 0 : 1;
-        cell.cursor = isFuture ? "default" : "pointer";
-        cell.tabIndex = isFuture ? -1 : 0;
+        cell.clickable = isLocked ? 0 : 1;
+        cell.cursor = isLocked ? "default" : "pointer";
+        cell.tabIndex = isLocked ? -1 : 0;
         cell.elem.setAttribute("aria-pressed", isDone ? "true" : "false");
-        cell.elem.setAttribute("aria-disabled", isFuture ? "true" : "false");
+        cell.elem.setAttribute("aria-disabled", isLocked ? "true" : "false");
+    },
+
+    // A day to come can not be marked. WHY not locked when it is marked: after a flight west, a mark made on the
+    // other side of the world can stand on a day that has not come here yet, and a mistake must be taken back.
+    isDayLocked: function (card, cell) {
+        return cell.day.key > App.todayKey && !HabitStore.isDone(card.habitId, cell.day.key);
     },
 
     toggleDay: function (card, cell) {
-        if (cell.day.key > App.todayKey) return;
+        if (App.isDayLocked(card, cell)) return;
         HabitStore.toggleDay(card.habitId, cell.day.key);
         App.paintDayCell(card, cell);
         App.popMark(cell);
@@ -206,29 +214,37 @@ const App = {
         App.pageArea.scrollToEnd();
     },
 
+    // WHY the dialog keeps the id, not the card: a new day makes the cards again while the dialog may stay open
+    //     (it did over midnight: the name was saved, but the old card was changed and the new one kept the old name)
     openEditDialog: function (card) {
-        const habit = HabitStore.find(card.habitId);
+        const habitId = card.habitId;
         Dialog({
             styleName: "ozdenDark",
             titleText: "Edit habit",
-            fields: [{ key: "name", titleText: "NAME", value: habit.name, required: 1, maxLength: NAME_MAX_LENGTH, validate: App.checkName }],
+            fields: [{ key: "name", titleText: "NAME", value: HabitStore.find(habitId).name, required: 1, maxLength: NAME_MAX_LENGTH, validate: App.checkName }],
             buttons: [
-                { key: "remove", text: "Remove", type: "danger", align: "left", ask: "Tap again: the habit and its days go.", onClick: function () { App.removeHabit(card); } },
+                { key: "remove", text: "Remove", type: "danger", align: "left", ask: "Tap again: the habit and its days go.", onClick: function () { App.removeHabit(habitId); } },
                 { key: "cancel", text: "Cancel", type: "secondary" },
-                { key: "save", text: "Save", type: "primary", onClick: function (dialog) { App.renameHabit(card, dialog.getValues().name.trim()); } },
+                { key: "save", text: "Save", type: "primary", onClick: function (dialog) { App.renameHabit(habitId, dialog.getValues().name.trim()); } },
             ],
         });
     },
 
-    renameHabit: function (card, name) {
-        HabitStore.rename(card.habitId, name);
+    cardOf: function (habitId) {
+        return App.cards.find(function (card) { return card.habitId === habitId; });
+    },
+
+    renameHabit: function (habitId, name) {
+        HabitStore.rename(habitId, name);
+        const card = App.cardOf(habitId);
         card.lblName.plainText = name;
         card.nameRow.elem.setAttribute("aria-label", "Edit " + name);
         card.streakBox.elem.setAttribute("aria-label", "The month of " + name);
     },
 
-    removeHabit: function (card) {
-        HabitStore.remove(card.habitId);
+    removeHabit: function (habitId) {
+        HabitStore.remove(habitId);
+        const card = App.cardOf(habitId);
         App.cards = App.cards.filter(function (other) { return other !== card; });
         card.remove();
         App.showListState();
@@ -254,6 +270,44 @@ const App = {
         App.showWeekProgress();
     },
 
+    // *** A TEST DAY (?now= in the address, AppClock): a band says so, with the clock of the test day.
+
+    createTestBand: function () {
+        App.testBox = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, padding: 12, color: TEST_COLOR, round: 16, clipContent: 0, css: { maxWidth: COLUMN_MAX_WIDTH } });
+            App.lblTestTime = Label({ text: "", fontSize: 15, bold: 1, width: "100%", textColor: TEXT_COLOR });
+            Label({ text: App.testBandText(), fontSize: 14, width: "100%", textColor: White(0.7) });
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 10, wrap: 1, clipContent: 0 });
+                if (AppClock.isTest) SmartButton({ styleName: "ozdenDark", labelText: "Start over", onClick: App.startTestOver });
+                SmartButton({ styleName: "ozdenDark", labelText: "Back to the real day", onClick: function () { window.location.href = AppClock.realAddress(); } });
+            endGroup();
+        endGroup();
+        App.showTestTime();
+    },
+
+    testBandText: function () {
+        if (AppClock.isTestTextWrong) return "The test day in the address can not be read: use ?now=2027-01-04T08:00. This is the real day.";
+        return "A test day: its clock runs on from the time in the address. Marks go to a test copy; your real days are not touched.";
+    },
+
+    showTestTime: function () {
+        if (!App.lblTestTime) return;
+        if (!AppClock.isTest) {
+            App.lblTestTime.plainText = "Not a test day: “" + AppClock.testText + "”";
+            return;
+        }
+        const now = AppClock.now();
+        const dayText = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        const timeText = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        App.lblTestTime.text = "Test day · " + dayText + ", " + timeText;
+    },
+
+    // The test copy is made again from the real days, as they are now.
+    startTestOver: function () {
+        HabitStore.copyRealDaysToTest();
+        HabitStore.load();
+        App.showThisWeek();
+    },
+
     // *** THE WEEK: made again when a new day begins (the page may stay open over midnight).
 
     showThisWeek: function () {
@@ -276,6 +330,8 @@ const start = function () {
     HabitStore.load();
 
     App.pageArea = ScrollArea({ styleName: "dark", align: "center top", gap: 14, padding: [12, 24, 12, 40] });
+
+        if (AppClock.isTest || AppClock.isTestTextWrong) App.createTestBand();
 
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 2, padding: [4, 0], css: { maxWidth: COLUMN_MAX_WIDTH } });
             Label({ text: "This week", fontSize: 28, bold: 1, textColor: TEXT_COLOR });
@@ -316,7 +372,10 @@ const start = function () {
 
 // A new day: the marks of today move on, and on Monday a new week begins.
 const loop = function () {
-    if (CalendarWeek.todayKey() !== App.todayKey) App.showThisWeek();
+    App.showTestTime();
+    if (CalendarWeek.todayKey() === App.todayKey) return;
+    App.showThisWeek();
+    MonthView.showNewDay();
 };
 
 // For node _basic/tools/check.js: the screen with habits and marked days, the edit dialog, the samples, a month.

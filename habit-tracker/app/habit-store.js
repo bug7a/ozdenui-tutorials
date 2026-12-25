@@ -16,19 +16,33 @@
 const HabitStore = {
 
     STORAGE_KEY: "small-steps",
+    // A test day (AppClock.isTest) works on a copy of the real data, under its own key, in the same form:
+    // the real days are only read, once, to make the copy.
+    TEST_STORAGE_KEY: "small-steps-test-copy",
     habits: [],
     // 1 while sample habits are shown: they live only in memory, so nothing of them is ever saved.
     isSample: 0,
 
+    storageKey: function () {
+        return AppClock.isTest ? HabitStore.TEST_STORAGE_KEY : HabitStore.STORAGE_KEY;
+    },
+
     load: function () {
-        const saved = basic.storage.loadOr(HabitStore.STORAGE_KEY, { habits: [] });
+        if (AppClock.isTest && !basic.storage.has(HabitStore.TEST_STORAGE_KEY)) HabitStore.copyRealDaysToTest();
+        const saved = basic.storage.loadOr(HabitStore.storageKey(), { habits: [] });
         HabitStore.habits = Array.isArray(saved.habits) ? saved.habits : [];
         HabitStore.isSample = 0;
     },
 
     save: function () {
         if (HabitStore.isSample) return;
-        basic.storage.save(HabitStore.STORAGE_KEY, { habits: HabitStore.habits });
+        basic.storage.save(HabitStore.storageKey(), { habits: HabitStore.habits });
+    },
+
+    // The test copy starts again as the real days are now.
+    copyRealDaysToTest: function () {
+        const real = basic.storage.loadOr(HabitStore.STORAGE_KEY, { habits: [] });
+        basic.storage.save(HabitStore.TEST_STORAGE_KEY, real);
     },
 
     // Only for an empty app: the saved list is empty, so dropping the samples gives it back as it was.

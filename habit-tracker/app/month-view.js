@@ -10,7 +10,7 @@ const MonthView = {
 
     open: function (habitId, habitColor) {
         const view = { habitId: habitId, habitColor: habitColor, todayKey: CalendarWeek.todayKey(), rows: [] };
-        const today = new Date();
+        const today = AppClock.now();
         view.year = today.getFullYear();
         view.monthIndex = today.getMonth();
         view.firstMonth = MonthView.firstMonthOf(HabitStore.find(habitId), today);
@@ -20,9 +20,21 @@ const MonthView = {
             titleText: HabitStore.find(habitId).name,
             content: function () { MonthView.createContent(view); },
             buttons: [{ key: "close", text: "Close", type: "secondary" }],
+            onClose: function () { MonthView.openView = null; },
         });
         MonthView.showMonth(view);
+        MonthView.openView = view;
         return view;
+    },
+
+    openView: null,
+
+    // A new day began while the month is open: today moves on, and the month shown stays.
+    showNewDay: function () {
+        const view = MonthView.openView;
+        if (!view) return;
+        view.todayKey = CalendarWeek.todayKey();
+        MonthView.showMonth(view);
     },
 
     // The month of the first mark: { year, monthIndex } (this month when there is no mark).
@@ -72,7 +84,7 @@ const MonthView = {
 
     showMonth: function (view) {
         const shown = MonthView.monthNumber(view.year, view.monthIndex);
-        const today = new Date();
+        const today = AppClock.now();
         view.lblMonth.text = CalendarWeek.monthText(view.year, view.monthIndex);
         view.btnPrevious.setEnabled(shown > MonthView.monthNumber(view.firstMonth.year, view.firstMonth.monthIndex) ? 1 : 0);
         view.btnNext.setEnabled(shown < MonthView.monthNumber(today.getFullYear(), today.getMonth()) ? 1 : 0);

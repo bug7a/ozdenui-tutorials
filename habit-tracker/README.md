@@ -16,6 +16,18 @@ It needs Node.js and nothing else. The VS Code **Live Server** extension works t
 
 Open this folder in Claude Code, Codex or another AI coding tool and describe your app. The tool reads `AGENTS.md` for the rules of the project.
 
+## Try another day
+
+Add a test day to the address: `index.htm?now=2027-01-04T08:00` (the local time; seconds may follow, `T23:59:56`).
+The clock of the app starts there and runs on, so midnight can come while the app is open. A blue band says it is a
+test day. Marks go to a test copy of your habits (made from your real days the first time); your real days are never
+written. **Start over** makes the copy again from your real days; **Back to the real day** leaves the test day.
+
+`node --experimental-websocket tests/nights.js` (Node 22 and newer: `node tests/nights.js`) lives through the nights
+that could break a streak in Chrome: midnight with the app open and with a dialog open, Sunday to Monday, New Year, a
+flight west and a flight east, a summer time night. Each step says what should be seen, then what was seen. Pictures:
+`.check/nights/`.
+
 ## Publish it
 
 ```sh

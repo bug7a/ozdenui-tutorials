@@ -13,7 +13,7 @@ const CalendarWeek = {
     },
 
     todayKey: function () {
-        return CalendarWeek.dayKey(new Date());
+        return CalendarWeek.dayKey(AppClock.now());
     },
 
     // USAGE: CalendarWeek.shiftDay("2026-12-01", -1) -> "2026-11-30"
@@ -24,7 +24,7 @@ const CalendarWeek = {
 
     // The 7 days of the week of today, Monday first: [{ key, weekdayName, dayNumber, date }]
     daysOfThisWeek: function () {
-        const today = new Date();
+        const today = AppClock.now();
         const daysSinceMonday = (today.getDay() + 6) % 7;
         const days = [];
         for (let i = 0; i < 7; i++) {
