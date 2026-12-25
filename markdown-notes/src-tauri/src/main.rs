@@ -57,6 +57,8 @@ fn main() {
             files::list_notes,
             files::choose_notes_folder,
             files::read_note,
+            files::save_note,
+            files::create_note,
             theme::get_theme,
             theme::set_theme
         ]);

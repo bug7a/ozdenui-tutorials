@@ -9,11 +9,13 @@ middle (CodeEditor) and the same text as a finished page on the right (MarkdownV
 areas are two Splitters: a drag gives an area more room.
 
 The notes are the .md files of the folder the person chose with the folder button (Rust keeps it: src-tauri/src/files.rs;
-in a browser, eight samples). The list gets the first part of every note; a click reads the whole note. A change of a
-text stays while the app is open (also when the look changes: theme.js), and nothing is written to a file yet.
+in a browser, eight samples). The list gets the first part of every note; a click reads the whole note.
+Ctrl + S (Cmd + S) writes the open note back into its file; a dot in the list marks a note that is not saved yet (it
+stays while the app is open, also when the look changes: theme.js). New note asks for a name and makes its file; Rust
+never deletes a file and never writes a new note over one that is there (files.rs).
 
-TRY: the folder button (Cmd / Ctrl + O), click a note, write in the middle, search, New note (Cmd / Ctrl + N),
-Cmd / Ctrl + F in the text, the theme.
+TRY: the folder button (Cmd / Ctrl + O), click a note, write in the middle, Ctrl + S, search, New note
+(Cmd / Ctrl + N), Cmd / Ctrl + F in the text, the theme.
 
 Started Date: December 2026
 
@@ -33,6 +35,7 @@ const LINE_COLOR = IS_DARK ? White(0.12) : Black(0.09);
 const TITLE_COLOR = IS_DARK ? White(0.9) : Black(0.86);
 const SOFT_TEXT_COLOR = IS_DARK ? White(0.55) : Black(0.52);
 const FAINT_TEXT_COLOR = IS_DARK ? White(0.42) : Black(0.4);
+const UNSAVED_COLOR = IS_DARK ? "#E8A25A" : "#D9822B"; // the dot of a note that is not saved
 // The minimal look of the kit: small controls and thin lines, for an app people work in
 const STYLE_NAME = IS_DARK ? "minimalDark" : "minimal"; // the style package of the components
 const BUTTON_STYLE_NAME = STYLE_NAME; // the one of SmartButton (theme.js uses it too)
@@ -51,6 +54,9 @@ const EDITOR_LINE_HEIGHT = 23;
 const EDIT_DELAY = 120; // ms: the page follows the text when the typing rests
 const ROW_PADDING = [10, 9];
 const ROW_GAP = 3;
+const DOT_SIZE = 7;
+const NEW_NOTE_DIALOG_WIDTH = 400;
+const NOTE_NAME_MAX_LENGTH = 120;
 
 // The icons (24 x 24): line icons, SmartButton makes them light on the dark page
 const ICON_COLOR = "#1F1F1F";
@@ -65,15 +71,19 @@ const ICONS = {
     folder: lineIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
-const NEW_NOTE_TEXT = "# Untitled\n\n";
+const NOTE_EXTENSION = ".md";
 const NO_FOLDER_NAME = "Notes";
-const SAMPLE_SOURCE_TEXT = "Sample notes: nothing is saved yet";
-const READ_ONLY_SOURCE_TEXT = "Changes are not saved yet";
+const UNSAVED_TEXT = "Not saved: Ctrl + S";
+const SAVING_TEXT = "Saving...";
 
-// [{ key, name, text, isLoaded, isChanged, modified }]: the notes of the folder, the newest first. key: the file name.
-// text: the whole text when isLoaded, else its first part (from the list of Rust). isChanged: written in the page.
+// [{ key, name, text, isLoaded, isChanged, savedTime, modified }]: the notes of the folder, the newest first.
+// key: the file name. text: the whole text when isLoaded, else its first part (from the list of Rust).
+// isChanged: written in the page and not saved. savedTime: its time on the disk that Rust gave (saveNote sends it
+// back). modified: the time shown in the list (the last change, also one that is not saved).
 let notes = [];
 let openNote = null; // the note in the editor
+let hasFolder = false; // a folder is chosen (in a browser: the sample folder)
+let newNoteDialog = null;
 let noteList, editor, preview, lblFolderName, lblNoteTitle, lblFileName, lblNoteCount, lblCursor, lblWords, lblSource;
 
 // *** START:
@@ -147,6 +157,10 @@ const createNoteRow = function (item, row) {
     // GROUP: Title, time, first words
     VGroup({ width: "100%", height: "auto", align: "left top", gap: ROW_GAP });
         HGroup({ width: "100%", height: "auto", align: "left center", gap: 8 });
+            // BOX: The dot of a note that is not saved
+            row.dot = Box({ width: DOT_SIZE, height: DOT_SIZE, round: DOT_SIZE / 2, color: UNSAVED_COLOR });
+            row.dot.shrink = 0;
+            row.dot.elem.title = "Not saved";
             row.lblTitle = Label({ fontSize: 13, bold: 1, textColor: TITLE_COLOR, ellipsis: 1, grow: 1, css: { minWidth: "0px" } });
             row.lblTime = Label({ fontSize: 11, textColor: FAINT_TEXT_COLOR });
             row.lblTime.shrink = 0;
@@ -159,6 +173,10 @@ const createNoteRow = function (item, row) {
 };
 
 const fillNoteRow = function (row, note) {
+    // WHY display: a hidden dot takes no room, so the titles of the saved notes stay at the left
+    row.dot.css = { display: note.isChanged ? "block" : "none" };
+    // WHY the label: a screen reader does not see the dot
+    row.lblTitle.aria = { label: titleOf(note) + (note.isChanged ? ", not saved" : "") };
     row.lblTitle.plainText = titleOf(note);
     row.lblTime.plainText = formatTime(note.modified);
     row.lblSnippet.plainText = snippetOf(note.text) || "No text";
@@ -246,7 +264,7 @@ const createStatusBar = function () {
         lblCursor = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR });
         Box({ width: 1, height: 1, color: "transparent", grow: 1 });
         lblSource = Label({ fontSize: STATUS_FONT_SIZE, textColor: FAINT_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
-        lblSource.plainText = Backend.isInApp() ? READ_ONLY_SOURCE_TEXT : SAMPLE_SOURCE_TEXT;
+        lblSource.shrink = 0;
     endGroup();
 
 };
@@ -261,6 +279,7 @@ const showFolder = function (folder, kept = null) {
         showNoFolder();
         return;
     }
+    hasFolder = true;
     lblFolderName.plainText = folder.name;
     lblFolderName.elem.title = folder.path;
 
@@ -272,13 +291,15 @@ const showFolder = function (folder, kept = null) {
 
 // A note of the list of Rust: its first part until it is opened
 const fromNoteFile = function (file) {
-    return { key: file.name, name: file.name, text: file.head, isLoaded: file.isWhole, isChanged: false, modified: file.modified };
+    return { key: file.name, name: file.name, text: file.head, isLoaded: file.isWhole, isChanged: false, savedTime: file.modified, modified: file.modified };
 };
 
 // The notes written in the page take the place of the ones read from the folder; a new note comes as it is
 const withChangedNotes = function (listed, kept) {
     if (!kept) return listed;
     kept.changed.forEach(function (changed) {
+        // WHY: a save that was on its way when the page was drawn again: its answer went with the old page
+        changed.isSaving = false;
         const index = listed.findIndex(function (note) { return note.key == changed.key; });
         if (index == -1) listed.push(changed);
         else listed[index] = changed;
@@ -287,6 +308,7 @@ const withChangedNotes = function (listed, kept) {
 };
 
 const showNoFolder = function () {
+    hasFolder = false;
     lblFolderName.plainText = NO_FOLDER_NAME;
     lblFolderName.elem.title = "";
     showNotes([]);
@@ -320,6 +342,7 @@ const showEmpty = function (titleText, pageText) {
     lblFileName.plainText = "";
     lblWords.plainText = "";
     lblCursor.plainText = "";
+    showSaveState();
 };
 
 const toListItem = function (note) {
@@ -345,8 +368,9 @@ const showNote = function (note) {
     preview.clear();
     showNoteTitle();
     Backend.readNote(note.name)
-        .then(function (text) {
-            note.text = text;
+        .then(function (answer) {
+            note.text = answer.text;
+            note.savedTime = answer.modified;
             note.isLoaded = true;
             refreshNoteRow(note);
             // WHY: another note may have been clicked while this one was read
@@ -370,8 +394,20 @@ const drawNote = function (note) {
     preview.scrollToTop();
     showNoteTitle();
     showWordCount();
+    showSaveState();
     lblCursor.plainText = "";
 
+};
+
+// The right end of the status bar: is the open note saved?
+const showSaveState = function () {
+    if (!openNote) {
+        lblSource.plainText = "";
+        return;
+    }
+    if (openNote.isSaving) lblSource.plainText = SAVING_TEXT;
+    else if (openNote.isChanged) lblSource.plainText = UNSAVED_TEXT;
+    else lblSource.plainText = "Saved " + formatTime(openNote.savedTime);
 };
 
 const showNoteTitle = function () {
@@ -409,11 +445,61 @@ const moveNoteToTop = function (note) {
     noteList.select(note.key, 1);
 };
 
-// A note that is not in the folder yet: on the top of the list, opened, the cursor under its title
+// New note: a dialog asks for its name; Rust makes its file only when no file has that name (else the dialog says so
+// and stays open)
 const createNote = function () {
 
-    const name = freeNoteName();
-    const note = { key: name, name: name, text: NEW_NOTE_TEXT, isLoaded: true, isChanged: true, modified: Date.now() };
+    if (!hasFolder) {
+        showError("Choose the folder of your notes first, with the folder button.", "No folder");
+        return;
+    }
+    // WHY: Ctrl + N again while the dialog is open
+    if (newNoteDialog && newNoteDialog.isOpen()) return;
+    newNoteDialog = Dialog({
+        width: NEW_NOTE_DIALOG_WIDTH,
+        titleText: "New note",
+        messageText: "The note is a new .md file in " + lblFolderName.elem.textContent + ".",
+        fields: [{ key: "name", titleText: "NAME", placeholder: "Shopping list", required: 1, maxLength: NOTE_NAME_MAX_LENGTH, validate: checkNoteName }],
+        buttons: [
+            { key: "cancel", text: "Cancel", type: "secondary" },
+            { key: "create", text: "Create", type: "primary", onClick: createNoteFile },
+        ],
+        styleName: STYLE_NAME,
+    });
+
+};
+
+// "Shopping list" -> "Shopping list.md" (a name that ends with .md stays as it is)
+const fileNameOf = function (typedName) {
+    const name = typedName.trim();
+    return name.toLowerCase().endsWith(NOTE_EXTENSION) ? name : name + NOTE_EXTENSION;
+};
+
+// The field of the dialog: "" or what is wrong (Rust checks the name again, and the place of the file)
+const checkNoteName = function (typedName) {
+    const name = typedName.trim();
+    if (!name) return "A name is needed.";
+    if (/[\/\\:]/.test(name)) return "A name can not have / \\ or : in it.";
+    if (name.startsWith(".")) return "A name can not start with a dot.";
+    return "";
+};
+
+// The button Create of the dialog: a Promise. false: the dialog stays open and shows the error.
+const createNoteFile = function (dialog) {
+    const name = fileNameOf(dialog.getValues().name);
+    const text = "# " + name.slice(0, -NOTE_EXTENSION.length) + "\n\n";
+    return Backend.createNote(name, text)
+        .then(function (saved) { showNewNote(saved, text); })
+        .catch(function (error) {
+            dialog.setStatus(String(error), "error");
+            return false;
+        });
+};
+
+// The new note on the top of the list, opened, the cursor under its title
+const showNewNote = function (saved, text) {
+
+    const note = { key: saved.name, name: saved.name, text: text, isLoaded: true, isChanged: false, savedTime: saved.modified, modified: saved.modified };
     notes.unshift(note);
 
     // WHY: a search that hides the new note would open a note the person does not see
@@ -422,15 +508,36 @@ const createNote = function () {
     noteList.select(note.key);
     showNoteCount();
     editor.focusEditor();
-    editor.goToLine(NEW_NOTE_TEXT.split("\n").length);
+    editor.goToLine(text.split("\n").length);
 
 };
 
-// "untitled.md", or "untitled-2.md"... when the folder has one
-const freeNoteName = function () {
-    let name = "untitled.md";
-    for (let number = 2; noteOf(name); number++) name = "untitled-" + number + ".md";
-    return name;
+// Ctrl + S: the open note into its file. A text written while it is saved stays "not saved".
+const saveOpenNote = function () {
+
+    if (!openNote) return;
+    // (the last letters may still wait for the changeDelay of the editor)
+    if (openNote.isLoaded && editor.getValue() != openNote.text) onTextChange(editor);
+    const note = openNote;
+    if (!note.isChanged || note.isSaving) return;
+
+    const text = note.text;
+    note.isSaving = true;
+    showSaveState();
+    Backend.saveNote(note.name, text, note.savedTime)
+        .then(function (saved) {
+            note.savedTime = saved.modified;
+            if (note.text == text) note.isChanged = false;
+        })
+        .catch(function (error) {
+            showError(error, "The note was not saved");
+        })
+        .finally(function () {
+            note.isSaving = false;
+            refreshNoteRow(note);
+            if (openNote == note) showSaveState();
+        });
+
 };
 
 // The folder dialog of the system. Cancel changes nothing.
@@ -464,6 +571,7 @@ const onTextChange = function (self) {
     refreshNoteRow(openNote);
     showNoteTitle();
     showWordCount();
+    showSaveState();
 };
 
 const showCursor = function (self) {
@@ -476,13 +584,14 @@ const onLinkClick = function (self, address) {
     Toast.show({ type: "info", titleText: "Links open in the browser in a next version", messageText: address });
 };
 
-// Cmd + N (Ctrl + N): a new note. Cmd + O (Ctrl + O): the folder dialog.
-const KEY_ACTIONS = { n: createNote, o: chooseFolder };
+// Ctrl + S (Cmd + S): save. Ctrl + N (Cmd + N): a new note. Ctrl + O (Cmd + O): the folder dialog.
+const KEY_ACTIONS = { s: saveOpenNote, n: createNote, o: chooseFolder };
 
 const onKeyDown = function (event) {
     const isCommandKey = event.metaKey || event.ctrlKey;
     if (!isCommandKey) return;
-    const action = KEY_ACTIONS[event.key];
+    // WHY lower case: with Caps Lock or Shift the key is "S"
+    const action = KEY_ACTIONS[event.key.toLowerCase()];
     if (!action) return;
     event.preventDefault();
     action();
@@ -560,6 +669,27 @@ window.checkViews = {
     },
     newNote: function () {
         createNote();
+    },
+    // Two changed notes, then Ctrl + S on the open one: only the other keeps its dot
+    saved: async function () {
+        noteList.select("groceries.md");
+        editor.setValue(openNote.text + "\n- [ ] Pomegranates");
+        await basic.sleep(EDIT_DELAY * 3);
+        noteList.select("lentil-soup.md");
+        editor.setValue(openNote.text + "\n\nWith a little cumin.");
+        await basic.sleep(EDIT_DELAY * 3);
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }));
+        await basic.sleep(EDIT_DELAY * 2);
+    },
+    // A name that a note has already: the dialog says so and stays open
+    nameTaken: async function () {
+        createNote();
+        await basic.sleep(EDIT_DELAY * 3);
+        const input = newNoteDialog.elem.querySelector("input");
+        input.value = "Groceries";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        newNoteDialog.getButton("create").elem.click();
+        await basic.sleep(EDIT_DELAY * 3);
     },
     noFolder: function () {
         showFolder(null);

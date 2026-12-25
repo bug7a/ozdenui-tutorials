@@ -99,6 +99,26 @@ WindowCheck.write = function (text, shownText) {
     return WindowCheck.until(function () { return WindowCheck.previewShows(shownText); }, "the page of the text " + shownText);
 };
 
+WindowCheck.hasDot = function (key) {
+    const row = noteList.getRow(key);
+    return Boolean(row) && row.dot.elem.style.display == "block";
+};
+
+// Ctrl + S, as the person presses it
+WindowCheck.pressSave = function () {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }));
+};
+
+// New note, then the name typed into the dialog, then Create
+WindowCheck.typeNewNoteName = async function (name) {
+    createNote();
+    await WindowCheck.until(function () { return Boolean(newNoteDialog) && newNoteDialog.isOpen() && Boolean(newNoteDialog.elem.querySelector("input")); }, "the dialog of New note");
+    const input = newNoteDialog.elem.querySelector("input");
+    input.value = name;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    newNoteDialog.getButton("create").elem.click();
+};
+
 // The text of the error of a call that must fail ("" when it did not fail)
 WindowCheck.errorOf = function (promise) {
     return promise.then(function () { return ""; }, function (error) { return String(error) || "an error"; });
@@ -213,13 +233,50 @@ WindowCheck.run = async function () {
     WindowCheck.expect(pagePart > 0.3 && pagePart < 0.7, "the text scrolled to its middle scrolls the page to its middle: " + pagePart.toFixed(2));
     await WindowCheck.write("# " + WindowCheck.CHANGED_TITLE + "\n\n- [ ] Pomegranates", "Pomegranates");
 
-    // Search, new note
+    // SAVING: the dot, Ctrl + S, the file
+    WindowCheck.expect(WindowCheck.hasDot("b-note.md") && !WindowCheck.hasDot("a-note.MD") && lblSource.elem.textContent.startsWith("Not saved"), "a changed note has a dot in the list, and the status bar says it is not saved");
+    const timeBeforeSave = bNote.savedTime;
+    WindowCheck.pressSave();
+    await WindowCheck.until(function () { return !bNote.isChanged && !bNote.isSaving; }, "the save of Ctrl + S");
+    const savedText = (await Backend.readNote("b-note.md")).text;
+    WindowCheck.expect(savedText == bNote.text && savedText.includes("Pomegranates"), "Ctrl + S writes the note into its file");
+    WindowCheck.expect(!WindowCheck.hasDot("b-note.md") && lblSource.elem.textContent.startsWith("Saved"), "after the save the dot is gone, and the status bar says Saved: " + lblSource.elem.textContent);
+
+    // The rules of writing: nothing over a change of another program, nothing that is not a note, no new file
+    const staleError = await WindowCheck.errorOf(Backend.saveNote("b-note.md", "# Over it", timeBeforeSave));
+    const textAfter = (await Backend.readNote("b-note.md")).text;
+    WindowCheck.expect(staleError.includes("another program") && textAfter == savedText, "a note that changed on the disk after it was read is not written over: " + staleError);
+    const writtenNames = [];
+    for (const name of ["other.txt", "../" + CHECK.outsideName, "inside/deep.md", ".hidden.md", "missing.md"]) {
+        if (!await WindowCheck.errorOf(Backend.saveNote(name, "# Written", 0))) writtenNames.push(name);
+    }
+    const isMissingMade = !await WindowCheck.errorOf(Backend.readNote("missing.md"));
+    WindowCheck.expect(writtenNames.length == 0 && !isMissingMade, "save_note writes nothing that is not a note of the folder, and makes no file" + (writtenNames.length ? ": it wrote " + writtenNames.join(", ") : ""));
+    const takenError = await WindowCheck.errorOf(Backend.createNote("a-note.MD", "# Over it"));
+    const aText = (await Backend.readNote("a-note.MD")).text;
+    WindowCheck.expect(takenError.includes("there already") && aText == "# A note\n\nThe text of A.", "create_note does not write over a note that is there: " + takenError);
+
+    // Search
     const shownCount = noteList.search("text of a");
     WindowCheck.expect(shownCount == 1, "a search shows only the notes with its words: " + shownCount);
     noteList.search("");
+
+    // New note: the dialog asks for a name. A name that is taken: the dialog says so and stays open.
     const countBefore = notes.length;
-    createNote();
-    WindowCheck.expect(notes.length == countBefore + 1 && openNote.name == "untitled.md" && noteList.getItems()[0].key == "untitled.md", "New note: an untitled note on the top of the list, open");
+    await WindowCheck.typeNewNoteName("a-note.MD");
+    await WindowCheck.until(function () { return newNoteDialog.elem.textContent.includes("there already"); }, "the error of a taken name");
+    WindowCheck.expect(newNoteDialog.isOpen() && notes.length == countBefore, "New note with a name that is taken: the dialog says so and stays open");
+    newNoteDialog.close();
+    await WindowCheck.typeNewNoteName("Shopping list");
+    await WindowCheck.until(function () { return Boolean(openNote) && openNote.name == "Shopping list.md"; }, "the new note");
+    const made = await Backend.readNote("Shopping list.md").catch(function () { return { text: "" }; });
+    const madeText = made.text;
+    WindowCheck.expect(!newNoteDialog.isOpen() && notes.length == countBefore + 1 && noteList.getItems()[0].key == "Shopping list.md", "New note: the dialog closes, the note is on the top of the list, open");
+    WindowCheck.expect(madeText == "# Shopping list\n\n", "New note makes its file, with its name as its heading");
+
+    // A note left not saved, for the other look
+    await WindowCheck.open("a-note.MD");
+    await WindowCheck.write("# A note\n\nNot saved yet.", "Not saved yet.");
 
     // The theme (theme.rs): nothing is chosen yet, so the window has the look of the system
     const firstTheme = await Backend.getTheme();
@@ -258,7 +315,8 @@ WindowCheck.runInNewLook = async function (kept) {
     await WindowCheck.until(function () { return WindowCheck.isOpen(kept.openKey); }, "the note that was open");
     WindowCheck.expect(WindowCheck.isOpen(kept.openKey) && editor.getValue().includes("Pomegranates"), "the note that was open opens again, with its changed text");
     const aNote = noteOf("a-note.MD");
-    WindowCheck.expect(notes.length == kept.noteCount && Boolean(aNote) && !aNote.isChanged, "the folder is read again, the changed and the new notes are kept: " + notes.length + " notes");
+    WindowCheck.expect(notes.length == kept.noteCount && Boolean(noteOf("Shopping list.md")), "the folder is read again, with the new note: " + notes.length + " notes");
+    WindowCheck.expect(Boolean(aNote) && aNote.isChanged && aNote.text.includes("Not saved yet.") && WindowCheck.hasDot("a-note.MD"), "a note that is not saved keeps its text and its dot");
     WindowCheck.expectNoPageError("no error in the page in its other look");
 };
 

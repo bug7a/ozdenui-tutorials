@@ -7,15 +7,21 @@
 // checks the name. So the page can read only the notes of the folder the person chose, also a page that goes wrong.
 //   list_notes()            the notes of the kept folder (null: no folder is chosen yet)
 //   choose_notes_folder()   the folder dialog; the chosen folder is kept and listed (null: Cancel)
-//   read_note(name)         the whole text of a note of the folder
+//   read_note(name)         the whole text of a note of the folder, and its time on the disk
+//   save_note(name, text, modified)   writes the text into the note; only when the file is still the one the page read
+//   create_note(name, text) a new note; only when no file has its name
 // What is a note: a file (not a folder, not a link) right in the folder (not in a folder inside it), whose name ends
 // with .md and does not start with a dot (._name.md: the files macOS writes next to a file on some drives).
+// THE RULES OF WRITING: the app never deletes or renames a file, and never makes a file in place of one that is there.
+// save_note writes only into a note that is there (it does not make one), and not into a note that another program
+// changed after the page read it (its time on the disk is not the one the page knows): that change would be lost.
+// create_note makes the file only when its name is free (create_new: the system checks it in the same step).
 //
 // Started Date: December 2026
 
 use serde::Serialize;
 use std::fs;
-use std::io::Read;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, WebviewWindow};
@@ -38,6 +44,20 @@ pub struct NoteFile {
     modified: u64,  // milliseconds since 1970, like a JavaScript Date (0: unknown)
     head: String,   // the first HEAD_BYTES of the text
     is_whole: bool, // the head is the whole text
+}
+
+/// The answer of read_note
+#[derive(Debug, Serialize)]
+pub struct NoteText {
+    pub text: String,
+    pub modified: u64, // its time on the disk: save_note gets it back
+}
+
+/// The answer of save_note and create_note
+#[derive(Debug, Serialize)]
+pub struct SavedNote {
+    pub name: String,
+    pub modified: u64, // the new time on the disk: the next save_note gets it back
 }
 
 /// The answer of list_notes and choose_notes_folder
@@ -113,9 +133,30 @@ pub fn choose_notes_folder(
 
 /// The whole text of a note of the kept folder, by its file name ("groceries.md")
 #[tauri::command(async)]
-pub fn read_note(app: AppHandle, name: String) -> Result<String, String> {
-    let folder = kept_folder(&app).ok_or("No folder of notes is chosen")?;
-    read_note_in(&folder, &name)
+pub fn read_note(app: AppHandle, name: String) -> Result<NoteText, String> {
+    read_note_in(&folder_of_notes(&app)?, &name)
+}
+
+/// Writes the text into the note. modified: its time on the disk when the page read it (read_note, list_notes) or
+/// saved it the last time (save_note)
+#[tauri::command(async)]
+pub fn save_note(
+    app: AppHandle,
+    name: String,
+    text: String,
+    modified: u64,
+) -> Result<SavedNote, String> {
+    save_note_in(&folder_of_notes(&app)?, &name, &text, modified)
+}
+
+/// A new note in the folder, with its first text
+#[tauri::command(async)]
+pub fn create_note(app: AppHandle, name: String, text: String) -> Result<SavedNote, String> {
+    create_note_in(&folder_of_notes(&app)?, &name, &text)
+}
+
+fn folder_of_notes(app: &AppHandle) -> Result<PathBuf, String> {
+    kept_folder(app).ok_or_else(|| "No folder of notes is chosen".to_string())
 }
 
 /// The work of list_notes, without Tauri: the tests below call it (cargo test)
@@ -202,24 +243,112 @@ fn text_of(mut bytes: Vec<u8>, is_cut: bool) -> String {
 }
 
 /// The work of read_note: the name must be a note right in the folder
-pub fn read_note_in(folder: &Path, name: &str) -> Result<String, String> {
+pub fn read_note_in(folder: &Path, name: &str) -> Result<NoteText, String> {
+    let (path, meta) = note_in(folder, name)?;
+    if meta.len() > MAX_NOTE_BYTES {
+        return Err(too_large(name));
+    }
+    let bytes = fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
+    Ok(NoteText {
+        text: text_of(bytes, false),
+        modified: modified_millis(&meta),
+    })
+}
+
+/// The path of a note that is there right in the folder, and what the system knows of it
+fn note_in(folder: &Path, name: &str) -> Result<(PathBuf, fs::Metadata), String> {
     if !is_note_name(name) {
         return Err(format!("{name}: not a note of the folder"));
     }
     let path = folder.join(name);
-    // WHY symlink_metadata: it does not follow a link, so a link to a file elsewhere is not read
+    // WHY symlink_metadata: it does not follow a link, so a link to a file elsewhere is not read or written
     let meta = fs::symlink_metadata(&path).map_err(|error| format!("{name}: {error}"))?;
     if !meta.is_file() {
         return Err(format!("{name}: not a note of the folder"));
     }
-    if meta.len() > MAX_NOTE_BYTES {
+    Ok((path, meta))
+}
+
+fn too_large(name: &str) -> String {
+    format!(
+        "{name}: the note is larger than {} MB",
+        MAX_NOTE_BYTES / 1024 / 1024
+    )
+}
+
+/// The work of save_note: into the note that is there, when nobody changed it after `modified`
+pub fn save_note_in(
+    folder: &Path,
+    name: &str,
+    text: &str,
+    modified: u64,
+) -> Result<SavedNote, String> {
+    if text.len() as u64 > MAX_NOTE_BYTES {
+        return Err(too_large(name));
+    }
+    let (path, meta) = note_in(folder, name)?;
+    if modified_millis(&meta) != modified {
         return Err(format!(
-            "{name}: the note is larger than {} MB",
-            MAX_NOTE_BYTES / 1024 / 1024
+            "{name}: the file was changed by another program after it was opened. It was not saved, so that change \
+             is not lost."
         ));
     }
-    let bytes = fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
-    Ok(text_of(bytes, false))
+    // WHY no create(true): a note that is not there any more is not made again in its place
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&path)
+        .map_err(|error| format!("{name}: {error}"))?;
+    write_text(file, name, text)
+}
+
+/// The work of create_note: only when no file has the name (the system checks it in the same step as it makes it)
+pub fn create_note_in(folder: &Path, name: &str, text: &str) -> Result<SavedNote, String> {
+    if !is_new_note_name(name) {
+        return Err(format!("{name}: this name can not be the name of a note"));
+    }
+    let opened = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(folder.join(name));
+    let file = opened.map_err(|error| match error.kind() {
+        ErrorKind::AlreadyExists => format!("{name}: a note with this name is there already"),
+        _ => format!("{name}: {error}"),
+    })?;
+    write_text(file, name, text)
+}
+
+fn write_text(mut file: fs::File, name: &str, text: &str) -> Result<SavedNote, String> {
+    let written = file
+        .write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .and_then(|_| file.metadata());
+    let meta = written.map_err(|error| format!("{name}: {error}"))?;
+    Ok(SavedNote {
+        name: name.to_string(),
+        modified: modified_millis(&meta),
+    })
+}
+
+// The names Windows keeps for its devices ("con.md" is not a file there)
+const DEVICE_NAMES: [&str; 22] = [
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// The name of a new note: a note name that every system can hold ("What?.md" is a note on macOS, not on Windows)
+fn is_new_note_name(name: &str) -> bool {
+    // WHY first: a note name ends with ".md", so the stem is cut between two letters
+    if !is_note_name(name) {
+        return false;
+    }
+    let stem = &name[..name.len() - (NOTE_EXTENSION.len() + 1)];
+    let has_bad_letter = name
+        .chars()
+        .any(|letter| letter.is_control() || "<>\"|?*".contains(letter));
+    let is_device = DEVICE_NAMES.contains(&stem.to_lowercase().as_str());
+    let has_bad_end = stem.ends_with(' ') || stem.ends_with('.') || stem.trim().is_empty();
+    !has_bad_letter && !is_device && !has_bad_end
 }
 
 fn modified_millis(metadata: &fs::Metadata) -> u64 {
@@ -265,7 +394,7 @@ mod tests {
     #[test]
     fn reads_a_note_of_the_folder_and_nothing_else() {
         let folder = test_folder("read");
-        assert_eq!(read_note_in(&folder, "b-note.md").unwrap(), "# B");
+        assert_eq!(read_note_in(&folder, "b-note.md").unwrap().text, "# B");
         for name in [
             "other.txt",
             "../b-note.md",
@@ -318,8 +447,111 @@ mod tests {
         assert!(!long.is_whole);
         assert!(text.starts_with(&long.head) && !long.head.contains('\u{FFFD}'));
         assert!(long.head.len() as u64 > HEAD_BYTES - 4);
-        assert_eq!(read_note_in(&folder, "long.md").unwrap(), text);
+        assert_eq!(read_note_in(&folder, "long.md").unwrap().text, text);
 
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn saves_a_note_that_nobody_else_changed() {
+        let folder = test_folder("save");
+        let read = read_note_in(&folder, "b-note.md").unwrap();
+        let saved = save_note_in(&folder, "b-note.md", "# B, saved", read.modified).unwrap();
+        assert_eq!(
+            fs::read_to_string(folder.join("b-note.md")).unwrap(),
+            "# B, saved"
+        );
+        // a second save with the time of the first one
+        save_note_in(&folder, "b-note.md", "# B, twice", saved.modified).unwrap();
+        assert_eq!(
+            read_note_in(&folder, "b-note.md").unwrap().text,
+            "# B, twice"
+        );
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn does_not_save_over_a_change_of_another_program() {
+        let folder = test_folder("conflict");
+        let read = read_note_in(&folder, "b-note.md").unwrap();
+        // another program writes the note a moment later
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(folder.join("b-note.md"), "# B, by another program").unwrap();
+
+        let error = save_note_in(&folder, "b-note.md", "# B, mine", read.modified).unwrap_err();
+        assert!(error.contains("changed by another program"), "{error}");
+        assert_eq!(
+            read_note_in(&folder, "b-note.md").unwrap().text,
+            "# B, by another program"
+        );
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn saves_nothing_that_is_not_a_note_and_makes_no_file() {
+        let folder = test_folder("save-refused");
+        for name in [
+            "missing.md",
+            "other.txt",
+            "../b-note.md",
+            "inside/deep.md",
+            ".hidden.md",
+            "inside",
+        ] {
+            assert!(
+                save_note_in(&folder, name, "x", 0).is_err(),
+                "{name} was saved"
+            );
+        }
+        assert!(!folder.join("missing.md").exists());
+        assert_eq!(
+            fs::read_to_string(folder.join("other.txt")).unwrap(),
+            "not a note"
+        );
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_note_never_takes_the_place_of_a_file() {
+        let folder = test_folder("create");
+        let made = create_note_in(&folder, "Shopping list.md", "# Shopping list\n\n").unwrap();
+        assert_eq!(made.name, "Shopping list.md");
+        assert_eq!(
+            read_note_in(&folder, "Shopping list.md").unwrap().text,
+            "# Shopping list\n\n"
+        );
+
+        let error = create_note_in(&folder, "b-note.md", "# Mine").unwrap_err();
+        assert!(error.contains("there already"), "{error}");
+        assert_eq!(read_note_in(&folder, "b-note.md").unwrap().text, "# B");
+        // the system checks the name: on macOS and Windows also in other letters
+        if create_note_in(&folder, "B-NOTE.md", "# Mine").is_err() {
+            assert_eq!(read_note_in(&folder, "b-note.md").unwrap().text, "# B");
+        }
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_note_has_a_name_every_system_can_hold() {
+        let folder = test_folder("names");
+        for name in [
+            "What?.md",
+            "con.md",
+            "a:b.md",
+            "dot..md",
+            "space .md",
+            " .md",
+            "../up.md",
+            "x.txt",
+            "€.md€",
+        ] {
+            assert!(
+                create_note_in(&folder, name, "x").is_err(),
+                "{name} was made"
+            );
+        }
+        assert!(is_new_note_name("Şehir notları.md"));
+        assert!(is_new_note_name("2026-12-25 meeting.MD"));
         fs::remove_dir_all(&folder).unwrap();
     }
 

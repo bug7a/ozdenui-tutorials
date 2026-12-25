@@ -11,8 +11,8 @@ BACKEND: the bridge between the page and the Rust side of the app.
 - In a browser (node _basic/tools/serve.js): the same answers from samples, so the page can be drawn without Rust.
   Backend.isInApp() tells which one.
 
-THE NOTES: in the app, the .md files of the folder the person chose (read only: nothing is written yet). In a browser,
-the eight samples below.
+THE NOTES: in the app, the .md files of the folder the person chose (Ctrl + S writes one back, New note makes one;
+no file is ever deleted or written over by a new note). In a browser, the eight samples below, kept in the page.
 
 A name of two words is written in two ways: show_hidden in Rust is showHidden in the page (Tauri changes it).
 
@@ -55,12 +55,26 @@ Backend.chooseNotesFolder = function () {
     return window.__TAURI__.core.invoke("choose_notes_folder");
 };
 
-// The whole text of a note of the folder, by its file name
+// The whole text of a note of the folder, by its file name. The answer: { text, modified } (its time on the disk)
 Backend.readNote = function (name) {
     if (!Backend.isInApp()) return Backend.readSampleNote(name);
     return window.__TAURI__.core.invoke("read_note", { name: name });
 };
 // USAGE: Backend.readNote("groceries.md").then(showText)
+
+// Writes the text into the note. modified: its time on the disk that the page knows (readNote, listNotes, the last
+// saveNote). Rust says no when another program changed the file after that. The answer: { name, modified } (the new time)
+Backend.saveNote = function (name, text, modified) {
+    if (!Backend.isInApp()) return Backend.saveSampleNote(name, text, modified);
+    return window.__TAURI__.core.invoke("save_note", { name: name, text: text, modified: modified });
+};
+// USAGE: Backend.saveNote(note.name, note.text, note.savedTime).then(showSaved).catch(showError)
+
+// A new note in the folder. Rust says no when a file has its name. The answer: { name, modified }
+Backend.createNote = function (name, text) {
+    if (!Backend.isInApp()) return Backend.createSampleNote(name, text);
+    return window.__TAURI__.core.invoke("create_note", { name: name, text: text });
+};
 
 // *** THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in its
 // color at the next start, and the window takes the look at once. theme.js has the button and draws the page again.
@@ -101,19 +115,47 @@ Backend.setSampleTheme = function (theme) {
 
 Backend.HOUR = 60 * 60 * 1000; // ms
 
+// The sample folder of a browser: name -> { text, modified }, made once, kept until the page is loaded again
+Backend.sampleFiles = null;
+
+Backend.sampleFilesNow = function () {
+    if (Backend.sampleFiles) return Backend.sampleFiles;
+    const now = Date.now();
+    Backend.sampleFiles = new Map(Backend.SAMPLE_NOTES.map(function (note) {
+        return [note.name, { text: note.lines.join("\n"), modified: Math.round(now - note.hoursAgo * Backend.HOUR) }];
+    }));
+    return Backend.sampleFiles;
+};
+
 // The same answer as list_notes, for the sample folder (in a browser)
 Backend.sampleFolder = function () {
-    const now = Date.now();
-    const notes = Backend.SAMPLE_NOTES.map(function (note) {
-        return { name: note.name, modified: now - note.hoursAgo * Backend.HOUR, head: note.lines.join("\n"), isWhole: true };
+    const notes = Array.from(Backend.sampleFilesNow(), function (entry) {
+        return { name: entry[0], modified: entry[1].modified, head: entry[1].text, isWhole: true };
     });
     return { name: "Sample notes", path: "", notes: notes, total: notes.length };
 };
 
 Backend.readSampleNote = function (name) {
-    const note = Backend.SAMPLE_NOTES.find(function (sample) { return sample.name == name; });
-    if (!note) return Promise.reject(name + ": not a note of the folder");
-    return Promise.resolve(note.lines.join("\n"));
+    const file = Backend.sampleFilesNow().get(name);
+    if (!file) return Promise.reject(name + ": not a note of the folder");
+    return Promise.resolve({ text: file.text, modified: file.modified });
+};
+
+Backend.saveSampleNote = function (name, text, modified) {
+    const file = Backend.sampleFilesNow().get(name);
+    if (!file) return Promise.reject(name + ": not a note of the folder");
+    if (file.modified != modified) return Promise.reject(name + ": the file was changed by another program after it was opened. It was not saved, so that change is not lost.");
+    file.text = text;
+    file.modified = Date.now();
+    return Promise.resolve({ name: name, modified: file.modified });
+};
+
+Backend.createSampleNote = function (name, text) {
+    const files = Backend.sampleFilesNow();
+    const isTaken = Array.from(files.keys()).some(function (taken) { return taken.toLowerCase() == name.toLowerCase(); });
+    if (isTaken) return Promise.reject(name + ": a note with this name is there already");
+    files.set(name, { text: text, modified: Date.now() });
+    return Promise.resolve({ name: name, modified: files.get(name).modified });
 };
 
 Backend.SAMPLE_NOTES = [
