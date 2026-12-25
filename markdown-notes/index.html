@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+
+        <title>Notes</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="preload" href="basic/font/open-sans/OpenSans-Regular.ttf" as="font" crossorigin="anonymous">
+        <link rel="preload" href="basic/font/open-sans/OpenSans-Bold.ttf" as="font" crossorigin="anonymous">
+        <link rel="stylesheet" type="text/css" href="basic/basic.min.css">
+        <script src="basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENTS: the seven of components.min.js, then the ones of the notes (MarkdownView after CodeEditor:
+             it takes the colors of its code from it) -->
+        <script src="comp/components.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/dialog.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/item-list.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/splitter.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/markdown-view.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- THE APP: backend.js calls the Rust side (and has the sample notes), app.js draws the window, theme.js has
+             the button of the light and the dark look -->
+        <script src="backend.js" type="text/javascript" charset="utf-8"></script>
+        <script src="app.js" type="text/javascript" charset="utf-8"></script>
+        <script src="theme.js" type="text/javascript" charset="utf-8"></script>
+
+    </head>
+    <body></body>
+</html>
