@@ -15,6 +15,12 @@ measured again.
   are counted once; a link is not followed.
 - **A folder that could not be read** (no permission) is said in the status bar, and the sizes above it are written
   "≥ 1.2 GB": at least that much. A measure that is stopped writes "≥" on the folders it did not finish.
+- **Making room:** mark entries with the box at the start of a row (or Space on the selected row); the bar at the
+  bottom adds up what comes back. **Move to the Recycle Bin...** shows every marked entry with its size first, and
+  only **Move** there moves them: to the Recycle Bin of Windows or the Trash of macOS and Linux, never deleted for
+  good. The room comes back when the Recycle Bin is emptied. Nothing moves while the folder is measured, the chosen
+  folder itself is never moved, and nothing outside it can be touched: the page sends marks of the measure, and Rust
+  makes the paths itself and looks at the disk again right before the move (`src-tauri/src/scan/room.rs`).
 - **The keys:** ↑ ↓, Page Up / Page Down, Home / End, Enter opens a folder, Cmd / Ctrl + ↑ goes up, Cmd / Ctrl + O
   chooses a folder.
 - A light and a dark look (the button at the top right: System, Light, Dark). The measure goes on when the look
@@ -66,6 +72,7 @@ asks whether Folder Sizes may read it. Some folders (Mail, Messages, the Library
 ui/backend.js        the only file that calls Rust; a sample measure for a browser
 ui/app.js            the page: the top bar, the table of a folder, the status bar
 ui/map.js            the map beside the list: the same folder as rectangles, as large as their share
+ui/room.js           making room: the marks, their sum, the list before the move
 ui/scan.js           starts and stops the measure, listens to its events
 ui/theme.js          the light and the dark look
 src-tauri/src/scan.rs    the measure: a thread that keeps the tree of the folder; folder_view answers from it

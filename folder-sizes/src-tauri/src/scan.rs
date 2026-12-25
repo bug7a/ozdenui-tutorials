@@ -32,6 +32,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
+// Making room: the marked entries go to the Recycle Bin (scan/room.rs)
+mod room;
+
 // WHY: a big folder has a million files; an event for each would flood the page (it asks for its folder at each one)
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
 // WHY: the page asks for its folder at every progress event; a folder of 100 000 files would be MBs each time.
@@ -50,9 +53,11 @@ pub enum Step {
 
 struct Folder {
     name: String,
+    own_name: Option<std::ffi::OsString>, // only a name that is not Unicode (name has "�" in its place)
     parent: Option<usize>,
-    bytes: u64,   // in it and in every folder in it
-    files: u64,   // the same
+    removed: bool, // moved to the Recycle Bin (room.rs): no more in the folder above it
+    bytes: u64,    // in it and in every folder in it
+    files: u64,    // the same
     skipped: u64, // the folders in it that could not be read (Ex: no permission): the size is a part of the whole
     folders: Vec<usize>,
     files_here: Vec<Item>,
@@ -61,10 +66,12 @@ struct Folder {
 }
 
 impl Folder {
-    fn new(name: String, parent: Option<usize>) -> Folder {
+    fn new(name: String, own_name: Option<std::ffi::OsString>, parent: Option<usize>) -> Folder {
         Folder {
             name,
+            own_name,
             parent,
+            removed: false,
             bytes: 0,
             files: 0,
             skipped: 0,
@@ -87,8 +94,18 @@ pub struct Tree {
 /// A file of a folder, or a link: a link has its own room, and it is not a file of data (it is not in `files`)
 struct Item {
     name: String,
+    own_name: Option<std::ffi::OsString>, // only a name that is not Unicode
     bytes: u64,
     is_link: bool,
+}
+
+/// The name on the disk when the name shown is not it (a name that is not Unicode), else None (no copy kept)
+fn own_name_of(name: std::ffi::OsString) -> Option<std::ffi::OsString> {
+    if name.to_str().is_some() {
+        None
+    } else {
+        Some(name)
+    }
 }
 
 /// What one folder holds, read without the lock of the tree
@@ -169,7 +186,8 @@ impl Tree {
         Tree {
             job,
             root,
-            folders: vec![Folder::new(name, None)],
+            // WHY no own name: the chosen folder is the root path itself, never a name joined to it
+            folders: vec![Folder::new(name, None, None)],
             running: true,
         }
     }
@@ -182,8 +200,9 @@ impl Tree {
         let first_id = self.folders.len();
         let count = read.folders.len();
         let ids: Vec<usize> = (first_id..first_id + count).collect();
-        for (name, _) in read.folders {
-            self.folders.push(Folder::new(name, Some(id)));
+        for (name, own_name) in read.folders {
+            self.folders
+                .push(Folder::new(name, own_name_of(own_name), Some(id)));
         }
         let folder = &mut self.folders[id];
         folder.files_here = read.files;
@@ -245,6 +264,13 @@ impl Tree {
             .folders
             .get(id)
             .ok_or_else(|| format!("No folder {id} in this measure"))?;
+        if self
+            .path_ids(id)
+            .iter()
+            .any(|&part| self.folders[part].removed)
+        {
+            return Err(format!("{}: it was moved to the Recycle Bin", folder.name));
+        }
 
         let mut entries: Vec<Entry> = folder
             .folders
@@ -366,6 +392,29 @@ pub fn folder_view(scans: State<Scans>, job: u32, id: usize) -> Result<View, Str
     tree.view(id, MAX_VIEW_ENTRIES)
 }
 
+/// Moves the marked entries of the measure to the Recycle Bin (the Trash of macOS): never deleted for good, never
+/// outside the chosen folder (scan/room.rs says how). An Err: nothing was moved. The tree loses what was moved, so
+/// the next folder_view shows the room that is left.
+// WHY async: a big folder takes seconds to recycle. WHY the lock for the whole move: no view shows half of it.
+#[tauri::command(async)]
+pub fn move_to_recycle_bin(
+    scans: State<Scans>,
+    job: u32,
+    marks: Vec<room::Mark>,
+) -> Result<room::RoomReport, String> {
+    let tree = scans
+        .tree
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("No folder is measured")?;
+    let mut tree = tree.lock().unwrap();
+    if tree.job != job {
+        return Err(format!("The measure {job} is over: nothing was moved"));
+    }
+    tree.move_marks(&marks, room::move_to_recycle_bin)
+}
+
 /// The job of now (null: none yet). WHY: a page that is drawn again (a new theme) goes on with it
 #[tauri::command]
 pub fn scan_state(scans: State<Scans>) -> Option<ScanState> {
@@ -476,6 +525,7 @@ fn read_folder(path: &Path, seen: &mut Seen) -> std::io::Result<ReadFolder> {
         } else {
             read.files.push(Item {
                 name,
+                own_name: own_name_of(own_name),
                 bytes: size_on_disk(&metadata),
                 is_link: metadata.file_type().is_symlink(),
             });

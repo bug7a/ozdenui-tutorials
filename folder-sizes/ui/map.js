@@ -156,6 +156,8 @@ MapView.placeTile = function (tile, rect) {
 
     tile.row = row;
     tile.visible = 1;
+    // A marked entry (room.js) is pale on the map too
+    tile.opacity = Room.isShownMarked(row, MapView.view) ? 0.4 : 1;
     tile.left = left;
     tile.top = top;
     tile.width = width;

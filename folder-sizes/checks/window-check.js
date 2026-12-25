@@ -234,6 +234,8 @@ WindowCheck.run = async function () {
     // THE PRACTICE FOLDER (src-tauri/src/practice.rs): the answer is known before the app measures it. Each entry of
     // the folder: the known answer beside the answer of the app, through the real window.
     await WindowCheck.measurePractice();
+    // MAKING ROOM, on the practice folder only (never on a folder of the person)
+    await WindowCheck.makeRoom();
     await WindowCheck.measure(folderPath);
 
     // THE DIALOG: a plugin of Tauri (the dialog itself waits for a person: only its function is looked at)
@@ -279,6 +281,88 @@ WindowCheck.measurePractice = async function () {
     const isCut = currentView.entries.length == 1000 && currentView.itemCount == practice.manyFiles && currentView.files == practice.manyFiles;
     WindowCheck.expect(isCut, "practice many: 1000 rows of " + formatNumber(currentView.itemCount) + " items, " + countText(currentView.files, "file") + " counted");
     practice.notes.forEach(function (note) { WindowCheck.lines.push("NOTE " + note); });
+};
+
+WindowCheck.rowOf = function (name) {
+    const entry = WindowCheck.entryOf(name);
+    return entry ? rowsByKey.get(entry.isFolder ? "d" + entry.id : "f:" + name) : null;
+};
+
+WindowCheck.knownOf = function (name) {
+    return CHECK.practice.children.find(function (child) { return child.name == name; }).answer.totals;
+};
+
+WindowCheck.dialogText = function () {
+    return Room.dialog ? Room.dialog.elem.textContent : "";
+};
+
+WindowCheck.makeRoom = async function () {
+
+    const practice = CHECK.practice;
+    WindowCheck.expect(Scan.rootPath == practice.folder, "making room: the folder that is measured is the practice folder");
+    await WindowCheck.open(0);
+    const job = Scan.job;
+    const known = WindowCheck.knownOf("big.bin").bytes + WindowCheck.knownOf("many").bytes;
+    const totalBefore = currentView.bytes;
+
+    // Marks: a file inside "many", then "many" itself (it takes the mark inside it), then big.bin
+    await WindowCheck.open(WindowCheck.entryOf("many").id);
+    Room.toggle(WindowCheck.rowOf("file-0001.txt"), currentView);
+    await WindowCheck.open(0);
+    Room.toggle(WindowCheck.rowOf("many"), currentView);
+    Room.toggle(WindowCheck.rowOf("big.bin"), currentView);
+    WindowCheck.expect(Room.marks.size == 2, "a mark inside a marked folder goes with the folder: " + Room.marks.size + " marks");
+    WindowCheck.expect(Room.total().bytes == known && Room.lblSum.elem.textContent.includes(formatSize(known)), "the marks add up: known " + formatNumber(known) + " bytes | app " + formatNumber(Room.total().bytes) + " (" + Room.lblSum.elem.textContent + ")");
+    await WindowCheck.open(WindowCheck.entryOf("many").id);
+    // WHY the first row: file-0001.txt (2 bytes) is not in the 1000 largest rows that a view sends
+    const firstInside = WindowCheck.rowOf(currentView.entries[0].name);
+    // WHY the wait for a name of the folder: the rows of the folder before stay a moment, with their own marks
+    await WindowCheck.until(function () { return WindowCheck.tableShows(currentView.entries[0].name); }, "the rows inside the marked folder");
+    const drawnRows = table.itemLineList.filter(function (line) { return line.itemData; });
+    const drawnMarked = drawnRows.filter(function (line) { return line.itemCell0.elem.getAttribute("aria-checked") == "true"; }).length;
+    WindowCheck.expect(Room.isCovered(currentView) && Room.isShownMarked(firstInside, currentView) && drawnRows.length > 2 && drawnMarked == drawnRows.length, "inside a marked folder every row is shown marked: " + drawnMarked + " of " + drawnRows.length + " rows drawn marked");
+    await WindowCheck.open(0);
+
+    // Nothing moves with a wrong mark, an old measure, or a path made by the page
+    const refusals = [
+        [job, [{ folder: 0, name: null }]],
+        [job, [{ folder: 0, name: "../practice-outside/target.bin" }]],
+        [job, [{ folder: 999999, name: null }]],
+        [job + 1000, [{ folder: 0, name: "big.bin" }]],
+    ];
+    const errors = [];
+    for (const [refusedJob, marks] of refusals) {
+        errors.push(await Backend.moveToRecycleBin(refusedJob, marks).then(function () { return ""; }, String));
+    }
+    const stillThere = await Backend.folderView(job, 0);
+    const isWhole = stillThere.bytes == totalBefore && stillThere.entries.some(function (entry) { return entry.name == "big.bin"; });
+    WindowCheck.expect(errors.every(Boolean) && isWhole, "nothing is moved for a wrong mark: " + errors.join(" | "));
+
+    // The list first: every name and size, and Cancel moves nothing
+    Room.confirm();
+    await WindowCheck.until(function () { return Room.dialog && Room.dialog.isOpen(); }, "the list of what is moved");
+    const listText = WindowCheck.dialogText();
+    const isListed = listText.includes("big.bin") && listText.includes("many/") && listText.includes(formatSize(WindowCheck.knownOf("big.bin").bytes)) && listText.includes(formatSize(known));
+    WindowCheck.expect(isListed, "the list shows every name and size and the total before anything moves");
+    WindowCheck.expect(document.activeElement == Room.dialog.getButton("cancel").elem, "Cancel has the focus in the list");
+    Room.dialog.getButton("cancel").elem.click();
+    await WindowCheck.until(function () { return !Room.dialog; }, "the list to close");
+    const afterCancel = await Backend.folderView(job, 0);
+    WindowCheck.expect(afterCancel.bytes == totalBefore && Room.marks.size == 2, "Cancel moves nothing, and the marks stay");
+
+    // Move: the entries go to the Recycle Bin, the folder gets smaller by exactly what was marked
+    Room.confirm();
+    await WindowCheck.until(function () { return Room.dialog && Room.dialog.isOpen(); }, "the list again");
+    Room.dialog.getButton("move").elem.click();
+    await WindowCheck.until(function () { return Room.marks.size == 0 && WindowCheck.isShown(0) && !WindowCheck.entryOf("big.bin"); }, "the move");
+    const report = Room.lastReport || { moved: [], failed: [], bytes: 0 };
+    WindowCheck.expect(report.failed.length == 0 && report.moved.length == 2 && report.bytes == known, "moved to the " + Room.BIN_NAME + ": known " + formatNumber(known) + " bytes | app " + formatNumber(report.bytes) + (report.failed.length ? " | failed: " + JSON.stringify(report.failed) : ""));
+    WindowCheck.expect(currentView.bytes == totalBefore - known && !WindowCheck.entryOf("many"), "the folder is smaller by exactly that: " + formatNumber(totalBefore) + " - " + formatNumber(known) + " = " + formatNumber(currentView.bytes));
+
+    // The disk says the same: a new measure of the practice folder
+    await WindowCheck.measure(practice.folder);
+    WindowCheck.expect(currentView.bytes == totalBefore - known && !WindowCheck.entryOf("big.bin") && !WindowCheck.entryOf("many") && Boolean(WindowCheck.entryOf("sparse.bin")), "a new measure finds them gone, and the rest where it was");
+
 };
 
 WindowCheck.expectNoPageError = function (text) {

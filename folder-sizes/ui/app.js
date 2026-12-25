@@ -70,16 +70,17 @@ const TABLE_TITLE_HEIGHT = 48;
 const TABLE_INFO_HEIGHT = 52; // the line under the rows: the filter and "1 - 12 / 932"
 const ROW_ICON_SIZE = 22;
 const MIN_NAME_WIDTH = 180;
-const SHARE_BAR_WIDTH = 150;
+const SHARE_BAR_WIDTH = 120;
 const SHARE_BAR_HEIGHT = 8;
 const SHARE_TEXT_WIDTH = 48;
 const MIN_BAR_WIDTH = 2; // px: a share that is not 0 is seen
-const COLUMN = { icon: 0, name: 1, size: 2, share: 3, files: 4 };
+const COLUMN = { mark: 0, icon: 1, name: 2, size: 3, share: 4, files: 5 };
 // THE MAP beside the table (map.js): the table keeps the room of its columns, the map takes the rest
-const TABLE_MIN_WIDTH = 730; // px: the columns at their smallest, and the scroll of the table
+const TABLE_MIN_WIDTH = 740; // px: the columns at their smallest, and the scroll of the table
 const TABLE_SHARE = 0.55; // of the width, in a wide window
 const COLUMNS = [ // the name takes the width that is left (fitColumns)
-    { name: "", dataTitle: "icon", dataType: "string", width: 48, sortable: 0 },
+    { name: "", dataTitle: "mark", dataType: "string", width: 40, sortable: 0 }, // the box that marks it (room.js)
+    { name: "", dataTitle: "icon", dataType: "string", width: 44, sortable: 0 },
     { name: "Name", dataTitle: "name", dataType: "string", width: MIN_NAME_WIDTH, sortable: 0 },
     { name: "Size", dataTitle: "size", dataType: "integer", width: 110, sortable: 0 },
     { name: "Of this folder", dataTitle: "share", dataType: "float", width: SHARE_BAR_WIDTH + SHARE_TEXT_WIDTH + 40, sortable: 0 },
@@ -123,10 +124,11 @@ const start = function () {
     createTopBar();
     createTable();
     MapView.create(0, TOP_BAR_HEIGHT + SPACE, 0, "calc(100% - " + (TOP_BAR_HEIGHT + SPACE + STATUS_BAR_HEIGHT) + "px)");
-    fitSplit();
-    fitColumns();
     createStartView();
     createStatusBar();
+    Room.createBar();
+    fitSplit();
+    fitColumns();
     showStart(1);
 
     window.addEventListener("keydown", onKeyDown);
@@ -209,6 +211,8 @@ const createTable = function () {
 // The cells of a column that are not only a text (once for every cell, when it is made)
 const createCellView = function (cell, columnIndex) {
 
+    if (columnIndex == COLUMN.mark) Room.createCell(cell);
+
     if (columnIndex == COLUMN.icon) {
         cell.label.visible = 0;
         // ICON: Folder or file
@@ -240,6 +244,8 @@ const updateCellView = function (cell, columnIndex, value) {
 
     // SmartTable keeps the row of a line in it
     const row = cell.containerBox.itemData;
+
+    if (columnIndex == COLUMN.mark) Room.updateCell(cell);
 
     if (columnIndex == COLUMN.icon && cell.iconName != value) {
         cell.iconName = value;
@@ -291,6 +297,11 @@ const fitSplit = function () {
     tableBox.width = tableWidth;
     MapView.box.left = SPACE * 2 + tableWidth;
     MapView.box.width = Math.max(0, room - tableWidth);
+    // The bar of the marks (room.js) takes its room over the status bar while something is marked
+    const barHeight = (Room.bar && Room.bar.visible) ? Room.BAR_HEIGHT : 0;
+    const height = Math.max(0, page.height - TOP_BAR_HEIGHT - SPACE - STATUS_BAR_HEIGHT - barHeight - (barHeight ? SPACE : 0));
+    tableBox.height = height;
+    MapView.box.height = height;
 };
 
 // Before a folder is chosen: what the app does, and the button that starts it
@@ -571,6 +582,19 @@ window.checkViews = {
         Scan.start(Backend.SAMPLE_FOLDER);
         Backend.finishSampleScan();
         return new Promise(function (resolve) { setTimeout(resolve, 300); });
+    },
+    marked: function () {
+        return window.checkViews.measured().then(function () {
+            const rows = currentView.entries.map(function (entry) { return rowsByKey.get(entry.isFolder ? "d" + entry.id : "f:" + entry.name); });
+            Room.toggle(rows[0], currentView);
+            Room.toggle(rows[2], currentView);
+        });
+    },
+    confirm: function () {
+        return window.checkViews.marked().then(function () {
+            Room.confirm();
+            return new Promise(function (resolve) { setTimeout(resolve, 400); });
+        });
     },
     inside: function () {
         Scan.start(Backend.SAMPLE_FOLDER);

@@ -17,6 +17,8 @@ serde = { version = "1", features = ["derive"] }
 # The folder dialog of the system (the "Open..." button): added with "cargo tauri add dialog"
 tauri-plugin-dialog = "2"
 serde_json = { version = "1", optional = true }
+# The Recycle Bin of Windows, the Trash of macOS and of Linux (src/scan/room.rs). It never deletes for good.
+trash = "5.4"
 
 # Windows: the number of names of a file (a hard link is counted once, src/scan.rs). Already in Cargo.lock (Tauri).
 [target.'cfg(windows)'.dependencies]

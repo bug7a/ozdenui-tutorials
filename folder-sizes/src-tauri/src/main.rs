@@ -64,6 +64,7 @@ fn main() {
             scan::stop_scan,
             scan::folder_view,
             scan::scan_state,
+            scan::move_to_recycle_bin,
             theme::get_theme,
             theme::set_theme
         ]);

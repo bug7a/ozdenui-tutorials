@@ -70,6 +70,15 @@ Backend.scanState = function () {
     return window.__TAURI__.core.invoke("scan_state");
 };
 
+// MAKING ROOM (src-tauri/src/scan/room.rs): the marks go to the Recycle Bin (the Trash of macOS), never deleted for
+// good. A mark is { folder: id } (a folder of the measure) or { folder: id, name } (a file of that folder): the page
+// sends no path, Rust makes the paths from its tree. The answer: { moved: [{ path, bytes, isFolder }],
+// failed: [{ path, error }], bytes }. A rejected promise: nothing was moved (Ex: the measure is still running).
+Backend.moveToRecycleBin = function (job, marks) {
+    if (!Backend.isInApp()) return Backend.moveSampleToBin(job, marks);
+    return window.__TAURI__.core.invoke("move_to_recycle_bin", { job: job, marks: marks });
+};
+
 // A plugin of Tauri (tauri-plugin-dialog): the folder dialog of the system, opened at startPath ("": its own place).
 // The answer: the path of the chosen folder, or null when the dialog is closed with Cancel.
 Backend.chooseFolder = function (startPath) {
@@ -172,7 +181,7 @@ Backend.startSampleScan = function (path, job) {
     if (path != Backend.SAMPLE_FOLDER) return Promise.reject(path + ": the sample has only " + Backend.SAMPLE_FOLDER);
     Backend.stopSampleScan();
     const tree = Backend.makeSampleTree();
-    const sample = { job: job, folders: tree.folders, files: tree.files, counted: 0, timer: null, running: true, started: Date.now() };
+    const sample = { job: job, folders: tree.folders, files: tree.files, counted: 0, timer: null, running: true, started: Date.now(), removed: new Set(), removedFolders: new Set() };
     Backend.sample = sample;
     const step = function () {
         sample.counted = Math.min(sample.files.length, sample.counted + Backend.SAMPLE_FILES_PER_STEP);
@@ -219,6 +228,7 @@ Backend.sampleTotal = function (sample, id) {
     const folder = sample.folders[id];
     const total = { files: 0, bytes: 0, step: "waiting" };
     for (let index = folder.first; index < Math.min(folder.last, sample.counted); index++) {
+        if (sample.removed.has(index)) continue;
         total.files++;
         total.bytes += sample.files[index].bytes;
     }
@@ -226,6 +236,38 @@ Backend.sampleTotal = function (sample, id) {
     if (sample.counted >= folder.last) total.step = "done";
     else if (sample.counted >= folder.first && (total.files > 0 || folder.folders.length > 0)) total.step = "measuring";
     return total;
+};
+
+// The sample "moves" only in the sample: a moved file or folder is left out of the views (nothing on a disk)
+Backend.moveSampleToBin = function (job, marks) {
+    const sample = Backend.sample;
+    if (!sample || sample.job != job) return Promise.reject("The measure " + job + " is over: nothing was moved");
+    if (sample.running) return Promise.reject("The folder is still being measured: stop the measure or wait for its end");
+    const report = { moved: [], failed: [], bytes: 0 };
+    marks.forEach(function (mark) {
+        const folder = sample.folders[mark.folder];
+        const shownFolder = Backend.sampleShownPath(sample, mark.folder);
+        if (mark.name === null) {
+            const total = Backend.sampleTotal(sample, mark.folder);
+            for (let index = folder.first; index < folder.last; index++) sample.removed.add(index);
+            sample.removedFolders.add(mark.folder);
+            report.moved.push({ path: shownFolder, bytes: total.bytes, isFolder: true });
+            report.bytes += total.bytes;
+            return;
+        }
+        const index = folder.files.find(function (fileIndex) { return sample.files[fileIndex].name == mark.name; });
+        const file = sample.files[index];
+        sample.removed.add(index);
+        report.moved.push({ path: (shownFolder ? shownFolder + "/" : "") + file.name, bytes: file.bytes, isFolder: false });
+        report.bytes += file.bytes;
+    });
+    return Promise.resolve(report);
+};
+
+Backend.sampleShownPath = function (sample, id) {
+    const names = [];
+    for (let next = id; sample.folders[next].parent !== null; next = sample.folders[next].parent) names.unshift(sample.folders[next].name);
+    return names.join("/");
 };
 
 Backend.sampleScanState = function () {
@@ -243,11 +285,12 @@ Backend.sampleFolderView = function (job, id) {
     const entries = [];
     if (total.step != "waiting") {
         folder.folders.forEach(function (childId) {
+            if (sample.removedFolders.has(childId)) return;
             const inside = Backend.sampleTotal(sample, childId);
             entries.push({ name: sample.folders[childId].name, id: childId, isFolder: true, bytes: inside.bytes, files: inside.files, skipped: 0, step: inside.step });
         });
         folder.files.forEach(function (index) {
-            if (index >= sample.counted) return;
+            if (index >= sample.counted || sample.removed.has(index)) return;
             const file = sample.files[index];
             entries.push({ name: file.name, id: null, isFolder: false, bytes: file.bytes, files: 1, skipped: 0, step: "done" });
         });

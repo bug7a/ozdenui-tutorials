@@ -30,17 +30,20 @@ reaches Tauri through `window.__TAURI__` (`withGlobalTauri: true`), not through 
 ## The files
 
 ```text
-ui/index.html            the page: the scripts in order (basic.js, the components, backend.js, app.js, map.js,
-                         scan.js, theme.js)
+ui/index.html            the page: the scripts in order (basic.js, the components, tooltip.js, text-field.js,
+                         dialog.js, backend.js, app.js, map.js, room.js, scan.js, theme.js)
 ui/backend.js            the ONLY file that calls Rust; each function has a sample answer for a browser
 ui/app.js                the page (start() runs first): the top bar, the table of a folder, the status bar
 ui/map.js                the map beside the list: the same view as tiles (squarified), drawn at every showView
+ui/room.js               making room: marks, their sum, the Dialog that lists them before the move
 ui/scan.js               starts and stops the measure, listens to its events
 ui/theme.js              the button of the light and the dark look; it draws the page again when the look changes
 ui/basic/, ui/comp/      the library and the components of the page (copies: do not edit them)
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
 src-tauri/src/scan.rs    the measure: a job in a thread that keeps the tree, sends events; folder_view reads the tree
+src-tauri/src/scan/room.rs  the move to the Recycle Bin: marks (never paths) from the page, checked on the disk again;
+                         never a delete for good, never outside the chosen folder. Its tests use practice folders only.
 src-tauri/src/practice.rs  a practice folder whose answer is known (cargo test practice -- --nocapture, window check)
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it

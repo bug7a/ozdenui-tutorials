@@ -88,6 +88,8 @@ Theme.drawAgain = function () {
     Theme.isDrawnAgain = true;
     // WHY no stop: Rust keeps the measure and its tree; the new page goes on with it (Scan.goOn)
     if (currentView) sessionStorage.setItem(Theme.FOLDER_KEY, String(currentView.id));
+    // WHY: the marks are work of the person (room.js)
+    Room.keep();
     location.reload();
 };
 

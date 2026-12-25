@@ -60,6 +60,8 @@ Scan.start = function (path) {
             Scan.job = job;
             Scan.rootPath = path;
             Scan.isRunning = true;
+            // WHY: a mark is of a measure; the folders of the new one have other ids
+            Room.clear();
             Scan.showRunning();
             lblScan.plainText = "Measuring...";
             openFolder(0);
@@ -80,6 +82,7 @@ Scan.goOn = function (shownId) {
             Scan.rootPath = state.rootPath;
             Scan.isRunning = state.running;
             Scan.showRunning();
+            Room.takeKept(state.job);
             openFolder(shownId);
             if (state.running) lblScan.plainText = "Measuring...";
             else Scan.showTotalOfRoot();
@@ -131,4 +134,6 @@ Scan.showRunning = function () {
     Scan.button.setLabelText(Scan.isRunning ? "Stop" : "Measure again");
     Scan.button.setIcon(Scan.isRunning ? Scan.STOP_ICON : Scan.AGAIN_ICON);
     Scan.button.setTone(Scan.isRunning ? STOP_TONE : "");
+    // WHY: nothing moves while the folder is measured
+    Room.update();
 };
