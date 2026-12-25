@@ -104,6 +104,14 @@ Look.serifText = function (params) {
     return Label(Object.assign({ fontFamily: Look.SERIF, textColor: Look.CREAM }, params));
 };
 
+// The line under a field that says what is missing: a warm orange that reads on the green (5 : 1).
+Look.WARNING = "#F0A07A";
+Look.fieldError = function () {
+    const label = Look.serifText({ text: "", width: "100%", fontSize: 16, textColor: Look.WARNING, role: "alert" });
+    label.visible = 0;
+    return label;
+};
+
 // A thin gold line across the column, as between the parts of the board
 Look.goldLine = function () {
     return Box({ width: "100%", height: 1, color: Look.GOLD });

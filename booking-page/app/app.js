@@ -51,9 +51,15 @@ App.shortDayText = function (date) {
     return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 };
 
+// The time of now. WHY a function: a check view sets App.testNow to see the page at a quarter to six.
+App.testNow = null;
+App.now = function () {
+    return App.testNow ? new Date(App.testNow.getTime()) : new Date();
+};
+
 App.getUpcomingDays = function () {
     const days = [];
-    const today = new Date();
+    const today = App.now();
     for (let i = 0; i < Shop.daysAhead; i++) {
         days.push(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i));
     }
@@ -78,7 +84,7 @@ App.getFreeTimes = function (date, serviceMinutes) {
 App.getOpenStarts = function (date, serviceMinutes) {
     if (App.isClosedDay(date)) return [];
 
-    const now = new Date();
+    const now = App.now();
     const isToday = App.dayKeyOf(date) === App.dayKeyOf(now);
     const earliest = now.getHours() * 60 + now.getMinutes() + Shop.minimumNoticeMinutes;
 
@@ -146,14 +152,26 @@ App.chooseTime = function (timeKey) {
 };
 
 App.confirmName = function () {
-    if (!App.isNameReady()) return;
+    const problem = App.nameProblem();
+    App.showFieldError(App.lblNameError, problem);
+    if (problem) {
+        App.focusField(App.nameField);
+        return;
+    }
     App.booking.name = App.nameField.getValue().trim();
+    if (!App.isChosenTimeStillFree()) return;
     App.goToStep("phone");
 };
 
 App.confirmBooking = function () {
-    if (!App.phoneField.isValid()) return;
+    const problem = App.phoneProblem();
+    App.showFieldError(App.lblPhoneError, problem);
+    if (problem) {
+        App.focusField(App.phoneField);
+        return;
+    }
     App.booking.phone = App.phoneField.getValue();
+    if (!App.isChosenTimeStillFree()) return;
     Bookings.saveOwnBooking({
         dayKey: App.booking.dayKey,
         start: App.minuteOf(App.booking.timeKey),
@@ -163,8 +181,55 @@ App.confirmBooking = function () {
     App.goToStep("done");
 };
 
-App.isNameReady = function () {
-    return App.nameField.getValue().trim().length >= 2;
+const MIN_NAME_LENGTH = 2;
+
+// What is wrong with the name, in a sentence that says what to do. "": nothing.
+App.nameProblem = function () {
+    const name = App.nameField.getValue().trim();
+    if (name === "") return "Please write your name, so we know who is coming.";
+    if (name.length < MIN_NAME_LENGTH) return "Please write your whole name: at least " + MIN_NAME_LENGTH + " letters.";
+    return "";
+};
+
+App.phoneDigitCount = function () {
+    const typed = App.phoneField.input.text.slice(App.phoneField.countryCode.length);
+    return typed.replace(/[^0-9]/g, "").length;
+};
+
+App.phoneProblem = function () {
+    const wanted = (App.phoneField.phoneMask.match(/_/g) || []).length;
+    const count = App.phoneDigitCount();
+    if (count === 0) return "Please write your phone number. We only call it if something changes with your time.";
+    if (count < wanted) return "This number is too short: " + count + " of " + wanted + " digits. Please write the whole number.";
+    return "";
+};
+
+App.showFieldError = function (label, text) {
+    label.plainText = text;
+    label.visible = (text !== "") ? 1 : 0;
+};
+
+// WHY: another customer may take the time while this one types (a server will answer the same way), or the time
+//      may come too near while the page stays open. Then the customer goes back to choose again, with a note.
+App.isChosenTimeStillFree = function () {
+    const date = App.dateOf(App.booking.dayKey);
+    const service = App.getService();
+    const start = App.minuteOf(App.booking.timeKey);
+    const freeTimes = App.getFreeTimes(date, service.minutes);
+    if (freeTimes.indexOf(start) !== -1) return true;
+
+    const isTaken = !Bookings.isStartFree(App.booking.dayKey, start, service.minutes);
+    const what = App.clockText(start) + " on " + App.longDayText(date);
+    const kept = (App.currentStep === "phone") ? "Your name and number are kept." : "Your name is kept.";
+    const reason = isTaken ? "Sorry, " + what + " was just taken by another customer." : "Sorry, " + what + " is too soon now.";
+    App.booking.timeKey = "";
+    if (freeTimes.length > 0) {
+        App.returnToStep("time", reason + " Please choose another time. " + kept);
+    } else {
+        App.booking.dayKey = "";
+        App.returnToStep("day", reason + " No other time is free that day: please choose another day. " + kept);
+    }
+    return false;
 };
 
 App.startAgain = function () {
@@ -189,6 +254,22 @@ App.goBack = function () {
     history.back();
 };
 
+// Back to an earlier screen with a note on it. WHY history.go: the screens after it leave the history too, so the
+//     back gesture still goes one screen back from there.
+App.returnToStep = function (step, noticeText) {
+    App.pendingNotice = { step: step, text: noticeText };
+    history.go(App.steps.indexOf(step) - App.steps.indexOf(App.currentStep));
+};
+
+App.paintNotice = function (step) {
+    const pending = (App.pendingNotice && App.pendingNotice.step === step) ? App.pendingNotice.text : "";
+    const ownText = (step === "day") ? App.dayNotice : "";
+    const text = pending || ownText || "";
+    App.pendingNotice = null;
+    App.screens[step].lblNotice.plainText = text;
+    App.screens[step].notice.visible = (text !== "") ? 1 : 0;
+};
+
 App.showStep = function (step) {
     if (!App.canShowStep(step)) {
         step = App.firstMissingStep();
@@ -196,6 +277,7 @@ App.showStep = function (step) {
     }
 
     App.prepareStep(step);
+    App.paintNotice(step);
     App.steps.forEach(function (name) {
         App.screens[name].visible = (name === step) ? 1 : 0;
     });
@@ -222,23 +304,60 @@ App.paintHeader = function (step) {
 
 App.refreshDays = function () {
     const service = App.getService();
-    App.getUpcomingDays().forEach(function (date, index) {
-        const freeCount = App.getFreeTimes(date, service.minutes).length;
+    const days = App.getUpcomingDays().map(function (date) {
+        return Object.assign({ date: date }, App.getDayState(date, service.minutes));
+    });
+    days.forEach(function (day, index) {
         const prefix = ["Today · ", "Tomorrow · "][index] || "";
-        App.dayList.updateItem(App.dayKeyOf(date), {
-            description: prefix + App.dayDescription(date, freeCount),
-            enabled: (freeCount > 0) ? 1 : 0,
+        App.dayList.updateItem(App.dayKeyOf(day.date), {
+            description: prefix + App.dayDescription(day),
+            enabled: (day.state === "free") ? 1 : 0,
         });
     });
     App.dayList.setSelected(App.booking.dayKey ? [App.booking.dayKey] : [], 1);
     App.lblDayChosen.plainText = App.chosenSoFarText();
+    App.dayNotice = App.dayNoticeText(days);
 };
 
-App.dayDescription = function (date, freeCount) {
-    if (App.isClosedDay(date)) return "Closed";
-    if (freeCount === 0) return "Fully booked";
-    if (freeCount === 1) return "1 time free";
-    return freeCount + " times free";
+// The state of a day for a service: "closed", "over" (today: no start left), "full" (booked), or "free".
+App.getDayState = function (date, serviceMinutes) {
+    if (App.isClosedDay(date)) return { state: "closed", freeTimes: [] };
+    if (App.getOpenStarts(date, serviceMinutes).length === 0) return { state: "over", freeTimes: [] };
+    const freeTimes = App.getFreeTimes(date, serviceMinutes);
+    return { state: (freeTimes.length > 0) ? "free" : "full", freeTimes: freeTimes };
+};
+
+App.dayDescription = function (day) {
+    const count = day.freeTimes.length;
+    if (day.state === "closed") return "Closed";
+    if (day.state === "over") return "Over for today";
+    if (day.state === "full") return "Fully booked";
+    if (count === 1) return "1 time free";
+    return count + " times free";
+};
+
+// The note over the days: what is not possible, and the first time that is free. "": all is as usual.
+App.dayNoticeText = function (days) {
+    const isOver = days.some(function (day) { return day.state === "over"; });
+    const fullDays = days.filter(function (day) { return day.state === "full"; });
+    const firstFree = days.find(function (day) { return day.state === "free"; });
+    if (!isOver && fullDays.length === 0 && firstFree) return "";
+
+    const parts = [];
+    if (isOver) parts.push("We are closed for the rest of today.");
+    if (fullDays.length > 0) parts.push(App.fullDaysText(fullDays));
+    if (firstFree) {
+        parts.push("The first free time is " + App.longDayText(firstFree.date) + " at " + App.clockText(firstFree.freeTimes[0]) + ".");
+    } else {
+        parts.push("There is no free time in the next two weeks. Please call the shop: " + Shop.phone + ".");
+    }
+    return parts.join(" ");
+};
+
+App.fullDaysText = function (fullDays) {
+    const names = fullDays.map(function (day) { return App.longDayText(day.date); });
+    if (names.length === 1) return names[0] + " is fully booked.";
+    return names.slice(0, -1).join(", ") + " and " + names[names.length - 1] + " are fully booked.";
 };
 
 // WHY setItems here: the free times change with the day and the service (made again at every open).
@@ -293,13 +412,11 @@ App.timeItems = function (minutes) {
 
 App.refreshNameStep = function () {
     App.lblNameChosen.plainText = App.chosenSoFarText();
-    App.btnName.setEnabled(App.isNameReady() ? 1 : 0);
     App.focusField(App.nameField);
 };
 
 App.refreshPhoneStep = function () {
     App.lblPhoneChosen.plainText = App.chosenSoFarText();
-    App.btnBook.setEnabled(App.phoneField.isValid() ? 1 : 0);
     App.focusField(App.phoneField);
 };
 
@@ -328,6 +445,11 @@ App.startScreen = function (step, questionText, hintText) {
     Look.serifText({ text: questionText, width: "100%", fontSize: 28, bold: 1 });
     // LABEL: an italic line under it, as the notes of the board
     screen.lblHint = Look.serifText({ text: hintText, width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
+    // GROUP: a note when something did not go as usual (App.paintNotice)
+    screen.notice = VGroup({ width: "100%", height: "auto", align: "left top", padding: 14, color: "rgba(217, 164, 67, 0.14)", border: 1, borderColor: Look.GOLD, round: 6, role: "status" });
+        screen.lblNotice = Look.serifText({ text: "", width: "100%", fontSize: 17 });
+    endGroup();
+    screen.notice.visible = 0;
     return screen;
 };
 
@@ -465,13 +587,15 @@ App.createNameScreen = function () {
             titleText: "NAME",
             placeholder: "Your name",
             maxLength: 60,
-            onChange: function () { App.btnName.setEnabled(App.isNameReady() ? 1 : 0); },
+            onChange: function () { App.showFieldError(App.lblNameError, ""); },
         });
         // WHY: the phone offers the name it knows
         App.nameField.input.inputElement.setAttribute("autocomplete", "name");
         App.nameField.input.onEnter(App.confirmName);
         App.nameField.input.fontFamily = Look.SERIF;
-        App.btnName = SmartButton({ styleName: "fern", tone: "gold", labelText: "Continue", enabled: 0, onClick: App.confirmName });
+        App.lblNameError = Look.fieldError();
+        // WHY always enabled: a gray button says nothing; a press says what is missing (App.nameProblem)
+        App.btnName = SmartButton({ styleName: "fern", tone: "gold", labelText: "Continue", onClick: App.confirmName });
     endGroup();
 };
 
@@ -486,17 +610,20 @@ App.createPhoneScreen = function () {
             countryCode: "+1",
             phoneMask: " (___) ___-____",
             unitText: "US",
-            // WHY 0: the Book button waits for a whole number; the mark of an empty field covered the "US"
+            // WHY 0: Book says what is missing (App.phoneProblem); the mark of an empty field covered the "US"
             required: 0,
             warningText: "Write the whole number",
-            onChange: function (self) { App.btnBook.setEnabled(self.isValid() ? 1 : 0); },
+            onChange: function () { App.showFieldError(App.lblPhoneError, ""); },
         });
         // WHY: the phone opens its number keys, and offers the number it knows
         App.phoneField.input.inputElement.setAttribute("inputmode", "tel");
         App.phoneField.input.inputElement.setAttribute("autocomplete", "tel-national");
         App.phoneField.input.onEnter(App.confirmBooking);
         App.phoneField.input.fontFamily = Look.SERIF;
-        App.btnBook = SmartButton({ styleName: "fern", tone: "gold", labelText: "Book", enabled: 0, onClick: App.confirmBooking });
+        // WHY: the mark of the field covered "US" and said again what the line under it says (App.phoneProblem)
+        App.phoneField.showWarningIfNotValid = function () {};
+        App.lblPhoneError = Look.fieldError();
+        App.btnBook = SmartButton({ styleName: "fern", tone: "gold", labelText: "Book", onClick: App.confirmBooking });
     endGroup();
 };
 
@@ -645,7 +772,7 @@ App.testSampleBookings = function (dayKey, bookings, problems) {
 App.testFreeTimes = function (date, service, bookings, problems) {
     const dayKey = App.dayKeyOf(date);
     const offered = App.getFreeTimes(date, service.minutes);
-    const isToday = dayKey === App.dayKeyOf(new Date());
+    const isToday = dayKey === App.dayKeyOf(App.now());
     for (let minute = 0; minute < 24 * 60; minute += 5) {
         const end = minute + service.minutes;
         const isQuarter = minute % 15 === 0;
@@ -657,6 +784,89 @@ App.testFreeTimes = function (date, service, bookings, problems) {
         if (isOffered && !shouldOffer) problems.push(dayKey + " " + service.key + " offers " + App.timeText(minute));
         if (!isToday && shouldOffer && !isOffered) problems.push(dayKey + " " + service.key + " misses " + App.timeText(minute));
     }
+};
+
+// Other customers take every free quarter of the day.
+App.testFillDay = function (dayKey) {
+    for (let minute = Shop.openHour * 60; minute < Shop.closeHour * 60; minute += Shop.slotMinutes) {
+        if (Bookings.isStartFree(dayKey, minute, Shop.slotMinutes)) {
+            Bookings.add({ dayKey: dayKey, start: minute, minutes: Shop.slotMinutes, serviceKey: "beard" });
+        }
+    }
+};
+
+// Another customer takes the time this customer chose.
+App.testTakeChosenTime = function () {
+    Bookings.add({ dayKey: App.booking.dayKey, start: App.minuteOf(App.booking.timeKey), minutes: Shop.slotMinutes, serviceKey: "beard" });
+};
+
+App.atQuarterToSix = function () {
+    const today = new Date();
+    App.testNow = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 17, 45);
+};
+
+App.badDayViews = {
+    saturdayFull: function () {
+        App.testFillDay(App.firstSaturdayKey());
+        window.checkViews.day();
+    },
+    todayOver: function () {
+        App.atQuarterToSix();
+        window.checkViews.day();
+    },
+    nameMissing: function () {
+        window.checkViews.name();
+        App.btnName.elem.click();
+    },
+    nameTooShort: function () {
+        window.checkViews.name();
+        App.typeInto(App.nameField, "A");
+        App.btnName.elem.click();
+    },
+    phoneMissing: function () {
+        window.checkViews.phone();
+        App.btnBook.elem.click();
+    },
+    phoneTooShort: function () {
+        window.checkViews.phone();
+        App.typeInto(App.phoneField, "5551234");
+        App.btnBook.elem.click();
+    },
+    takenWhileTypingName: function () {
+        window.checkViews.name();
+        App.typeInto(App.nameField, "Ada Yilmaz");
+        App.testTakeChosenTime();
+        App.btnName.elem.click();
+    },
+    takenWhileTypingPhone: function () {
+        window.checkViews.phone();
+        App.typeInto(App.phoneField, "5321234567");
+        App.testTakeChosenTime();
+        App.btnBook.elem.click();
+    },
+    dayFilledWhileTypingName: function () {
+        window.checkViews.name();
+        App.typeInto(App.nameField, "Ada Yilmaz");
+        App.testFillDay(App.booking.dayKey);
+        App.btnName.elem.click();
+    },
+    // The page stayed open: now the chosen time is less than 30 minutes away.
+    tooSoonWhileTypingName: function () {
+        window.checkViews.name();
+        App.typeInto(App.nameField, "Ada Yilmaz");
+        const start = App.minuteOf(App.booking.timeKey);
+        const day = App.dateOf(App.booking.dayKey);
+        App.testNow = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, start - Shop.minimumNoticeMinutes + Shop.slotMinutes);
+        App.btnName.elem.click();
+    },
+    // After a "taken": the customer picks a new time; the name is still in its field, one press goes on.
+    afterTakenChooseAgain: function () {
+        window.checkViews.takenWhileTypingName();
+        App.root.after(300, function () {
+            App.clickRow(App.timeList, App.firstTimeKey());
+            App.btnName.elem.click();
+        });
+    },
 };
 
 window.checkViews = {
@@ -716,3 +926,4 @@ window.checkViews = {
         App.btnBack.elem.click();
     },
 };
+Object.assign(window.checkViews, App.badDayViews);
