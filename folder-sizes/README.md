@@ -65,6 +65,7 @@ asks whether Folder Sizes may read it. Some folders (Mail, Messages, the Library
 ```text
 ui/backend.js        the only file that calls Rust; a sample measure for a browser
 ui/app.js            the page: the top bar, the table of a folder, the status bar
+ui/map.js            the map beside the list: the same folder as rectangles, as large as their share
 ui/scan.js           starts and stops the measure, listens to its events
 ui/theme.js          the light and the dark look
 src-tauri/src/scan.rs    the measure: a thread that keeps the tree of the folder; folder_view answers from it

@@ -30,10 +30,11 @@ reaches Tauri through `window.__TAURI__` (`withGlobalTauri: true`), not through 
 ## The files
 
 ```text
-ui/index.html            the page: the scripts in order (basic.js, the components, backend.js, app.js, scan.js,
-                         theme.js)
+ui/index.html            the page: the scripts in order (basic.js, the components, backend.js, app.js, map.js,
+                         scan.js, theme.js)
 ui/backend.js            the ONLY file that calls Rust; each function has a sample answer for a browser
 ui/app.js                the page (start() runs first): the top bar, the table of a folder, the status bar
+ui/map.js                the map beside the list: the same view as tiles (squarified), drawn at every showView
 ui/scan.js               starts and stops the measure, listens to its events
 ui/theme.js              the button of the light and the dark look; it draws the page again when the look changes
 ui/basic/, ui/comp/      the library and the components of the page (copies: do not edit them)

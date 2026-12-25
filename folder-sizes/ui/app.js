@@ -75,6 +75,9 @@ const SHARE_BAR_HEIGHT = 8;
 const SHARE_TEXT_WIDTH = 48;
 const MIN_BAR_WIDTH = 2; // px: a share that is not 0 is seen
 const COLUMN = { icon: 0, name: 1, size: 2, share: 3, files: 4 };
+// THE MAP beside the table (map.js): the table keeps the room of its columns, the map takes the rest
+const TABLE_MIN_WIDTH = 730; // px: the columns at their smallest, and the scroll of the table
+const TABLE_SHARE = 0.55; // of the width, in a wide window
 const COLUMNS = [ // the name takes the width that is left (fitColumns)
     { name: "", dataTitle: "icon", dataType: "string", width: 48, sortable: 0 },
     { name: "Name", dataTitle: "name", dataType: "string", width: MIN_NAME_WIDTH, sortable: 0 },
@@ -119,12 +122,16 @@ const start = function () {
 
     createTopBar();
     createTable();
+    MapView.create(0, TOP_BAR_HEIGHT + SPACE, 0, "calc(100% - " + (TOP_BAR_HEIGHT + SPACE + STATUS_BAR_HEIGHT) + "px)");
+    fitSplit();
+    fitColumns();
     createStartView();
     createStatusBar();
     showStart(1);
 
     window.addEventListener("keydown", onKeyDown);
     page.onResize(function () {
+        fitSplit();
         fitCrumbs();
         fitColumns();
     });
@@ -272,7 +279,18 @@ const fitColumns = function () {
     const otherWidths = COLUMNS.reduce(function (sum, column, index) {
         return (index == COLUMN.name) ? sum : sum + column.width;
     }, 0);
-    table.setTitleCellWidth(COLUMN.name, Math.max(MIN_NAME_WIDTH, table.width - otherWidths));
+    // WHY the box, not the table: the table takes the width of its box a moment later (fitSplit gives the box its width)
+    const tableWidth = tableBox.width - table.getVerticalScrollWidth();
+    table.setTitleCellWidth(COLUMN.name, Math.max(MIN_NAME_WIDTH, tableWidth - otherWidths));
+};
+
+// The table at the left, the map beside it (the map draws itself again when its size changes)
+const fitSplit = function () {
+    const room = page.width - SPACE * 3;
+    const tableWidth = Math.max(TABLE_MIN_WIDTH, Math.round(room * TABLE_SHARE));
+    tableBox.width = tableWidth;
+    MapView.box.left = SPACE * 2 + tableWidth;
+    MapView.box.width = Math.max(0, room - tableWidth);
 };
 
 // Before a folder is chosen: what the app does, and the button that starts it
@@ -302,6 +320,7 @@ const createStartView = function () {
 const showStart = function (isShown) {
     startView.visible = isShown ? 1 : 0;
     tableBox.visible = isShown ? 0 : 1;
+    MapView.box.visible = isShown ? 0 : 1;
 };
 
 const createStatusBar = function () {
@@ -382,6 +401,9 @@ const showView = function (view) {
         const cameFrom = oldView && oldView.job == view.job ? childIdOf(oldView, view) : null;
         if (cameFrom !== null) table.selectItem(rowsByKey.get("d" + cameFrom));
     }
+
+    // WHY the same rows: the map and the list show the same answer of Rust
+    MapView.show(view, rows);
 
     if (!isSameFolder) fitCrumbs();
     btnUp.setEnabled(view.crumbs.length > 1 ? 1 : 0);

@@ -69,6 +69,11 @@ WindowCheck.entryOf = function (name) {
     return currentView.entries.find(function (entry) { return entry.name == name; });
 };
 
+// The tiles that the map shows now, in the order of their rows
+WindowCheck.mapTiles = function () {
+    return MapView.tiles.filter(function (tile) { return tile.visible == 1 && tile.row; });
+};
+
 WindowCheck.tableShows = function (text) {
     return table.elem.textContent.includes(text);
 };
@@ -161,6 +166,18 @@ WindowCheck.run = async function () {
     await WindowCheck.until(function () { return WindowCheck.tableShows("b-folder"); }, "the rows of the table");
     WindowCheck.expect(WindowCheck.tableShows("a-file.txt") && WindowCheck.tableShows("%"), "the table shows the entries with their share");
     WindowCheck.expect(lblScan.elem.textContent.includes("Measured: ") && lblScan.elem.textContent.includes("3 files"), "the status bar tells the end: " + lblScan.elem.textContent);
+
+    // The map: the same answer as the list, a tile for each entry that takes room, the largest the largest tile
+    const tiles = WindowCheck.mapTiles();
+    const roomy = currentView.entries.filter(function (entry) { return entry.bytes > 0; });
+    WindowCheck.expect(MapView.view === currentView && MapView.box.visible == 1, "the map shows the same folder as the list");
+    // WHY in the order of the list, not all of them: a tile smaller than a pixel (5 bytes beside 200 kB) is not drawn
+    const tileNames = tiles.map(function (tile) { return tile.row.name; }).join(", ");
+    const listNames = roomy.slice(0, tiles.length).map(function (entry) { return entry.name; }).join(", ");
+    WindowCheck.expect(tiles.length > 0 && tileNames == listNames && tiles[0].row.name == "b-folder", "the tiles are the entries of the list, in its order, the largest first: " + tileNames);
+    const largest = tiles[0];
+    WindowCheck.expect(largest.lblName.elem.textContent == "b-folder" && largest.elem.getAttribute("role") == "button", "the tile of a folder shows its name and is a button");
+    WindowCheck.expect(tiles.every(function (tile) { return tile.width * tile.height <= largest.width * largest.height; }), "no tile is larger than the tile of the largest entry");
     WindowCheck.expect(Scan.button.visible == 1 && Scan.button.elem.textContent.includes("Measure again"), "after the measure the button measures again");
     WindowCheck.expect(WindowCheck.pictureCount() > 0 && WindowCheck.brokenPictureCount() == 0, "the icons are drawn (img-src of the security policy): " + WindowCheck.pictureCount() + " pictures, " + WindowCheck.brokenPictureCount() + " broken");
 
@@ -177,6 +194,14 @@ WindowCheck.run = async function () {
     openParent();
     await WindowCheck.until(function () { return WindowCheck.isShown(0); }, "Up: the chosen folder");
     WindowCheck.expect(WindowCheck.isShown(0) && btnUp.enabled == 0, "Up goes back to the chosen folder, and no higher");
+
+    // A click on a tile of the map goes in, as in the list, and the map follows the list there
+    WindowCheck.mapTiles()[0].elem.click();
+    await WindowCheck.until(function () { return WindowCheck.isShown(inside.id); }, "the folder of the tile");
+    const insideTiles = WindowCheck.mapTiles();
+    WindowCheck.expect(Scan.job == job && insideTiles.length == 1 && insideTiles[0].row.name == "inside.bin", "a click on a tile opens its folder (no new measure), the map shows what is in it");
+    WindowCheck.expect(insideTiles[0].elem.getAttribute("role") === null, "the tile of a file is not a button");
+    await WindowCheck.open(0);
 
     // A name is a text, never HTML: the table, the path and an error toast show the name of the tag folder
     if (CHECK.tagName) {

@@ -11,9 +11,9 @@
       {
         "create": false,
         "title": "Folder Sizes",
-        "width": 960,
-        "height": 640,
-        "minWidth": 820,
+        "width": 1280,
+        "height": 760,
+        "minWidth": 1060,
         "minHeight": 420
       }
     ],
