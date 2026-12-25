@@ -2,18 +2,14 @@
 
 /*
 
-theme.js - Tauri Starter v0.1 (OzdenUI for Tauri)
+theme.js - Folder Sizes (from the Tauri template of OzdenUI)
 
 THE LIGHT AND THE DARK LOOK: the button at the top right and its menu: System, Light, Dark.
 Rust keeps the choice and opens the window in its color (src-tauri/src/theme.rs); the colors are at the top of app.js.
-When the look changes (a choice, or the system while nothing is chosen) the page is drawn again from its start, and the
-folder that was open opens again.
-
-YOUR OWN APP: what the page must not lose is kept in Theme.drawAgain() (a text that is not saved, the open tab...).
-Only one look: chapter 7 of the handbook, "Light and dark".
+When the look changes (a choice, or the system while nothing is chosen) the page is drawn again from its start; the
+measure goes on in Rust, and the folder that was shown opens again.
 
 Started Date: December 2026
-Webpage: https://bug7a.github.io/ozdenui-tauri-template/
 
 Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
 Licensed under the Apache License, Version 2.0
@@ -90,17 +86,16 @@ Theme.drawAgain = function () {
     // stop the first one in its middle
     if (Theme.isDrawnAgain) return;
     Theme.isDrawnAgain = true;
-    // WHY: Rust goes on with a measure that the new page does not know
-    Sizes.stop();
-    if (currentFolder) sessionStorage.setItem(Theme.FOLDER_KEY, currentFolder.path);
+    // WHY no stop: Rust keeps the measure and its tree; the new page goes on with it (Scan.goOn)
+    if (currentView) sessionStorage.setItem(Theme.FOLDER_KEY, String(currentView.id));
     location.reload();
 };
 
-// The folder that was open before the page was drawn again, or "" (the home folder)
-Theme.takeOpenFolder = function () {
-    const path = sessionStorage.getItem(Theme.FOLDER_KEY) || "";
+// The id of the folder that was shown before the page was drawn again, or 0 (the chosen folder)
+Theme.takeShownFolder = function () {
+    const id = Number(sessionStorage.getItem(Theme.FOLDER_KEY)) || 0;
     sessionStorage.removeItem(Theme.FOLDER_KEY);
-    return path;
+    return id;
 };
 
 Theme.showError = function (error) {

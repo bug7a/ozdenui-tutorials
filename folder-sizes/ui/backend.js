@@ -2,24 +2,18 @@
 
 /*
 
-backend.js - Tauri Starter v0.1 (OzdenUI for Tauri)
+backend.js - Folder Sizes
 
-BACKEND: the bridge between the page and the Rust side of the app.
+BACKEND: the bridge between the page and the Rust side of the app (src-tauri/src/scan.rs, theme.rs).
 
-- In the app (cargo tauri dev, or the built app): window.__TAURI__.core.invoke() runs a command of
-  src-tauri/src/ (a #[tauri::command]) and gives a promise of its answer. An Err of Rust rejects the promise.
-  window.__TAURI__.event.listen() gets the events that Rust sends (app.emit() in Rust): Backend.listen().
-- In a browser (a web server, as Live Server of VS Code): sample folders and a sample measure, so the page can be drawn and
-  tried without Rust. Backend.isInApp() tells which one.
+- In the app (cargo tauri dev, or the built app): window.__TAURI__.core.invoke() runs a command of Rust and gives a
+  promise of its answer. An Err of Rust rejects the promise. Backend.listen() gets the events that Rust sends.
+- In a browser (node _basic/tools/serve.js): a sample measure of a sample folder, so the page can be drawn and tried
+  without Rust. Backend.isInApp() tells which one.
 
-A NEW COMMAND: write it in Rust (src-tauri/src/), add it to generate_handler! in main.rs, then add a function here:
-Backend.readNote = function (path) {
-    return window.__TAURI__.core.invoke("read_note", { path: path });
-};
-A name of two words is written in two ways: show_hidden in Rust is showHidden in the page (Tauri changes it).
+A name of two words is written in two ways: root_path in Rust is rootPath in the page (Tauri changes it).
 
-Started Date: November 2026
-Webpage: https://bug7a.github.io/ozdenui-tauri-template/
+Started Date: December 2026
 
 Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
 Licensed under the Apache License, Version 2.0
@@ -35,15 +29,7 @@ Backend.isInApp = function () {
     return Boolean(window.__TAURI__);
 };
 
-// The entries of a folder (path "": the home folder). The answer:
-// { path, parent, crumbs: [{ name, path }], entries: [{ name, path, isFolder, size, modified }], total, millis }
-Backend.listFolder = function (path, showHidden) {
-    if (!Backend.isInApp()) return Backend.listSampleFolder(path, showHidden);
-    return window.__TAURI__.core.invoke("list_folder", { path: path, showHidden: showHidden });
-};
-// USAGE: Backend.listFolder("", false).then(showFolder).catch(showError)
-
-// handler(payload) runs for every event of this name that Rust sends. USAGE: Backend.listen("measure-done", showDone)
+// handler(payload) runs for every event of this name that Rust sends. USAGE: Backend.listen("scan-done", showDone)
 Backend.listen = function (eventName, handler) {
     if (!Backend.isInApp()) {
         Backend.sampleListeners[eventName] = handler;
@@ -54,25 +40,41 @@ Backend.listen = function (eventName, handler) {
     });
 };
 
-// THE SECOND EXAMPLE (sizes.js): starts to measure the folders inside a folder. The answer comes at once, the
-// sizes come as events (job: a number of the page, it comes back in every event of the job).
-Backend.measureFolder = function (path, job) {
-    if (!Backend.isInApp()) return Backend.measureSampleFolders(path, job);
-    return window.__TAURI__.core.invoke("measure_folder", { path: path, job: job });
+// Starts to measure a folder (job: a number of the page, it comes back in every event of the job). The answer comes
+// at once; the measure goes on in Rust and sends "scan-progress" and "scan-done". A path that is not a folder rejects,
+// and the measure before stays.
+Backend.startScan = function (path, job) {
+    if (!Backend.isInApp()) return Backend.startSampleScan(path, job);
+    return window.__TAURI__.core.invoke("start_scan", { path: path, job: job });
 };
 
-Backend.stopMeasure = function () {
-    if (!Backend.isInApp()) return Backend.stopSampleMeasure();
-    return window.__TAURI__.core.invoke("stop_measure");
+// What was found stays: folderView still answers
+Backend.stopScan = function () {
+    if (!Backend.isInApp()) return Backend.stopSampleScan();
+    return window.__TAURI__.core.invoke("stop_scan");
 };
 
-// THE THIRD EXAMPLE: a plugin of Tauri (tauri-plugin-dialog). The folder dialog of the system, opened at startPath.
+// A folder of the measure (id 0: the chosen folder), the largest entries first. The answer:
+// { job, id, path, crumbs: [{ name, id }], bytes, files, skipped, step, running,
+//   entries: [{ name, id, isFolder, bytes, files, skipped, step }], itemCount }
+// step: "waiting" (not read yet), "measuring" (some folders in it are not done) or "done".
+Backend.folderView = function (job, id) {
+    if (!Backend.isInApp()) return Backend.sampleFolderView(job, id);
+    return window.__TAURI__.core.invoke("folder_view", { job: job, id: id });
+};
+// USAGE: Backend.folderView(1, 0).then(showView).catch(showError)
+
+// The measure of now, or null: { job, rootPath, running }. WHY: a page drawn again (a new theme) goes on with it
+Backend.scanState = function () {
+    if (!Backend.isInApp()) return Promise.resolve(Backend.sampleScanState());
+    return window.__TAURI__.core.invoke("scan_state");
+};
+
+// A plugin of Tauri (tauri-plugin-dialog): the folder dialog of the system, opened at startPath ("": its own place).
 // The answer: the path of the chosen folder, or null when the dialog is closed with Cancel.
-// WHY no command of ours: the plugin brings its own Rust code and its own JavaScript (window.__TAURI__.dialog).
-// It was added with "cargo tauri add dialog" in src-tauri/ (Cargo.toml, main.rs, capabilities/default.json).
 Backend.chooseFolder = function (startPath) {
-    if (!Backend.isInApp()) return Promise.resolve(Backend.SAMPLE_CHOSEN_FOLDER);
-    return window.__TAURI__.dialog.open({ directory: true, defaultPath: startPath });
+    if (!Backend.isInApp()) return Promise.resolve(Backend.SAMPLE_FOLDER);
+    return window.__TAURI__.dialog.open({ directory: true, defaultPath: startPath || undefined });
 };
 
 // THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in its
@@ -96,72 +98,6 @@ Backend.isDark = function () {
     return Backend.DARK_LOOK.matches;
 };
 
-// *** SAMPLE FOLDERS (in a browser): the same answer as Rust, made from the list below
-
-Backend.SAMPLE_HOME = "/Users/you";
-Backend.SAMPLE_CHOSEN_FOLDER = "/Users/you/Documents/Invoices"; // the answer of the folder dialog in a browser
-Backend.SAMPLE_TIME = new Date(2026, 10, 2, 9, 30).getTime(); // the "modified" time of the first entry
-Backend.SAMPLE_TIME_STEP = 26 * 60 * 60 * 1000; // ms: each next entry is a day and two hours older
-
-// path -> its entries: [name, isFolder, size]. A folder that is not here is empty.
-Backend.SAMPLE_FOLDERS = {
-    "/": [["Applications", 1], ["Library", 1], ["System", 1], ["Users", 1]],
-    "/Users": [["Shared", 1], ["you", 1]],
-    "/Users/you": [["Desktop", 1], ["Documents", 1], ["Downloads", 1], ["Pictures", 1], [".zshrc", 0, 1180], ["notes.txt", 0, 2410], ["todo.md", 0, 860]],
-    "/Users/you/Documents": [["Invoices", 1], ["budget-2026.xlsx", 0, 48210], ["letter.docx", 0, 18840], ["report.pdf", 0, 1243500]],
-    "/Users/you/Documents/Invoices": [["invoice-001.pdf", 0, 84200], ["invoice-002.pdf", 0, 91350]],
-    "/Users/you/Pictures": [["holiday.jpg", 0, 3420800], ["sunset.png", 0, 2104300]],
-};
-
-Backend.listSampleFolder = function (path, showHidden) {
-
-    const folderPath = path || Backend.SAMPLE_HOME;
-    const sampleEntries = Backend.SAMPLE_FOLDERS[folderPath] || [];
-
-    const entries = sampleEntries
-        .filter(function (item) { return showHidden || !item[0].startsWith("."); })
-        .map(function (item, index) {
-            return {
-                name: item[0],
-                path: Backend.joinPath(folderPath, item[0]),
-                isFolder: Boolean(item[1]),
-                size: item[2] || 0,
-                modified: Backend.SAMPLE_TIME - index * Backend.SAMPLE_TIME_STEP,
-            };
-        });
-
-    return Promise.resolve({
-        path: folderPath,
-        parent: Backend.parentOf(folderPath),
-        crumbs: Backend.crumbsOf(folderPath),
-        entries: entries,
-        total: entries.length,
-        millis: 0,
-    });
-
-};
-
-Backend.joinPath = function (folderPath, name) {
-    if (folderPath == "/") return "/" + name;
-    return folderPath + "/" + name;
-};
-
-// "/Users/you" -> "/Users"; the root has no parent
-Backend.parentOf = function (folderPath) {
-    if (folderPath == "/") return null;
-    return folderPath.slice(0, folderPath.lastIndexOf("/")) || "/";
-};
-
-// "/Users/you" -> [{ name: "/", path: "/" }, { name: "Users", path: "/Users" }, { name: "you", path: "/Users/you" }]
-Backend.crumbsOf = function (folderPath) {
-    const crumbs = [{ name: "/", path: "/" }];
-    folderPath.split("/").filter(Boolean).forEach(function (name) {
-        const parentPath = crumbs[crumbs.length - 1].path;
-        crumbs.push({ name: name, path: Backend.joinPath(parentPath, name) });
-    });
-    return crumbs;
-};
-
 // *** A SAMPLE THEME (in a browser): kept until the tab is closed
 
 Backend.SAMPLE_THEME_KEY = "sample-theme";
@@ -175,69 +111,155 @@ Backend.setSampleTheme = function (theme) {
     return Promise.resolve();
 };
 
-// *** A SAMPLE MEASURE (in a browser): the events of sizes.rs, a folder every SAMPLE_MEASURE_STEP ms
+// *** A SAMPLE MEASURE (in a browser): the answers and the events of scan.rs, made from the folder below.
+// Rust reads one folder after the other; here SAMPLE_FILES_PER_STEP files are counted every SAMPLE_STEP ms.
 
-Backend.SAMPLE_MEASURE_STEP = 400; // ms
+Backend.SAMPLE_FOLDER = "/Users/you/Projects";
+Backend.SAMPLE_STEP = 250; // ms
+Backend.SAMPLE_FILES_PER_STEP = 4;
+const GB = 1e9;
+const MB = 1e6;
+
+// [name, bytes] is a file, [name, [items]] is a folder
+Backend.SAMPLE_TREE = [
+    ["videos", [["trip-2026.mov", 8.4 * GB], ["interview.mp4", 2.1 * GB], ["raw", [["a001.mov", 3.2 * GB], ["a002.mov", 2.9 * GB], ["a003.mov", 1.7 * GB]]]]],
+    ["photos", [["2025", [["holiday.heic", 4.1 * MB], ["sunset.heic", 3.8 * MB], ["library.photoslibrary", 1.9 * GB]]], ["2026", [["wedding.zip", 2.6 * GB], ["scan-001.tiff", 88 * MB]]]]],
+    ["web-shop", [["node_modules", []], ["dist", [["bundle.js", 2.4 * MB]]], [".git", [["pack-1.pack", 410 * MB]]], ["README.md", 4 * 1024]]],
+    ["backup-2025.zip", 3.4 * GB],
+    ["notes", [["todo.md", 4 * 1024], ["ideas.md", 8 * 1024]]],
+    ["empty-folder", []],
+    [".DS_Store", 12 * 1024],
+];
+// WHY: a folder of many small files, as a real node_modules
+(function () {
+    const nodeModules = Backend.SAMPLE_TREE[2][1][0][1];
+    for (let index = 1; index <= 40; index++) nodeModules.push(["package-" + index + ".js", (index * 37 % 90 + 10) * 100 * 1024]);
+})();
+
 Backend.sampleListeners = {}; // event name -> handler
-Backend.sampleMeasure = null; // { job, files, bytes, timer, steps }
+Backend.sample = null; // { job, folders, files, counted, timer, running }
 
 Backend.emitSample = function (eventName, payload) {
     const handler = Backend.sampleListeners[eventName];
     if (handler) handler(payload);
 };
 
-// The files in a sample folder and in every folder inside it (the hidden ones too, as sizes.rs counts them)
-Backend.countSampleFiles = function (path) {
-    const total = { files: 0, bytes: 0 };
-    (Backend.SAMPLE_FOLDERS[path] || []).forEach(function (item) {
-        const isFolder = Boolean(item[1]);
-        const inside = isFolder ? Backend.countSampleFiles(Backend.joinPath(path, item[0])) : { files: 1, bytes: item[2] };
-        total.files += inside.files;
-        total.bytes += inside.bytes;
-    });
+// The folders of the sample in the order Rust reads them, and its files in the order they are counted:
+// folders[id] = { name, parent, folders: [ids], files: [index of files], first, last } (first / last: the files in it)
+Backend.makeSampleTree = function () {
+    const folders = [];
+    const files = [];
+    const addFolder = function (name, parent, items) {
+        const id = folders.length;
+        const folder = { name: name, parent: parent, folders: [], files: [], first: files.length, last: 0 };
+        folders.push(folder);
+        items.forEach(function (item) {
+            if (Array.isArray(item[1])) {
+                folder.folders.push(addFolder(item[0], id, item[1]));
+                return;
+            }
+            folder.files.push(files.length);
+            files.push({ name: item[0], bytes: Math.round(item[1]) });
+        });
+        folder.last = files.length;
+        return id;
+    };
+    addFolder(Backend.SAMPLE_FOLDER.split("/").pop(), null, Backend.SAMPLE_TREE);
+    return { folders: folders, files: files };
+};
+
+Backend.startSampleScan = function (path, job) {
+    if (path != Backend.SAMPLE_FOLDER) return Promise.reject(path + ": the sample has only " + Backend.SAMPLE_FOLDER);
+    Backend.stopSampleScan();
+    const tree = Backend.makeSampleTree();
+    const sample = { job: job, folders: tree.folders, files: tree.files, counted: 0, timer: null, running: true, started: Date.now() };
+    Backend.sample = sample;
+    const step = function () {
+        sample.counted = Math.min(sample.files.length, sample.counted + Backend.SAMPLE_FILES_PER_STEP);
+        if (sample.counted == sample.files.length) {
+            Backend.endSampleScan(false);
+            return;
+        }
+        const top = Backend.sampleTotal(sample, 0);
+        Backend.emitSample("scan-progress", { job: job, files: top.files, bytes: top.bytes, folders: sample.folders.length });
+        sample.timer = setTimeout(step, Backend.SAMPLE_STEP);
+    };
+    sample.timer = setTimeout(step, Backend.SAMPLE_STEP);
+    return Promise.resolve(null);
+};
+
+Backend.stopSampleScan = function () {
+    if (Backend.sample && Backend.sample.running) Backend.endSampleScan(true);
+    return Promise.resolve(null);
+};
+
+Backend.endSampleScan = function (isStopped) {
+    const sample = Backend.sample;
+    clearTimeout(sample.timer);
+    sample.running = false;
+    const top = Backend.sampleTotal(sample, 0);
+    const done = { job: sample.job, files: top.files, bytes: top.bytes, skipped: 0, millis: Date.now() - sample.started, stopped: isStopped, error: null };
+    Backend.emitSample("scan-done", done);
+};
+
+// The check of the page (window.checkViews of app.js): the sample is measured to its end at once
+Backend.finishSampleScan = function () {
+    if (!Backend.sample || !Backend.sample.running) return;
+    Backend.sample.counted = Backend.sample.files.length;
+    Backend.endSampleScan(false);
+};
+
+// The check of the page: the sample stays in its middle, still measuring (its picture is taken later)
+Backend.pauseSampleScan = function () {
+    if (Backend.sample) clearTimeout(Backend.sample.timer);
+};
+
+// What is counted so far in a folder of the sample, and where it is in the measure
+Backend.sampleTotal = function (sample, id) {
+    const folder = sample.folders[id];
+    const total = { files: 0, bytes: 0, step: "waiting" };
+    for (let index = folder.first; index < Math.min(folder.last, sample.counted); index++) {
+        total.files++;
+        total.bytes += sample.files[index].bytes;
+    }
+    // WHY folder.first <= counted: a folder is read when the files before it are counted (an empty one too)
+    if (sample.counted >= folder.last) total.step = "done";
+    else if (sample.counted >= folder.first && (total.files > 0 || folder.folders.length > 0)) total.step = "measuring";
     return total;
 };
 
-Backend.measureSampleFolders = function (path, job) {
-
-    Backend.stopSampleMeasure();
-    const items = Backend.SAMPLE_FOLDERS[path] || [];
-    const folderPaths = items
-        .filter(function (item) { return item[1]; })
-        .map(function (item) { return Backend.joinPath(path, item[0]); });
-    const ownFiles = items.filter(function (item) { return !item[1]; });
-    const ownBytes = ownFiles.reduce(function (sum, item) { return sum + item[2]; }, 0);
-    const measure = { job: job, files: ownFiles.length, bytes: ownBytes, timer: null, steps: 0 };
-    Backend.sampleMeasure = measure;
-
-    const measureNext = function () {
-        if (measure.steps == folderPaths.length) {
-            Backend.endSampleMeasure(false);
-            return;
-        }
-        const inside = Backend.countSampleFiles(folderPaths[measure.steps]);
-        measure.files += inside.files;
-        measure.bytes += inside.bytes;
-        Backend.emitSample("measure-progress", { job: job, files: measure.files, bytes: measure.bytes });
-        Backend.emitSample("measure-folder", { job: job, path: folderPaths[measure.steps], files: inside.files, bytes: inside.bytes, skipped: 0 });
-        measure.steps++;
-        measure.timer = setTimeout(measureNext, Backend.SAMPLE_MEASURE_STEP);
-    };
-
-    measure.timer = setTimeout(measureNext, Backend.SAMPLE_MEASURE_STEP);
-    return Promise.resolve(null);
-
+Backend.sampleScanState = function () {
+    if (!Backend.sample) return null;
+    return { job: Backend.sample.job, rootPath: Backend.SAMPLE_FOLDER, running: Backend.sample.running };
 };
 
-Backend.stopSampleMeasure = function () {
-    if (Backend.sampleMeasure) Backend.endSampleMeasure(true);
-    return Promise.resolve(null);
-};
+Backend.sampleFolderView = function (job, id) {
+    const sample = Backend.sample;
+    if (!sample || sample.job != job) return Promise.reject("The measure " + job + " is over");
+    const folder = sample.folders[id];
+    if (!folder) return Promise.reject("No folder " + id + " in this measure");
 
-Backend.endSampleMeasure = function (isStopped) {
-    const measure = Backend.sampleMeasure;
-    clearTimeout(measure.timer);
-    Backend.sampleMeasure = null;
-    const millis = measure.steps * Backend.SAMPLE_MEASURE_STEP;
-    Backend.emitSample("measure-done", { job: measure.job, files: measure.files, bytes: measure.bytes, skipped: 0, millis: millis, stopped: isStopped, error: null });
+    const total = Backend.sampleTotal(sample, id);
+    const entries = [];
+    if (total.step != "waiting") {
+        folder.folders.forEach(function (childId) {
+            const inside = Backend.sampleTotal(sample, childId);
+            entries.push({ name: sample.folders[childId].name, id: childId, isFolder: true, bytes: inside.bytes, files: inside.files, skipped: 0, step: inside.step });
+        });
+        folder.files.forEach(function (index) {
+            if (index >= sample.counted) return;
+            const file = sample.files[index];
+            entries.push({ name: file.name, id: null, isFolder: false, bytes: file.bytes, files: 1, skipped: 0, step: "done" });
+        });
+    }
+    entries.sort(function (a, b) { return (b.bytes - a.bytes) || a.name.localeCompare(b.name); });
+
+    const crumbs = [];
+    for (let next = id; next !== null; next = sample.folders[next].parent) crumbs.unshift({ name: sample.folders[next].name, id: next });
+    const path = Backend.SAMPLE_FOLDER + crumbs.slice(1).map(function (crumb) { return "/" + crumb.name; }).join("");
+
+    return Promise.resolve({
+        job: job, id: id, path: path, crumbs: crumbs, bytes: total.bytes, files: total.files, skipped: 0, step: total.step,
+        running: sample.running, entries: entries, itemCount: entries.length,
+    });
 };

@@ -1,6 +1,11 @@
-# Tauri Starter: rules for an AI assistant
+# Folder Sizes: rules for an AI assistant
 
-This project is a desktop app made with **Tauri 2**: the window is a page written with **basic.js** (plain
+**The app:** Folder Sizes shows what fills a folder. Rust measures the chosen folder in a thread and keeps its whole
+tree in memory (`src-tauri/src/scan.rs`); the page asks it for a folder at every progress event, so the rows grow and
+the largest stays on top, a folder inside opens at once without a new measure, and Stop keeps what was found. A size
+is the room on the disk (blocks on macOS and Linux), a hard link and a folder seen twice are counted once.
+
+This project is a desktop app made with **Tauri 2** (from the Tauri template of OzdenUI): the window is a page written with **basic.js** (plain
 JavaScript, no npm, no build step for the page), and the work is done in **Rust**. Do not guess from React, Vue,
 Vite or a web framework: there is no `package.json`, no bundler, no HTML markup to write and no CSS file. The page
 reaches Tauri through `window.__TAURI__` (`withGlobalTauri: true`), not through `import`.
@@ -25,15 +30,16 @@ reaches Tauri through `window.__TAURI__` (`withGlobalTauri: true`), not through 
 ## The files
 
 ```text
-ui/index.html            the page: the scripts in order (basic.js, the components, backend.js, app.js, sizes.js,
+ui/index.html            the page: the scripts in order (basic.js, the components, backend.js, app.js, scan.js,
                          theme.js)
 ui/backend.js            the ONLY file that calls Rust; each function has a sample answer for a browser
-ui/app.js                the page (start() runs first); ui/sizes.js the second example
+ui/app.js                the page (start() runs first): the top bar, the table of a folder, the status bar
+ui/scan.js               starts and stops the measure, listens to its events
 ui/theme.js              the button of the light and the dark look; it draws the page again when the look changes
 ui/basic/, ui/comp/      the library and the components of the page (copies: do not edit them)
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
-src-tauri/src/files.rs   example 1: a command   |  sizes.rs: example 2, a job that sends events
+src-tauri/src/scan.rs    the measure: a job in a thread that keeps the tree, sends events; folder_view reads the tree
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it
 src-tauri/tauri.conf.json      the window, the security policy (CSP), the bundle
@@ -69,7 +75,7 @@ Backend.readNote = function (path) {
 **2. Events: a long job tells the page how it goes.** The command starts a thread and answers at once; the thread
 sends `app.emit("name", payload)`; the page listens once, at the start: `Backend.listen("name", handler)`. Shared
 state is a struct given to `.manage()` in `main.rs` and taken by a command as `State<MyState>`. Give every job a
-number from the page and send it back in every event, so the page drops the events of an old job (`sizes.rs`).
+number from the page and send it back in every event, so the page drops the events of an old job (`scan.rs`).
 
 **3. A plugin of Tauri.** In the project: `cargo tauri add <name>` (Ex: `cargo tauri add dialog`). It writes the line of
 `Cargo.toml`, the `.plugin(...)` line of `main.rs` and the permission in `capabilities/default.json` itself. The page

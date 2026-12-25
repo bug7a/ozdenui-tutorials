@@ -1,7 +1,7 @@
 [package]
-name = "tauri-starter"
+name = "folder-sizes"
 version = "0.1.0"
-description = "A desktop app: a Rust side and a basic.js interface"
+description = "Folder Sizes: see what fills a folder"
 authors = ["Bugra Ozden"]
 license = "Apache-2.0"
 edition = "2021"

@@ -2,22 +2,17 @@
 
 /*
 
-app.js - Tauri Starter v0.1 (OzdenUI for Tauri)
+app.js - Folder Sizes
 
-THE PAGE OF THE APP: a small file browser in three examples. backend.js is the bridge to Rust.
-1. Folders (this file): the page asks Rust for a folder (src-tauri/src/files.rs) and shows it in a SmartTable.
-2. Sizes (sizes.js): Rust measures the folders inside in a thread and tells the page how it goes, with events.
-3. Open... (this file): the folder dialog of the system, from a plugin of Tauri (no Rust code of the app).
-The light and the dark look, and the button that chooses one: theme.js.
+THE PAGE OF THE APP: what fills a folder. Choose a folder; Rust measures it (src-tauri/src/scan.rs) and the page shows
+what is in it as it is measured: the largest on top, each with its size and a bar, and the status bar counts the files.
+Stop keeps what was found. A click on a folder opens it at once, from what Rust has already measured.
+backend.js is the bridge to Rust; scan.js starts and stops the measure; theme.js has the light and the dark look.
 
-TRY: click a folder, a part of the path at the top, Up (or Cmd / Ctrl + Up), Open..., Filter, Hidden files, Sizes, the theme.
 The keys: click a row, then ↑ ↓ Page Up / Page Down Home End, Enter opens a folder, Cmd / Ctrl + ↑ goes up,
-Cmd / Ctrl + O opens the folder dialog.
+Cmd / Ctrl + O chooses a folder.
 
-YOUR OWN APP: keep backend.js as the one place that calls Rust, and write your page here (start() runs first).
-
-Started Date: November 2026
-Webpage: https://bug7a.github.io/ozdenui-tauri-template/
+Started Date: December 2026
 
 Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
 Licensed under the Apache License, Version 2.0
@@ -37,17 +32,26 @@ const PAGE_COLOR = IS_DARK ? "#1A1A19" : "#F4F5F2";
 const BAR_COLOR = IS_DARK ? "#232322" : "white";
 const LINE_COLOR = IS_DARK ? White(0.1) : Black(0.08);
 const STATUS_TEXT_COLOR = IS_DARK ? White(0.6) : Black(0.55);
+const TITLE_TEXT_COLOR = IS_DARK ? White(0.92) : Black(0.85);
 const STYLE_NAME = IS_DARK ? "dark" : "light"; // the style package of the components
 const BUTTON_STYLE_NAME = IS_DARK ? "ozdenDark" : "ozden"; // the one of SmartButton: with a line at the bottom
+const MAIN_TONE = IS_DARK ? "blueDark" : "blue";
 const STOP_TONE = IS_DARK ? "orangeDark" : "orange";
+// The bars of the sizes: a folder in the blue of its icon, a file in gray, on a light track
+const FOLDER_BAR_COLOR = IS_DARK ? "#5B8DEF" : "#2F6FED";
+const FILE_BAR_COLOR = IS_DARK ? "#8E8F94" : "#A9AAAE";
+const TRACK_COLOR = IS_DARK ? White(0.08) : Black(0.06);
 const SPACE = 16;
 const BUTTON_GAP = 8;
 const TOP_BAR_HEIGHT = 72;
 const STATUS_BAR_HEIGHT = 40;
 const STATUS_SIDE_SPACE = 20; // px: the texts of the status bar from the sides of the window
 const STATUS_FONT_SIZE = 13;
+const START_TITLE_SIZE = 24;
+const START_TEXT_SIZE = 15;
+const START_WIDTH = 420;
 const MAX_CRUMBS = 5; // a deeper path shows "…" in its middle
-// A narrow window shows fewer parts of the path (fitCrumbs): "/ › … › Documents › Invoices", then "/ › … › Invoices"
+// A narrow window shows fewer parts of the path (fitCrumbs): "Projects › … › web-shop › dist", then "Projects › … › dist"
 const CRUMB_STEPS = [
     { maxItems: MAX_CRUMBS, itemsAfterCollapse: 2 },
     { maxItems: 1, itemsAfterCollapse: 2 }, // WHY 1: every path that has parts to hide is collapsed
@@ -58,22 +62,25 @@ const CRUMB_STEPS = [
 const PIXEL_TOLERANCE = 0.5; // px: the widths of texts are fractions
 const SIZE_UNIT = 1000; // WHY 1000: the sizes of Finder (1 KB = 1000 bytes)
 const SIZE_NAMES = ["bytes", "KB", "MB", "GB", "TB"];
-const NO_SIZE = -1; // the size of a folder that is not measured yet (sizes.js measures it)
 
-// THE TABLE: SmartTable makes only the rows that are seen, so a folder of 100 000 files is shown at once.
-// fitLineCount: its rows are about ROW_HEIGHT px high; their count follows the height of the window.
+// THE TABLE: SmartTable makes only the rows that are seen. Rust sends the rows the largest first, so the titles do not
+// sort (the order of sizes is the point of the app).
 const ROW_HEIGHT = 40;
 const TABLE_TITLE_HEIGHT = 48;
 const TABLE_INFO_HEIGHT = 52; // the line under the rows: the filter and "1 - 12 / 932"
 const ROW_ICON_SIZE = 22;
-const MIN_NAME_WIDTH = 160;
-const COLUMN = { icon: 0, name: 1, kind: 2, size: 3, modified: 4 };
+const MIN_NAME_WIDTH = 180;
+const SHARE_BAR_WIDTH = 150;
+const SHARE_BAR_HEIGHT = 8;
+const SHARE_TEXT_WIDTH = 48;
+const MIN_BAR_WIDTH = 2; // px: a share that is not 0 is seen
+const COLUMN = { icon: 0, name: 1, size: 2, share: 3, files: 4 };
 const COLUMNS = [ // the name takes the width that is left (fitColumns)
     { name: "", dataTitle: "icon", dataType: "string", width: 48, sortable: 0 },
-    { name: "Name", dataTitle: "name", dataType: "string", width: MIN_NAME_WIDTH, sortable: 1 },
-    { name: "Kind", dataTitle: "kind", dataType: "string", width: 110, sortable: 1 },
-    { name: "Size", dataTitle: "size", dataType: "integer", width: 110, sortable: 1 },
-    { name: "Modified", dataTitle: "modified", dataType: "integer", width: 170, sortable: 1 },
+    { name: "Name", dataTitle: "name", dataType: "string", width: MIN_NAME_WIDTH, sortable: 0 },
+    { name: "Size", dataTitle: "size", dataType: "integer", width: 110, sortable: 0 },
+    { name: "Of this folder", dataTitle: "share", dataType: "float", width: SHARE_BAR_WIDTH + SHARE_TEXT_WIDTH + 40, sortable: 0 },
+    { name: "Files", dataTitle: "files", dataType: "integer", width: 120, sortable: 0 },
 ];
 // The look of the table is the one of the kit (STYLE_NAME); the page gives only its size (the box around it)
 const TABLE_STYLE = { width: "100%", height: "100%" };
@@ -92,18 +99,16 @@ const twoToneIcon = function (body, lightColor, strongColor) {
 };
 const ICONS = {
     up: lineIcon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
-    home: lineIcon('<path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/>'),
     open: lineIcon('<path d="M3 19V6a1.5 1.5 0 0 1 1.5-1.5h4.2l2.2 2.5h6.6A1.5 1.5 0 0 1 19 8.5V10"/><path d="M3 19l2.6-7.9A1.5 1.5 0 0 1 7 10h13.4a1 1 0 0 1 .95 1.3L19 19z"/>'),
     folder: twoToneIcon('<path d="M2.5 18V5.5a2 2 0 0 1 2-2h4.6a2 2 0 0 1 1.5.7l1.4 1.8h7.5a2 2 0 0 1 2 2V18z" fill="STRONG"/><rect x="2.5" y="8" width="19" height="12.5" rx="2.5" fill="LIGHT"/>', "#93B7F7", "#2F6FED"),
     file: twoToneIcon('<rect x="4" y="2.5" width="16" height="19" rx="3" fill="LIGHT"/><path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="STRONG" stroke-width="2" stroke-linecap="round"/>', "#C4C5C9", "#6E6F74"),
 };
 
-let currentFolder = null; // the last answer of Backend.listFolder() that is shown
-let rowsByPath = new Map(); // path -> the row of the table (sizes.js changes the size of a folder row)
-let lastRequestNumber = 0;
-let waitingPath = null; // the folder that was asked for and has not come yet (null: none)
-let showHidden = false;
-let topRow, btnUp, crumbs, chkHidden, table, lblCount, lblSpeed;
+let currentView = null; // the last answer of Backend.folderView() that is shown
+let wantedId = null; // the folder the page asked for last (a refresh asks for it, not for the one that is shown)
+let lastViewNumber = 0;
+let rowsByKey = new Map(); // "d12" (a folder) or "f:name" (a file) -> its row: the same row object at every refresh
+let topRow, btnUp, crumbs, tableBox, table, startView, lblCount, lblScan;
 
 // *** START:
 
@@ -114,16 +119,18 @@ const start = function () {
 
     createTopBar();
     createTable();
+    createStartView();
     createStatusBar();
+    showStart(1);
 
     window.addEventListener("keydown", onKeyDown);
     page.onResize(function () {
         fitCrumbs();
         fitColumns();
     });
-    Sizes.listen();
+    Scan.listen();
     Theme.listen();
-    openFolder(Theme.takeOpenFolder());
+    Scan.goOn(Theme.takeShownFolder());
 
 };
 
@@ -134,26 +141,23 @@ const createTopBar = function () {
     // BOX: Top bar
     startBox(0, 0, "100%", TOP_BAR_HEIGHT, { color: BAR_COLOR, css: { borderBottom: "1px solid " + LINE_COLOR } });
 
-        // GROUP: The buttons, the path and the options in a row
+        // GROUP: The buttons, the path and the theme in a row
         topRow = HGroup({ width: "100%", height: "100%", align: "left center", gap: SPACE, padding: [SPACE, 0], clipContent: 0 });
 
             // GROUP: Buttons
             HGroup({ hug: 1, gap: BUTTON_GAP, shrink: 0, clipContent: 0 });
                 btnUp = SmartButton({ labelText: "Up", iconFile: ICONS.up, styleName: BUTTON_STYLE_NAME, onClick: openParent });
-                SmartButton({ labelText: "Home", iconFile: ICONS.home, styleName: BUTTON_STYLE_NAME, onClick: openHome });
+                btnUp.setEnabled(0);
                 SmartButton({ labelText: "Open...", iconFile: ICONS.open, styleName: BUTTON_STYLE_NAME, onClick: chooseFolder });
-                Sizes.createButton();
+                Scan.createButton();
             endGroup();
 
             crumbs = Breadcrumbs({ styleName: STYLE_NAME, maxItems: MAX_CRUMBS, onClick: onCrumbClick });
             crumbs.css = { minWidth: "0px" };
             crumbs.shrink = 1;
 
-            // BOX: The free room (pushes the check box and the theme button to the right)
+            // BOX: The free room (pushes the theme button to the right)
             Box({ width: 1, height: 1, color: "transparent", grow: 1 });
-
-            chkHidden = CheckBox({ styleName: STYLE_NAME, labelText: "Hidden files", onChange: onHiddenChange });
-            chkHidden.shrink = 0;
 
             Theme.createButton();
 
@@ -166,9 +170,9 @@ const createTopBar = function () {
 const createTable = function () {
 
     // BOX: The place of the table
-    startBox(SPACE, TOP_BAR_HEIGHT + SPACE, "calc(100% - " + (SPACE * 2) + "px)", "calc(100% - " + (TOP_BAR_HEIGHT + SPACE + STATUS_BAR_HEIGHT) + "px)", { color: "transparent" });
+    tableBox = startBox(SPACE, TOP_BAR_HEIGHT + SPACE, "calc(100% - " + (SPACE * 2) + "px)", "calc(100% - " + (TOP_BAR_HEIGHT + SPACE + STATUS_BAR_HEIGHT) + "px)", { color: "transparent" });
 
-        // TABLE: The entries of the folder
+        // TABLE: What is in the folder, the largest first
         // WHY left / top: an object in a Box (not in a group) is made at -1000, -1000 by basic.js until it is placed
         table = SmartTable({
             left: 0,
@@ -179,7 +183,7 @@ const createTable = function () {
             itemHeight: ROW_HEIGHT,
             titleHeight: TABLE_TITLE_HEIGHT,
             infoHeight: TABLE_INFO_HEIGHT,
-            sortByTitleIndex: -1, // WHY -1: the order of Rust (the folders first) until a title is clicked
+            sortByTitleIndex: -1, // WHY -1: the order of Rust (the largest first)
             searchTitleIndex: COLUMN.name, // the filter looks at the names
             wheelScroll: 1, // the mouse wheel scrolls the rows
             noDataFoundAlert: "Nothing here",
@@ -205,31 +209,62 @@ const createCellView = function (cell, columnIndex) {
         cell.add(cell.icon);
     }
 
-    // WHY css: a group gets its align when it is made; the numbers of the sizes stand at the right
-    if (columnIndex == COLUMN.size) cell.css = { justifyContent: "flex-end" };
+    if (columnIndex == COLUMN.share) {
+        cell.label.visible = 0;
+        // BOX: The track of the bar, and the bar of the share in it
+        cell.track = Box({ width: SHARE_BAR_WIDTH, height: SHARE_BAR_HEIGHT, round: SHARE_BAR_HEIGHT / 2, color: TRACK_COLOR });
+        cell.bar = Box({ left: 0, top: 0, width: 0, height: "100%", round: SHARE_BAR_HEIGHT / 2, color: FOLDER_BAR_COLOR });
+        cell.track.add(cell.bar);
+        cell.add(cell.track);
+        // LABEL: "42%"
+        cell.percent = Label({ width: SHARE_TEXT_WIDTH, fontSize: STATUS_FONT_SIZE, textColor: STATUS_TEXT_COLOR, css: { textAlign: "right" } });
+        cell.add(cell.percent);
+    }
+
+    // WHY css: a group gets its align when it is made; the numbers stand at the right
+    if (columnIndex == COLUMN.size || columnIndex == COLUMN.files) cell.css = { justifyContent: "flex-end" };
 
     return cell;
 
 };
 
-// A cell shows the value of another entry (SmartTable fills only the rows that are seen)
+// A cell shows the value of another row (SmartTable fills only the rows that are seen)
 const updateCellView = function (cell, columnIndex, value) {
+
+    // SmartTable keeps the row of a line in it
+    const row = cell.containerBox.itemData;
 
     if (columnIndex == COLUMN.icon && cell.iconName != value) {
         cell.iconName = value;
         cell.icon.load(ICONS[value]);
     }
 
-    if (columnIndex == COLUMN.size) cell.label.plainText = sizeTextOf(cell, value);
-    if (columnIndex == COLUMN.modified) cell.label.plainText = formatDate(value);
+    // WHY: a folder that is not read yet has no count; "0 files" would say that it is empty
+    const isNotRead = row.step == "waiting" && row.size == 0;
+    if (columnIndex == COLUMN.size) cell.label.plainText = sizeTextOf(row);
+    if (columnIndex == COLUMN.files) cell.label.plainText = (row.isFolder && !isNotRead) ? countText(value, "file") : "";
+
+    if (columnIndex == COLUMN.share) {
+        const width = value > 0 ? Math.max(MIN_BAR_WIDTH, Math.round(value * SHARE_BAR_WIDTH)) : 0;
+        if (cell.barWidth !== width) {
+            cell.barWidth = width;
+            cell.bar.width = width;
+        }
+        cell.bar.color = row.isFolder ? FOLDER_BAR_COLOR : FILE_BAR_COLOR;
+        cell.percent.plainText = isNotRead ? "" : percentText(value);
+    }
 
 };
 
-// "1.2 MB", "–" (not measured), or "≥ 1.2 MB": a folder that could not be read whole (sizes.js)
-const sizeTextOf = function (cell, size) {
-    if (size == NO_SIZE) return "–";
-    const row = cell.containerBox.itemData; // SmartTable keeps the entry of a row in its line
-    return (Sizes.isPartial(row.path) ? "≥ " : "") + formatSize(size);
+// "1.2 GB", "–" (not measured yet), or "≥ 1.2 GB": a part of the whole (stopped, or a folder in it could not be read)
+const sizeTextOf = function (row) {
+    if (row.step == "waiting" && row.size == 0) return "–";
+    return (isPartial(row) ? "≥ " : "") + formatSize(row.size);
+};
+
+const isPartial = function (row) {
+    const isLeftHalf = row.step != "done" && !Scan.isRunning;
+    return row.skipped > 0 || isLeftHalf;
 };
 
 // The name takes the width that is left (the columns of SmartTable have fixed widths)
@@ -240,15 +275,44 @@ const fitColumns = function () {
     table.setTitleCellWidth(COLUMN.name, Math.max(MIN_NAME_WIDTH, table.width - otherWidths));
 };
 
+// Before a folder is chosen: what the app does, and the button that starts it
+const createStartView = function () {
+
+    startView = startBox(SPACE, TOP_BAR_HEIGHT + SPACE, "calc(100% - " + (SPACE * 2) + "px)", "calc(100% - " + (TOP_BAR_HEIGHT + SPACE + STATUS_BAR_HEIGHT) + "px)", { color: "transparent" });
+
+        // GROUP: In the middle of the window
+        VGroup({ align: "center", gap: SPACE });
+
+            Label({ text: "What fills this folder?", fontSize: START_TITLE_SIZE, fontWeight: "bold", textColor: TITLE_TEXT_COLOR });
+            Label({
+                text: "Choose a folder. Everything in it comes into the list as it is measured, the largest on top.",
+                width: START_WIDTH,
+                fontSize: START_TEXT_SIZE,
+                textColor: STATUS_TEXT_COLOR,
+                css: { whiteSpace: "normal", lineHeight: "1.4", textAlign: "center" },
+            });
+            SmartButton({ labelText: "Choose a folder...", iconFile: ICONS.open, styleName: BUTTON_STYLE_NAME, tone: MAIN_TONE, onClick: chooseFolder });
+
+        endGroup();
+
+    endBox();
+
+};
+
+const showStart = function (isShown) {
+    startView.visible = isShown ? 1 : 0;
+    tableBox.visible = isShown ? 0 : 1;
+};
+
 const createStatusBar = function () {
 
-    // GROUP: Status bar: the counts on the left, what Rust did on the right
+    // GROUP: Status bar: this folder on the left, the measure on the right
     HGroup({ left: 0, bottom: 0, width: "100%", height: STATUS_BAR_HEIGHT, align: "left center", gap: SPACE, padding: [STATUS_SIDE_SPACE, 0], position: "absolute" });
 
         lblCount = Label({ fontSize: STATUS_FONT_SIZE, textColor: STATUS_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
         Box({ width: 1, height: 1, color: "transparent", grow: 1 });
-        lblSpeed = Label({ fontSize: STATUS_FONT_SIZE, textColor: STATUS_TEXT_COLOR });
-        lblSpeed.shrink = 0;
+        lblScan = Label({ fontSize: STATUS_FONT_SIZE, textColor: STATUS_TEXT_COLOR });
+        lblScan.shrink = 0;
 
     endGroup();
 
@@ -256,80 +320,96 @@ const createStatusBar = function () {
 
 // *** FOLDERS:
 
-// The page asks Rust (backend.js) and shows the answer. USAGE: openFolder("") opens the home folder
-const openFolder = function (path) {
+// Asks Rust for a folder of the measure and shows it. USAGE: openFolder(0) opens the chosen folder
+// WHY a number: an answer that comes after a newer question is not shown
+const openFolder = function (id) {
 
-    lastRequestNumber++;
-    const requestNumber = lastRequestNumber;
-    waitingPath = path;
-    // WHY: an answer that comes after a newer click is not shown (a slow folder, a network drive)
-    const isLatest = function () {
-        return requestNumber == lastRequestNumber;
-    };
+    wantedId = id;
+    lastViewNumber++;
+    const viewNumber = lastViewNumber;
+    const job = Scan.job;
 
-    Backend.listFolder(path, showHidden)
-        .then(function (folder) {
-            if (isLatest()) showFolder(folder);
+    Backend.folderView(job, id)
+        .then(function (view) {
+            if (viewNumber == lastViewNumber) showView(view);
         })
         .catch(function (error) {
-            if (isLatest()) showError(error);
-        })
-        .finally(function () {
-            if (isLatest()) waitingPath = null;
+            if (viewNumber == lastViewNumber && job == Scan.job) showError(error);
         });
 
 };
 
-const openHome = function () {
-    openFolder("");
+// The measure goes on: the folder is asked again, its rows get their new sizes
+const refreshFolder = function () {
+    if (wantedId !== null && Scan.job) openFolder(wantedId);
 };
 
-// THE THIRD EXAMPLE: a plugin of Tauri. The folder dialog of the system opens at the folder that is shown.
+const openParent = function () {
+    if (!currentView || currentView.crumbs.length < 2) return;
+    openFolder(currentView.crumbs[currentView.crumbs.length - 2].id);
+};
+
+// A plugin of Tauri: the folder dialog of the system opens at the folder that is measured
 const chooseFolder = function () {
-    const startPath = currentFolder ? currentFolder.path : "";
-    Backend.chooseFolder(startPath)
+    Backend.chooseFolder(Scan.rootPath)
         .then(function (path) {
             // WHY: null is the answer of a dialog closed with Cancel
-            if (path) openFolder(path);
+            if (path) Scan.start(path);
         })
         .catch(showError);
 };
 
-const openParent = function () {
-    if (!currentFolder || !currentFolder.parent) return;
-    openFolder(currentFolder.parent);
-};
+const showView = function (view) {
 
-const showFolder = function (folder) {
+    const oldView = currentView;
+    const isSameFolder = Boolean(oldView) && oldView.job == view.job && oldView.id == view.id;
+    currentView = view;
+    showStart(0);
 
-    const isNewFolder = !currentFolder || currentFolder.path != folder.path;
-    const oldFolder = currentFolder;
-    currentFolder = folder;
-
-    // WHY: a new folder starts with no filter (Hidden files keeps it), and a measure of the old folder stops
-    if (isNewFolder) {
+    if (!isSameFolder) {
+        rowsByKey = new Map();
         clearFilter();
-        Sizes.stop();
+    }
+    const rows = view.entries.map(function (entry) { return toRow(entry, view); });
+    rowsByKey = new Map(rows.map(function (row) { return [row.key, row]; }));
+    table.lblNoDataFound.plainText = (view.step == "waiting") ? "Not measured yet" : "Nothing here";
+
+    if (isSameFolder) {
+        showRowsInPlace(rows);
+    } else {
+        table.setItemDataList(rows);
+        // WHY: going up (Up, Cmd + Up, the path), the folder we come from is selected, so the keys go on from it
+        const cameFrom = oldView && oldView.job == view.job ? childIdOf(oldView, view) : null;
+        if (cameFrom !== null) table.selectItem(rowsByKey.get("d" + cameFrom));
     }
 
-    const rows = folder.entries.map(toRow);
-    rowsByPath = new Map(rows.map(function (row) { return [row.path, row]; }));
-    table.setItemDataList(rows);
-    // WHY: going up (Up, Cmd + Up, the path), the folder we come from is selected, so the keys go on from it
-    if (oldFolder) table.selectItem(rowsByPath.get(childPathOf(oldFolder, folder)));
-
-    fitCrumbs();
-    btnUp.setEnabled(folder.parent ? 1 : 0);
-    showCounts(folder);
-    showSpeed(folder);
+    if (!isSameFolder) fitCrumbs();
+    btnUp.setEnabled(view.crumbs.length > 1 ? 1 : 0);
+    showCounts(view);
 
 };
 
-// The folder inside "folder" on the path of "oldFolder" (oldFolder: /a/b/c, folder: /a -> /a/b), or ""
-const childPathOf = function (oldFolder, folder) {
-    const index = oldFolder.crumbs.findIndex(function (crumb) { return crumb.path == folder.path; });
-    if (index == -1 || index == oldFolder.crumbs.length - 1) return "";
-    return oldFolder.crumbs[index + 1].path;
+// WHY not setItemDataList: it takes the rows to the top. A refresh comes every 200 ms while Rust measures, and the
+// person may be scrolling down the list. The rows are the same objects (toRow), so the selected one stays selected.
+const showRowsInPlace = function (rows) {
+    if (table.searchKeyword) {
+        table.setItemDataList(rows);
+        return;
+    }
+    const topIndex = table.startedItemIndexForScrolling;
+    table.itemDataList = rows;
+    table.visibleItemDataList = rows.slice();
+    table.startedItemIndexForScrolling = Math.max(0, Math.min(topIndex, rows.length - table.itemLineCount));
+    if (table.selectedItemData && !rows.includes(table.selectedItemData)) table.selectedItemData = null;
+    table.refreshData();
+    table.syncScrollPosition();
+};
+
+// The folder inside "view" on the path of "oldView" (oldView: a/b/c, view: a -> the id of b), or null
+const childIdOf = function (oldView, view) {
+    const index = oldView.crumbs.findIndex(function (crumb) { return crumb.id == view.id; });
+    if (index == -1 || index == oldView.crumbs.length - 1) return null;
+    return oldView.crumbs[index + 1].id;
 };
 
 const clearFilter = function () {
@@ -337,35 +417,30 @@ const clearFilter = function () {
     table.searchInput.setValue("", 1);
 };
 
-// A row of the table: the entry of Rust with the values of the columns (the size of a measured folder: sizes.js)
-const toRow = function (entry) {
-    return {
-        icon: entry.isFolder ? "folder" : "file",
-        name: entry.name,
-        kind: kindOf(entry),
-        size: entry.isFolder ? Sizes.sizeOf(entry.path) : entry.size,
-        modified: entry.modified,
-        path: entry.path,
-        isFolder: entry.isFolder,
-    };
-};
-
-// sizes.js: a folder is measured. Only the rows that are seen are drawn again.
-const setRowSize = function (path, bytes) {
-    const row = rowsByPath.get(path);
-    if (!row) return;
-    row.size = bytes;
-    table.refreshData();
+// A row of the table: the entry of Rust with the values of the columns. The same object at every refresh.
+const toRow = function (entry, view) {
+    const key = entry.isFolder ? "d" + entry.id : "f:" + entry.name;
+    const row = rowsByKey.get(key) || { key: key };
+    row.icon = entry.isFolder ? "folder" : "file";
+    row.name = entry.name;
+    row.size = entry.bytes;
+    row.share = view.bytes > 0 ? entry.bytes / view.bytes : 0;
+    row.files = entry.files;
+    row.id = entry.id;
+    row.isFolder = entry.isFolder;
+    row.step = entry.step;
+    row.skipped = entry.skipped;
+    return row;
 };
 
 const toCrumbItem = function (crumb) {
-    return { text: crumb.name, key: crumb.path };
+    return { text: crumb.name, key: crumb.id };
 };
 
-// The path fits the top bar: the first step of CRUMB_STEPS that leaves room for the check box and the theme button
+// The path fits the top bar: the first step of CRUMB_STEPS that leaves room for the theme button
 const fitCrumbs = function () {
-    if (!currentFolder) return;
-    const items = currentFolder.crumbs.map(toCrumbItem);
+    if (!currentView) return;
+    const items = currentView.crumbs.map(toCrumbItem);
     // WHY shrink 0: the path keeps its whole width while the top bar is measured
     crumbs.shrink = 0;
     CRUMB_STEPS.some(function (step) {
@@ -388,46 +463,23 @@ const showError = function (error, titleText = "The folder could not be opened")
     Toast.error(String(error), { titleText: titleText });
 };
 
-// "24 items: 6 folders, 18 files (12.4 MB)". A big folder: "The first 100,000 of 150,000 items: ..."
-const showCounts = function (folder) {
-
-    const folderCount = folder.entries.filter(function (entry) { return entry.isFolder; }).length;
-    const fileCount = folder.entries.length - folderCount;
-    const fileSize = folder.entries.reduce(function (sum, entry) { return sum + entry.size; }, 0);
-
-    let text = countText(folder.total, "item");
-    if (folder.entries.length < folder.total) text = "The first " + formatNumber(folder.entries.length) + " of " + text;
-    text += ": " + countText(folderCount, "folder") + ", " + countText(fileCount, "file");
-    if (fileCount > 0) text += " (" + formatSize(fileSize) + ")";
-    lblCount.plainText = text;
-
-};
-
-// "Read by Rust in 0.4 ms". In a browser: the sample data.
-const showSpeed = function (folder) {
-    if (!Backend.isInApp()) {
-        lblSpeed.plainText = "Sample data: run the app with cargo tauri dev";
-        return;
-    }
-    lblSpeed.plainText = "Read by Rust in " + formatMillis(folder.millis);
+// "This folder: 24 items, 12.4 GB in 1,204 files". A big folder: "The largest 1,000 of 150,000 items: ..."
+const showCounts = function (view) {
+    let text = countText(view.itemCount, "item");
+    if (view.entries.length < view.itemCount) text = "The largest " + formatNumber(view.entries.length) + " of " + text;
+    const size = (view.skipped > 0 || (view.step != "done" && !view.running) ? "≥ " : "") + formatSize(view.bytes);
+    lblCount.plainText = "This folder: " + text + ", " + size + " in " + countText(view.files, "file");
 };
 
 // *** EVENTS:
 
 const onRowClick = function (self, row) {
     if (!row.isFolder) return;
-    openFolder(row.path);
+    openFolder(row.id);
 };
 
 const onCrumbClick = function (self, item) {
     openFolder(item.key);
-};
-
-const onHiddenChange = function (self) {
-    showHidden = basic.isOn(self.checked);
-    // WHY the folder on its way first: asking for the one that is shown would cancel it
-    if (waitingPath !== null) openFolder(waitingPath);
-    else if (currentFolder) openFolder(currentFolder.path);
 };
 
 // Cmd + Up (Ctrl + Up): the folder above, as in Finder. Cmd + O (Ctrl + O): the folder dialog.
@@ -444,15 +496,6 @@ const onKeyDown = function (event) {
 
 // *** TEXTS:
 
-// "Folder", the extension of a file ("PDF"), or "File"
-const kindOf = function (entry) {
-    if (entry.isFolder) return "Folder";
-    const dot = entry.name.lastIndexOf(".");
-    // WHY dot > 0: ".zshrc" is a name, not an extension
-    if (dot > 0 && dot < entry.name.length - 1) return entry.name.slice(dot + 1).toUpperCase();
-    return "File";
-};
-
 // 1243500 -> "1.2 MB"
 const formatSize = function (bytes) {
     let size = bytes;
@@ -465,18 +508,20 @@ const formatSize = function (bytes) {
     return size.toFixed(size < 10 ? 1 : 0) + " " + SIZE_NAMES[unit];
 };
 
-// "2026-11-04 14:05" (local time)
-const formatDate = function (millis) {
-    if (!millis) return "";
-    const date = new Date(millis);
-    const day = date.getFullYear() + "-" + basic.twoDigitFormat(date.getMonth() + 1) + "-" + basic.twoDigitFormat(date.getDate());
-    return day + " " + basic.twoDigitFormat(date.getHours()) + ":" + basic.twoDigitFormat(date.getMinutes());
+// 0.42 -> "42%", 0.004 -> "0.4%", a share that is not 0 never "0%"
+const percentText = function (share) {
+    const percent = share * 100;
+    if (percent == 0) return "0%";
+    if (percent < 0.1) return "< 0.1%";
+    return percent.toFixed(percent < 10 ? 1 : 0) + "%";
 };
 
-const formatMillis = function (millis) {
-    if (millis < 10) return millis.toFixed(1) + " ms";
+// 850 -> "850 ms", 4200 -> "4.2 s", 125000 -> "2 min 5 s"
+const formatDuration = function (millis) {
     if (millis < 1000) return Math.round(millis) + " ms";
-    return (millis / 1000).toFixed(1) + " s";
+    if (millis < 60000) return (millis / 1000).toFixed(1) + " s";
+    const seconds = Math.round(millis / 1000);
+    return Math.floor(seconds / 60) + " min " + (seconds % 60) + " s";
 };
 
 // 100000 -> "100,000"
@@ -487,4 +532,32 @@ const formatNumber = function (number) {
 // countText(1, "file") -> "1 file", countText(3000, "file") -> "3,000 files"
 const countText = function (count, name) {
     return formatNumber(count) + " " + name + (count == 1 ? "" : "s");
+};
+
+// *** THE CHECK OF THE PAGE (node _basic/tools/check.js): a picture of each state, with the sample measure
+window.checkViews = {
+    measuring: function () {
+        Scan.start(Backend.SAMPLE_FOLDER);
+        return new Promise(function (resolve) {
+            setTimeout(function () {
+                Backend.pauseSampleScan();
+                resolve();
+            }, 1600);
+        });
+    },
+    measured: function () {
+        Scan.start(Backend.SAMPLE_FOLDER);
+        Backend.finishSampleScan();
+        return new Promise(function (resolve) { setTimeout(resolve, 300); });
+    },
+    inside: function () {
+        Scan.start(Backend.SAMPLE_FOLDER);
+        Backend.finishSampleScan();
+        return new Promise(function (resolve) {
+            setTimeout(function () {
+                openFolder(currentView.entries[0].id);
+                setTimeout(resolve, 300);
+            }, 300);
+        });
+    },
 };

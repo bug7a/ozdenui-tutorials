@@ -1,9 +1,9 @@
 // Bismillah
 //
-// check.rs - Tauri Starter v0.1 (OzdenUI for Tauri)
+// check.rs - Folder Sizes (from the Tauri template of OzdenUI)
 // THE WINDOW CHECK: cargo run --features window-check (in src-tauri/). The app opens its real window, the script
-// checks/window-check.js plays the page in it (it opens a folder made for the check, shows the hidden files,
-// measures the sizes), every step is printed as PASS or FAIL and the app closes: exit code 0 when nothing failed.
+// checks/window-check.js plays the page in it (it measures a folder made for the check, opens a folder of the measure,
+// stops one), every step is printed as PASS or FAIL and the app closes: exit code 0 when nothing failed.
 // WHY: the page in a browser shows sample data; only the real window tells that the page and Rust understand each
 // other, on every system. This file is not in the app that is built: the feature is off by default.
 //
@@ -100,22 +100,27 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
 }
 
 fn check_folder() -> PathBuf {
-    std::env::temp_dir().join(format!("tauri-starter-check-{}", std::process::id()))
+    std::env::temp_dir().join(format!("folder-sizes-check-{}", std::process::id()))
 }
 
 /// The settings of the app in the check (theme.rs), empty at its start
 pub fn settings_folder() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "tauri-starter-check-{}-settings",
+        "folder-sizes-check-{}-settings",
         std::process::id()
     ))
 }
 
-/// The folder the script opens: a folder with a file of 3 bytes, a file of 5 bytes, a hidden file, the tag folder
+/// The folder the script measures: "b-folder" with a file of 200 kB (the largest), a file of 5 bytes, a hidden
+/// file, the tag folder
 fn make_check_folder() -> PathBuf {
     let folder = check_folder();
     fs::create_dir_all(folder.join("b-folder")).unwrap();
-    fs::write(folder.join("b-folder").join("inside.txt"), "123").unwrap();
+    fs::write(
+        folder.join("b-folder").join("inside.bin"),
+        vec![1u8; 200_000],
+    )
+    .unwrap();
     fs::write(folder.join("a-file.txt"), "hello").unwrap();
     fs::write(folder.join(".hidden-file"), "").unwrap();
     if !TAG_NAME.is_empty() {
