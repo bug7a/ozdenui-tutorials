@@ -10,46 +10,8 @@ const OPEN_DAY_COLOR = "#ECECE8";
 const COLUMN_MAX_WIDTH = "480px";
 const NAME_MAX_LENGTH = 60;
 const DAY_HEIGHT = 56;
-const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-// *** THE CALENDAR: days are local dates written as YYYY-MM-DD, the weeks start on Monday.
-
-const CalendarWeek = {
-
-    dayKey: function (date) {
-        const month = basic.twoDigitFormat(date.getMonth() + 1);
-        const day = basic.twoDigitFormat(date.getDate());
-        return date.getFullYear() + "-" + month + "-" + day;
-    },
-
-    todayKey: function () {
-        return CalendarWeek.dayKey(new Date());
-    },
-
-    // The 7 days of the week of today, Monday first: [{ key, weekdayName, dayNumber, date }]
-    daysOfThisWeek: function () {
-        const today = new Date();
-        const daysSinceMonday = (today.getDay() + 6) % 7;
-        const days = [];
-        for (let i = 0; i < 7; i++) {
-            const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysSinceMonday + i);
-            days.push({ key: CalendarWeek.dayKey(date), weekdayName: WEEKDAY_NAMES[i], dayNumber: date.getDate(), date: date });
-        }
-        return days;
-    },
-
-    // "21 – 27 December", or "29 December – 4 January" across two months
-    rangeText: function (days) {
-        const first = days[0].date;
-        const last = days[6].date;
-        const monthOf = function (date) { return date.toLocaleDateString("en-GB", { month: "long" }); };
-        if (first.getMonth() === last.getMonth()) {
-            return first.getDate() + " – " + last.getDate() + " " + monthOf(last);
-        }
-        return first.getDate() + " " + monthOf(first) + " – " + last.getDate() + " " + monthOf(last);
-    },
-
-};
+const PROGRESS_BAR_HEIGHT = 8;
+const SAMPLE_COLOR = "#FFF6DC";
 
 // *** THE SCREEN:
 
@@ -87,10 +49,14 @@ const App = {
         const card = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, padding: 12, color: CARD_COLOR, round: 14, clipContent: 0 });
         card.habitId = habit.id;
 
-            card.nameRow = HGroup({ width: "100%", height: 36, align: "left center", gap: 8, padding: [6, 0], round: 8 });
-                card.lblName = Label({ plainText: habit.name, fontSize: 18, bold: 1, width: 0, grow: 1, ellipsis: 1, textColor: Black(0.85) });
+            card.nameRow = HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, padding: [6, 2], round: 8 });
+                VGroup({ width: 0, grow: 1, height: "auto", align: "left top", gap: 0, css: { minWidth: "0px" } });
+                    card.lblName = Label({ plainText: habit.name, fontSize: 18, bold: 1, width: "100%", ellipsis: 1, textColor: Black(0.85) });
+                    card.lblStreak = Label({ text: "", fontSize: 14, width: "100%", ellipsis: 1 });
+                endGroup();
                 Label({ text: "Edit", fontSize: 14, textColor: Black(0.5) });
             endGroup();
+            App.showStreak(card);
             App.makePressable(card.nameRow, "Edit " + habit.name, function () { App.openEditDialog(card); });
 
             card.dayRow = HGroup({ width: "100%", height: DAY_HEIGHT, gap: 6, clipContent: 0 });
@@ -132,6 +98,34 @@ const App = {
         if (cell.day.key > App.todayKey) return;
         HabitStore.toggleDay(card.habitId, cell.day.key);
         App.paintDayCell(card, cell);
+        App.showStreak(card);
+        App.showWeekProgress();
+    },
+
+    // *** THE COUNTS: counted from the days at every change, never saved.
+
+    showStreak: function (card) {
+        const streak = HabitCounts.streak(HabitStore.find(card.habitId), App.todayKey);
+        const isTodayDone = HabitStore.isDone(card.habitId, App.todayKey);
+        card.lblStreak.textColor = streak > 0 ? ACCENT : Black(0.45);
+        card.lblStreak.text = App.streakText(streak, isTodayDone);
+    },
+
+    streakText: function (streak, isTodayDone) {
+        if (streak === 0) return "No streak yet";
+        const dayWord = streak === 1 ? "day" : "days";
+        const waitingText = isTodayDone ? "" : " · today is still open";
+        return streak + " " + dayWord + " in a row" + waitingText;
+    },
+
+    showWeekProgress: function () {
+        const week = HabitCounts.week(HabitStore.habits, App.days);
+        App.weekBox.visible = week.totalCount > 0 ? 1 : 0;
+        if (week.totalCount === 0) return;
+        const percent = Math.round(week.doneCount / week.totalCount * 100);
+        App.lblWeek.text = week.doneCount + " of " + week.totalCount + " done this week";
+        App.lblWeekPercent.text = percent + "%";
+        App.weekBar.width = percent + "%";
     },
 
     // *** ADD, RENAME, REMOVE:
@@ -155,9 +149,11 @@ const App = {
     },
 
     addHabit: function (name) {
+        // WHY: a real habit never goes in among the samples, else they would be saved with it
+        if (HabitStore.isSample) App.dropSamples();
         const habit = HabitStore.add(name);
         createIn(App.list, function () { App.cards.push(App.createCard(habit)); });
-        App.showEmptyText();
+        App.showListState();
         App.pageArea.scrollToEnd();
     },
 
@@ -184,11 +180,27 @@ const App = {
         HabitStore.remove(card.habitId);
         App.cards = App.cards.filter(function (other) { return other !== card; });
         card.remove();
-        App.showEmptyText();
+        App.showListState();
     },
 
-    showEmptyText: function () {
-        App.lblEmpty.visible = HabitStore.habits.length === 0 ? 1 : 0;
+    // *** SAMPLES: only in memory (HabitStore.isSample), so throwing them away leaves the saved data as it was.
+
+    showSamples: function () {
+        HabitStore.showSamples(SampleHabits.make(App.todayKey));
+        App.showThisWeek();
+    },
+
+    dropSamples: function () {
+        HabitStore.dropSamples();
+        App.showThisWeek();
+    },
+
+    // The parts around the list: the empty text, the sample band, the week.
+    showListState: function () {
+        const isEmpty = HabitStore.habits.length === 0;
+        App.emptyBox.visible = isEmpty ? 1 : 0;
+        App.sampleBox.visible = HabitStore.isSample ? 1 : 0;
+        App.showWeekProgress();
     },
 
     // *** THE WEEK: made again when a new day begins (the page may stay open over midnight).
@@ -201,7 +213,7 @@ const App = {
         createIn(App.list, function () {
             App.cards = HabitStore.habits.map(App.createCard);
         });
-        App.showEmptyText();
+        App.showListState();
     },
 
 };
@@ -219,10 +231,29 @@ const start = function () {
             App.lblRange = Label({ text: "", fontSize: 15, textColor: Black(0.55) });
         endGroup();
 
+        App.sampleBox = HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, padding: 12, color: SAMPLE_COLOR, round: 14, clipContent: 0, css: { maxWidth: COLUMN_MAX_WIDTH } });
+            Label({ text: "These are sample habits. Nothing of them is saved.", fontSize: 15, textColor: Black(0.75), width: 0, grow: 1, css: { minWidth: "0px" } });
+            SmartButton({ tone: "orange", labelText: "Throw away", onClick: App.dropSamples });
+        endGroup();
+
+        App.weekBox = VGroup({ width: "100%", height: "auto", align: "left top", gap: 8, padding: 12, color: CARD_COLOR, round: 14, css: { maxWidth: COLUMN_MAX_WIDTH } });
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 8 });
+                App.lblWeek = Label({ text: "", fontSize: 15, textColor: Black(0.75), width: 0, grow: 1, css: { minWidth: "0px" } });
+                App.lblWeekPercent = Label({ text: "", fontSize: 18, bold: 1, textColor: ACCENT });
+            endGroup();
+            startBox({ width: "100%", height: PROGRESS_BAR_HEIGHT, color: OPEN_DAY_COLOR, round: PROGRESS_BAR_HEIGHT / 2 });
+                App.weekBar = Box(0, 0, "0%", "100%", { color: ACCENT, round: PROGRESS_BAR_HEIGHT / 2 });
+                App.weekBar.setMotion("width 0.3s");
+            endBox();
+        endGroup();
+
         App.list = VGroup({ width: "100%", height: "auto", align: "left top", gap: 12, clipContent: 0, css: { maxWidth: COLUMN_MAX_WIDTH } });
         endGroup();
 
-        App.lblEmpty = Label({ text: "No habits yet. Add the first one.", fontSize: 16, textColor: Black(0.55), width: "100%", textAlign: "center", css: { maxWidth: COLUMN_MAX_WIDTH } });
+        App.emptyBox = VGroup({ width: "100%", height: "auto", align: "center top", gap: 12, clipContent: 0, css: { maxWidth: COLUMN_MAX_WIDTH } });
+            Label({ text: "No habits yet. Add the first one, or look around with samples.", fontSize: 16, textColor: Black(0.55), width: "100%", textAlign: "center" });
+            SmartButton({ labelText: "Show sample habits", onClick: App.showSamples });
+        endGroup();
 
         SmartButton({ tone: "cyan", labelText: "Add a habit", onClick: App.openAddDialog });
 
@@ -237,7 +268,7 @@ const loop = function () {
     if (CalendarWeek.todayKey() !== App.todayKey) App.showThisWeek();
 };
 
-// For node _basic/tools/check.js: the screen with habits and marked days, and the edit dialog.
+// For node _basic/tools/check.js: the screen with habits and marked days, the edit dialog, the samples.
 window.checkViews = {
     habits: function () {
         App.addHabit("Read 10 pages");
@@ -250,5 +281,8 @@ window.checkViews = {
     edit: function () {
         App.addHabit("Read 10 pages");
         App.cards[0].nameRow.elem.click();
+    },
+    samples: function () {
+        App.emptyBox.elem.querySelector("[role=button]").click();
     },
 };

@@ -17,14 +17,29 @@ const HabitStore = {
 
     STORAGE_KEY: "small-steps",
     habits: [],
+    // 1 while sample habits are shown: they live only in memory, so nothing of them is ever saved.
+    isSample: 0,
 
     load: function () {
         const saved = basic.storage.loadOr(HabitStore.STORAGE_KEY, { habits: [] });
         HabitStore.habits = Array.isArray(saved.habits) ? saved.habits : [];
+        HabitStore.isSample = 0;
     },
 
     save: function () {
+        if (HabitStore.isSample) return;
         basic.storage.save(HabitStore.STORAGE_KEY, { habits: HabitStore.habits });
+    },
+
+    // Only for an empty app: the saved list is empty, so dropping the samples gives it back as it was.
+    showSamples: function (habits) {
+        HabitStore.habits = habits;
+        HabitStore.isSample = 1;
+    },
+
+    dropSamples: function () {
+        HabitStore.habits = [];
+        HabitStore.isSample = 0;
     },
 
     find: function (id) {
