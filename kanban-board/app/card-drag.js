@@ -27,7 +27,7 @@ const CardDrag = {
     EASE: "cubic-bezier(0.2, 0.8, 0.2, 1)",
     LIFT_SCALE: "1.03",
     LIFT_ROTATE: "1.5deg",
-    LIFT_SHADOW: "0 14px 30px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08)",
+    LIFT_SHADOW: "0 16px 34px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.45)", // WHY so dark: it is seen on the dark page
     REST_SHADOW: "0 0 0 rgba(0, 0, 0, 0), 0 0 0 rgba(0, 0, 0, 0)",
     AUTO_SCROLL_EDGE: 60,     // px from the top or the bottom of the board
     AUTO_SCROLL_SLOWDOWN: 3,

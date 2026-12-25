@@ -3,29 +3,45 @@
 // The task board of the band for its first show: four columns, cards with a title, a person and a day.
 // The cards are kept in the browser (localStorage).
 
-const LOOK = "minimal";
+// The board hangs on a laptop in a dark rehearsal room and is read from two steps away: a dark page, large words,
+// and every card in the color of its person.
+const LOOK = "minimalDark";
 
 const App = {
     STORAGE_KEY: "firstShow.board",
     DATA_VERSION: 2,     // 2: the order of the cards is the user's own
     DAYS_TO_SHOW: 21,
     PEOPLE: ["Mia", "Leo", "Sam", "Ada"],
-    PERSON_COLORS: { Mia: "#C2417A", Leo: "#2F6FD0", Sam: "#2E8B57", Ada: "#B8741A" },
+    // A card takes the colors of its person: ground, edge, ground under the mouse, and the strong color of the round initial.
+    PERSON_COLORS: {
+        Mia: { ground: "#4D2139", line: "#8E3F69", hover: "#5A2843", strong: "#F07AB4" },
+        Leo: { ground: "#1D3256", line: "#3E6299", hover: "#243B63", strong: "#6FA6F7" },
+        Sam: { ground: "#183F2D", line: "#357857", hover: "#1E4A36", strong: "#55CC92" },
+        Ada: { ground: "#4A3313", line: "#8D6429", hover: "#563C18", strong: "#F2AE45" },
+    },
+    OTHER_PERSON_COLORS: { ground: "#2A2A28", line: White(0.2), hover: "#323230", strong: White(0.7) },
     COLUMNS: [
         { key: "todo", text: "To do" },
         { key: "doing", text: "Doing" },
         { key: "waiting", text: "Waiting" },
         { key: "done", text: "Done" },
     ],
-    TEXT_COLOR: Black(0.85),
-    SOFT_TEXT_COLOR: Black(0.55),
-    LINE_COLOR: Black(0.14),
-    LINE_HOVER_COLOR: Black(0.32),
-    CARD_COLOR: "#FFFFFF",
-    CARD_HOVER_COLOR: "#FAFAF8",
-    COLUMN_COLOR: "#F4F4F2",
-    LATE_COLOR: "#C2413B",
-    SOON_COLOR: "#B8741A",
+    PAGE_COLOR: "#121211",
+    TEXT_COLOR: White(0.92),
+    SOFT_TEXT_COLOR: White(0.62),
+    LINE_COLOR: White(0.12),
+    COLUMN_COLOR: "#1C1C1B",
+    DAY_GROUND: Black(0.35),  // the day sits on a dark pill: it reads the same on every person's color
+    LATE_COLOR: "#FF8F87",
+    SOON_COLOR: "#FFD27A",
+    DONE_OPACITY: 0.55,       // a card in Done steps back: the open work is what is counted from far
+    // The sizes for two steps away
+    TITLE_SIZE: 26,
+    SUBTITLE_SIZE: 16,
+    COLUMN_TITLE_SIZE: 18,
+    CARD_TITLE_SIZE: 18,
+    CARD_TEXT_SIZE: 15,
+    INITIAL_SIZE: 26,
     COLUMN_GAP: 12,
     PAGE_PADDING: 16,
     HOVER_MOTION: "background-color 0.2s, border-color 0.2s", // WHY no transform: the drag moves the cards with its own motion
@@ -217,10 +233,10 @@ App.createHeader = function () {
     // GROUP: Title and the count of days, the New card button at the right
     HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, padding: [App.PAGE_PADDING, 14], border: [0, 0, 0, 1], borderColor: App.LINE_COLOR, clipContent: 0 });
         VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
-            Label({ text: "First show", fontSize: 18, bold: 1, textColor: App.TEXT_COLOR });
-            App.lblShow = Label({ text: "", fontSize: 13, textColor: App.SOFT_TEXT_COLOR, width: "100%" });
+            Label({ text: "First show", fontSize: App.TITLE_SIZE, bold: 1, textColor: App.TEXT_COLOR });
+            App.lblShow = Label({ text: "", fontSize: App.SUBTITLE_SIZE, textColor: App.SOFT_TEXT_COLOR, width: "100%" });
         endGroup();
-        App.btnNew = SmartButton({ styleName: LOOK, tone: "ink", labelText: "New card", iconFile: "assets/plus.svg", onClick: function () { App.openCardDialog(null); } });
+        App.btnNew = SmartButton({ styleName: LOOK, tone: "inkDark", labelText: "New card", iconFile: "assets/plus.svg", onClick: function () { App.openCardDialog(null); } });
     endGroup();
 };
 
@@ -250,14 +266,14 @@ App.createBoard = function () {
 App.createColumn = function (column) {
     const view = {};
     // GROUP: Column: its name and count, then its cards
-    view.group = VGroup({ width: 260, height: "auto", align: "left top", gap: 8, padding: 8, color: App.COLUMN_COLOR, round: 8, clipContent: 0 });
-        HGroup({ width: "100%", height: "auto", align: "left center", gap: 6, padding: [4, 2] });
-            Label({ text: column.text, fontSize: 13, bold: 1, textColor: App.TEXT_COLOR });
-            view.lblCount = Label({ text: "0", fontSize: 13, textColor: App.SOFT_TEXT_COLOR });
+    view.group = VGroup({ width: 260, height: "auto", align: "left top", gap: 10, padding: 10, color: App.COLUMN_COLOR, round: 10, clipContent: 0 });
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, padding: [4, 4] });
+            Label({ text: column.text, fontSize: App.COLUMN_TITLE_SIZE, bold: 1, textColor: App.TEXT_COLOR });
+            view.lblCount = Label({ text: "0", fontSize: App.COLUMN_TITLE_SIZE, textColor: App.SOFT_TEXT_COLOR });
         endGroup();
-        view.list = VGroup({ width: "100%", height: "auto", align: "left top", gap: 8, clipContent: 0 });
+        view.list = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, clipContent: 0 });
         endGroup();
-        view.lblEmpty = Label({ text: "No cards", fontSize: 13, textColor: App.SOFT_TEXT_COLOR, padding: [4, 6] });
+        view.lblEmpty = Label({ text: "No cards", fontSize: App.CARD_TEXT_SIZE, textColor: App.SOFT_TEXT_COLOR, padding: [4, 6] });
     endGroup();
     App.columnViews[column.key] = view;
 };
@@ -317,35 +333,53 @@ App.dueLook = function (card) {
     return { text: dayText, color: App.SOFT_TEXT_COLOR };
 };
 
+// The colors of a card: its person's; a card in Done steps back (its colors fade into the column).
+// WHY not the opacity of the card: the drag uses it to hide the card while it is the gap.
+App.cardLook = function (card) {
+    const colors = App.PERSON_COLORS[card.person] || App.OTHER_PERSON_COLORS;
+    if (card.column !== "done") {
+        return { ground: colors.ground, hover: colors.hover, line: colors.line, strong: colors.strong, text: App.TEXT_COLOR };
+    }
+    return {
+        ground: Alpha(colors.ground, App.DONE_OPACITY), hover: Alpha(colors.hover, App.DONE_OPACITY),
+        line: Alpha(colors.line, App.DONE_OPACITY), strong: Alpha(colors.strong, App.DONE_OPACITY), text: App.SOFT_TEXT_COLOR,
+    };
+};
+
 App.createCard = function (card) {
     const due = App.dueLook(card);
+    const look = App.cardLook(card);
     const isDone = card.column === "done";
-    // GROUP: Card: the title and its menu, the person and the day
+    // GROUP: Card in the color of its person: the title and its menu, the person and the day
     const cardView = VGroup({
-        width: "100%", height: "auto", align: "left top", gap: 8, padding: [10, 8, 6, 10],
-        color: App.CARD_COLOR, border: 1, borderColor: App.LINE_COLOR, round: 6, clipContent: 0,
-        cursor: "pointer", role: "button", tabIndex: 0, aria: { label: "Open " + card.title },
+        width: "100%", height: "auto", align: "left top", gap: 10, padding: [12, 10, 10, 14],
+        color: look.ground, border: 1, borderColor: look.line, round: 8, clipContent: 0,
+        cursor: "pointer", role: "button", tabIndex: 0, aria: { label: "Open " + card.title + ", " + card.person },
     });
-        HGroup({ width: "100%", height: "auto", align: "left top", gap: 4, clipContent: 0 });
+        HGroup({ width: "100%", height: "auto", align: "left top", gap: 6, clipContent: 0 });
             Label({
-                plainText: card.title, width: 0, grow: 1, fontSize: 13, lineHeight: "1.4", textColor: isDone ? App.SOFT_TEXT_COLOR : App.TEXT_COLOR,
-                css: { minWidth: "0px", paddingTop: "4px", textDecoration: isDone ? "line-through" : "none" },
+                plainText: card.title, width: 0, grow: 1, fontSize: App.CARD_TITLE_SIZE, lineHeight: "1.35", textColor: look.text,
+                css: { minWidth: "0px", paddingTop: "2px", textDecoration: isDone ? "line-through" : "none" },
             });
             cardView.btnMenu = LightButton({ styleName: LOOK, labelText: "", iconFile: "assets/more.svg", ariaLabel: "Card menu: move, open, delete", onClick: function (self) { App.openCardMenu(card, self); } });
         endGroup();
-        HGroup({ width: "100%", height: "auto", align: "left center", gap: 6, padding: [0, 0, 4, 0] });
-            Label({ plainText: card.person.charAt(0), width: 20, height: 20, round: 10, fontSize: 11, bold: 1, textAlign: "center", lineHeight: 20, textColor: "#FFFFFF", color: App.PERSON_COLORS[card.person] || App.SOFT_TEXT_COLOR });
-            Label({ plainText: card.person, fontSize: 13, textColor: App.TEXT_COLOR });
+        // WHY wrap: a long day ("Mon 28 Dec · in 2 days") goes under the name in one piece, not broken in its pill
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: [8, 8], wrap: 1 });
+            Label({
+                plainText: card.person.charAt(0), width: App.INITIAL_SIZE, height: App.INITIAL_SIZE, round: App.INITIAL_SIZE / 2,
+                fontSize: App.CARD_TEXT_SIZE, bold: 1, textAlign: "center", lineHeight: App.INITIAL_SIZE, textColor: App.PAGE_COLOR, color: look.strong,
+            });
+            Label({ plainText: card.person, fontSize: App.CARD_TEXT_SIZE, bold: 1, textColor: look.text });
             Box({ width: 0, height: 1, grow: 1, color: "transparent" });
-            Label({ text: due.text, fontSize: 12, textColor: due.color });
+            Label({ text: due.text, fontSize: App.CARD_TEXT_SIZE, textColor: due.color, color: App.DAY_GROUND, padding: [3, 8], round: 12, css: { whiteSpace: "nowrap" } });
         endGroup();
     endGroup();
 
     cardView.cardId = card.id;
     cardView.setMotion(App.HOVER_MOTION);
     cardView.onHoverChange(function (self, isOver) {
-        self.color = isOver ? App.CARD_HOVER_COLOR : App.CARD_COLOR;
-        self.borderColor = isOver ? App.LINE_HOVER_COLOR : App.LINE_COLOR;
+        self.color = isOver ? look.hover : look.ground;
+        self.borderColor = isOver ? look.strong : look.line;
     });
     cardView.on("click", function (self, event) {
         // WHY: the click of the menu button comes up to the card too; it must not open the card
@@ -456,7 +490,7 @@ App.createFieldTitle = function (text) {
 // *** START:
 
 const start = function () {
-    page.color = "#FFFFFF";
+    page.color = App.PAGE_COLOR;
     page.title = "First show · band board";
     App.loadData();
 
