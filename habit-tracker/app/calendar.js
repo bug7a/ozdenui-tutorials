@@ -34,23 +34,6 @@ const CalendarWeek = {
         return days;
     },
 
-    // Every day of the month of today, the 1st first: [{ key, weekdayName, dayNumber, date }]
-    daysOfThisMonth: function () {
-        const today = new Date();
-        const dayCount = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-        const days = [];
-        for (let dayNumber = 1; dayNumber <= dayCount; dayNumber++) {
-            const date = new Date(today.getFullYear(), today.getMonth(), dayNumber);
-            days.push({ key: CalendarWeek.dayKey(date), weekdayName: WEEKDAY_NAMES[(date.getDay() + 6) % 7], dayNumber: dayNumber, date: date });
-        }
-        return days;
-    },
-
-    // "December 2026"
-    monthText: function (date) {
-        return date.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-    },
-
     // "21 – 27 December", or "29 December – 4 January" across two months
     rangeText: function (days) {
         const first = days[0].date;
