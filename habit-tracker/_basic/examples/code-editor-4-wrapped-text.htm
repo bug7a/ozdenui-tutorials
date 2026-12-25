@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>CodeEditor: a text with wrapped lines</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+        <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENT FILES -->
+        <script src="_basic/comp/check-box.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/select-box.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // CodeEditor as the editor of a plain text: with wrapLines: 1 a long line goes on in the next row, under one
+        // number, so the text can have any font (style.text). The boxes over it change the font, the size and the wrap.
+
+        // *** VARIABLES:
+        const EDITOR_MAX_WIDTH = 720;
+        const EDITOR_HEIGHT = 420;
+        const LINE_SPACE = 1.5; // The height of a row: this many times the size of its letters
+        const FONTS = {
+            opensans: "Open Sans",
+            "Georgia, 'Times New Roman', serif": "Georgia",
+            "ui-monospace, Menlo, Consolas, monospace": "Monospace",
+        };
+        const FONT_SIZES = [14, 16, 18, 20, 24];
+        const NOTE = [
+            "Lavandula angustifolia",
+            "",
+            "Thin leaves, silver-green on both sides. The first flowers opened on the south side of the garden, a week earlier than in the year before, and stayed open until the rain.",
+            "",
+            "For the next print, keep a little space between the flower spikes and the caption.",
+            "",
+            "Paper: warm white, 240 g",
+        ].join("\n");
+
+        let editorPlace = null;
+        let editor = null;
+        let fontFamily = "opensans";
+        let fontSize = 20;
+        let isWrapped = 1;
+
+        // First running function. (basic.js calls it when the page is ready)
+        const start = function () {
+
+            page.color = "white";
+
+            // SCROLL AREA: Page (it scrolls when the window is lower than the sample)
+            ScrollArea({ align: "center top", gap: 14, padding: [16, 28] });
+
+                createControls();
+
+                // BOX: The place of the editor
+                editorPlace = Box({ width: "100%", height: EDITOR_HEIGHT, color: "transparent", css: { maxWidth: EDITOR_MAX_WIDTH + "px" } });
+
+            endGroup();
+
+            createIn(editorPlace, function () { editor = createEditor(NOTE); });
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const createEditor = function (text) {
+            return CodeEditor({
+                styleName: "minimal",
+                height: "100%",
+                language: "text",
+                value: text,
+                wrapLines: isWrapped,
+                ariaLabel: "Note",
+                style: { text: { fontFamily: fontFamily, fontSize: fontSize, lineHeight: Math.round(fontSize * LINE_SPACE) } },
+            });
+        };
+
+        // The font is a part of the look: a new font makes the editor again with its text.
+        const refreshEditor = function () {
+            const text = editor.getValue();
+            editor.remove();
+            createIn(editorPlace, function () { editor = createEditor(text); });
+        };
+
+        // GROUP: The font, its size and the wrap
+        const createControls = function () {
+            HGroup({ width: "100%", height: "auto", align: "center center", gap: 12, wrap: 1 });
+
+                SelectBox({
+                    styleName: "minimal",
+                    width: 160,
+                    value: fontFamily,
+                    searchable: 0,
+                    ariaLabel: "Font",
+                    options: Object.keys(FONTS).map(function (family) { return { value: family, label: FONTS[family] }; }),
+                    onChange: function (self) {
+                        fontFamily = self.value;
+                        refreshEditor();
+                    },
+                });
+
+                SelectBox({
+                    styleName: "minimal",
+                    width: 100,
+                    value: fontSize,
+                    searchable: 0,
+                    ariaLabel: "Font size",
+                    options: FONT_SIZES.map(function (size) { return { value: size, label: size + " px" }; }),
+                    onChange: function (self) {
+                        fontSize = self.value;
+                        refreshEditor();
+                    },
+                });
+
+                CheckBox({
+                    styleName: "minimal",
+                    labelText: "Wrap long lines",
+                    checked: isWrapped,
+                    onChange: function (self) {
+                        isWrapped = self.checked;
+                        editor.setWrapLines(isWrapped);
+                    },
+                });
+
+            endGroup();
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>
