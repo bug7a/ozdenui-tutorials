@@ -91,6 +91,9 @@ Compare.create = function () {
             // BOX: What scrolls in a close up
             Compare.viewport = startBox(0, 0, "100%", "100%", { color: "transparent", cursor: "ew-resize" });
             Compare.viewport.elem.style.overflow = "hidden";
+            // WHY: basic.css gives every box pointer-events: none, so a mouse went through it to nothing: no drag, no
+            // double click, no wheel. The pictures and the line in it stay "none", so the mouse finds this box.
+            Compare.viewport.elem.style.pointerEvents = "auto";
 
                 // BOX: The picture: the copy, and yours over it, cut at the line
                 Compare.frame = startBox(0, 0, 100, 100, { color: "transparent" });
@@ -106,6 +109,8 @@ Compare.create = function () {
                         Icon(8, 8, 24, 24);
                         that.load(Compare.ICONS.handle);
                     endBox();
+                    // WHY auto: a press on the handle starts a drag too (it goes up to the viewport), and gives it the keyboard
+                    Compare.handle.elem.style.pointerEvents = "auto";
                     Compare.handle.elem.setAttribute("aria-label", "The line between yours and the copy");
                     Compare.handle.elem.setAttribute("aria-valuemin", "0");
                     Compare.handle.elem.setAttribute("aria-valuemax", "100");
@@ -133,8 +138,9 @@ Compare.create = function () {
     Compare.viewport.elem.addEventListener("pointercancel", Compare.onPointerUp);
     Compare.viewport.elem.addEventListener("dblclick", Compare.onDoubleClick);
     Compare.viewport.elem.addEventListener("scroll", Compare.placeHandle);
-    Compare.handle.elem.addEventListener("keydown", Compare.onHandleKey);
-    Compare.layer.elem.addEventListener("keydown", Compare.onKey);
+    // WHY the window, before the page (capture): after a click on a button the keyboard is not in the view (a Mac
+    // does not give a button the focus on a click), and Escape and the arrows must still work there
+    window.addEventListener("keydown", Compare.onKey, true);
     // WHY: the keyboard stays in the view while it is open (a dialog), as Tab would go to the table under it
     Compare.layer.elem.addEventListener("focusout", function (event) {
         if (Compare.isOpen() && event.relatedTarget && !Compare.layer.elem.contains(event.relatedTarget)) Compare.layer.elem.focus({ preventScroll: true });
@@ -363,29 +369,23 @@ Compare.onDoubleClick = function (event) {
     Compare.setCloseUp(!Compare.isCloseUp, focus);
 };
 
-Compare.onHandleKey = function (event) {
+// The keys of the view, wherever the keyboard is in it: ← → Home End move the line, ↑ ↓ the photo, Escape closes.
+// They do not go on to the page under it (Escape there stops a job, ↑ ↓ move in the table).
+Compare.onKey = function (event) {
+    if (!Compare.isOpen()) return;
     const step = event.shiftKey ? Compare.BIG_STEP : Compare.STEP;
-    const moves = {
+    const actions = {
         ArrowLeft: function () { Compare.setSplit(Compare.split - step); },
         ArrowRight: function () { Compare.setSplit(Compare.split + step); },
         Home: function () { Compare.setSplit(0); },
         End: function () { Compare.setSplit(1); },
+        ArrowUp: function () { Compare.step(-1); },
+        ArrowDown: function () { Compare.step(1); },
+        Escape: Compare.close,
     };
-    if (!moves[event.key]) return;
+    const action = actions[event.key];
+    if (!action || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     event.stopPropagation();
-    moves[event.key]();
-};
-
-Compare.onKey = function (event) {
-    if (event.key == "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        Compare.close();
-        return;
-    }
-    if (event.key == "ArrowUp" || event.key == "ArrowDown") {
-        event.preventDefault();
-        Compare.step(event.key == "ArrowUp" ? -1 : 1);
-    }
+    action();
 };

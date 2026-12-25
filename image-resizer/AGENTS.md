@@ -54,6 +54,10 @@ src-tauri/tauri.conf.json      the window, the security policy (CSP), the bundle
 src-tauri/capabilities/default.json   what the page may use: "core:default" and the permission of each plugin
 src-tauri/tests/project.rs     the tests that read the page and the Rust side together
 checks/window-check.js   the page played in its real window (src-tauri/src/check.rs runs it)
+checks/mouse-check.js    the compare view used with a real mouse in Chrome (DevTools input, the hit test of a hand):
+                         node --experimental-websocket checks/mouse-check.js. Run it after a change of compare.js.
+                         WHY: basic.css gives every box pointer-events: none; an event sent by code (dispatchEvent)
+                         reaches a box the mouse can not, and the drag once passed the window check while it did not work
 ```
 
 ## The three patterns

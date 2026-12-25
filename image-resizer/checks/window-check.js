@@ -167,6 +167,36 @@ WindowCheck.run = async function () {
     WindowCheck.expect(document.activeElement == Compare.handle.elem && Compare.handle.elem.getAttribute("role") == "slider", "the line has the keyboard (a slider)");
     Compare.handle.elem.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }));
     WindowCheck.expect(Compare.handle.elem.getAttribute("aria-valuenow") == "40", "Shift + ← moves the line: " + Compare.handle.elem.getAttribute("aria-valuenow") + "%");
+
+    // THE MOUSE: the window itself says what is under a point (elementFromPoint: the hit test of a real mouse, so
+    // pointer-events: none of basic.css counts), and the press goes to that. WHY: the drag once passed here with
+    // events sent to an object a mouse could not reach. checks/mouse-check.js drives a real mouse in Chrome.
+    const frameBox = Compare.frame.elem.getBoundingClientRect();
+    const pointAt = function (x, y) {
+        return { x: frameBox.left + frameBox.width * x, y: frameBox.top + frameBox.height * y };
+    };
+    const press = function (type, point, buttons) {
+        const target = document.elementFromPoint(point.x, point.y);
+        target.dispatchEvent(new PointerEvent(type, { clientX: point.x, clientY: point.y, button: 0, buttons: buttons, pointerId: 1, isPrimary: true, pointerType: "mouse", bubbles: true, cancelable: true }));
+        return target;
+    };
+    const hit = press("pointerdown", pointAt(0.5, 0.3), 1);
+    WindowCheck.expect(Compare.viewport.elem.contains(hit), "the mouse finds the picture under it (not through it): " + (hit && hit.className));
+    press("pointermove", pointAt(0.35, 0.3), 1);
+    press("pointermove", pointAt(0.25, 0.3), 1);
+    press("pointerup", pointAt(0.25, 0.3), 0);
+    WindowCheck.expect(Math.abs(Compare.split - 0.25) < 0.02, "a drag on the picture moves the line: " + Math.round(Compare.split * 100) + "%");
+    const handleBox = Compare.handle.elem.getBoundingClientRect();
+    const handleHit = document.elementFromPoint(handleBox.left + handleBox.width / 2, handleBox.top + handleBox.height / 2);
+    WindowCheck.expect(Compare.handle.elem.contains(handleHit), "the mouse finds the handle of the line");
+    const doubleAt = pointAt(0.6, 0.5);
+    document.elementFromPoint(doubleAt.x, doubleAt.y).dispatchEvent(new MouseEvent("dblclick", { clientX: doubleAt.x, clientY: doubleAt.y, bubbles: true }));
+    WindowCheck.expect(Compare.isCloseUp == 1, "a double click on the picture shows a close up");
+    const stageBox = Compare.stage.elem.getBoundingClientRect();
+    const wheelHit = document.elementFromPoint(stageBox.left + stageBox.width / 2, stageBox.top + stageBox.height / 2);
+    WindowCheck.expect(Compare.viewport.elem.contains(wheelHit) && getComputedStyle(Compare.viewport.elem).overflow == "auto", "the wheel finds the close up, and it can scroll");
+    Compare.setCloseUp(0);
+    Compare.setSplit(0.4);
     const fitWidth = Compare.frame.width;
     Compare.btnZoom.press();
     WindowCheck.expect(Compare.isCloseUp == 1 && Compare.frame.width > fitWidth, "Close up shows it larger: " + fitWidth + " → " + Compare.frame.width + " px");
