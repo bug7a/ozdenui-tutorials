@@ -8,7 +8,8 @@
 //   "copies-plan"     { job, folder, photos: [{ index, name, bytes }], others }   the photos that were found
 //   "copies-working"  { job, index }                                           a photo is being made
 //   "copies-photo"    { job, index, state, bytes, width, height, fromWidth, fromHeight, thumb, file, error }
-//                      state: "made" (a new small copy), "kept" (already small: copied as it is), "failed"
+//                      state: "made" (a new small copy), "kept" (already small: the same picture, without what it
+//                      tells about you), "failed" (error: what is wrong, in plain words; no copy is made)
 //   "copies-done"     { job, folder, made, kept, failed, bytesBefore, bytesAfter, millis, stopped, error }
 // invoke("stop_copies") stops it: the photo that is being made is finished, the others are not started.
 // invoke("compare_picture", { job, index, side }) gives the compare view of the page a photo ("original") or its copy
@@ -17,6 +18,16 @@
 // THE PHOTOS OF THE USER ARE ONLY READ. Every file this job writes is inside the new folder, which is made here
 // (create_dir: it fails when a folder of that name is there, so nothing is ever written over). A copy is written
 // under a hidden name first and gets its name when it is whole: a quit in the middle leaves no broken photo.
+//
+// A BROKEN PHOTO GETS NO COPY. A JPEG that stops in its middle (a download that did not end) is read without an
+// error, its missing part gray, and its copy went out as a good one: whole_file() looks at the end of every photo
+// before its picture is read. An empty file, a web page saved under the name of a photo, a damaged picture: each is
+// said in plain words (the texts at "A PHOTO THAT IS WHOLE").
+//
+// WHAT A PHOTO TELLS ABOUT YOU STAYS AT HOME. A new copy has none of it (encode). A photo that is already small keeps
+// its picture as it is (no new JPEG, no loss), and leaves out the rest: the place (GPS), the name of the owner, the
+// serial number, the dates, the camera, the texts, the small pictures and what comes after its end
+// (untouched_copy). Its color profile and the way it is turned stay, so it looks the same.
 //
 // Started Date: December 2026
 
@@ -30,6 +41,7 @@ use image::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -638,39 +650,47 @@ fn make_copy(photo: &Photo, target: &Target) -> PhotoEvent {
 }
 
 fn try_make_copy(photo: &Photo, target: &Target, event: &mut PhotoEvent) -> Result<(), String> {
+    // A broken photo says what is wrong, and gets no copy (WHY first: a cut JPEG is read with a gray rest)
+    let file = whole_file(&photo.source)?;
     let (picture, icc) = read_photo(&photo.source)?;
     let (width, height) = picture.dimensions();
     let (new_width, new_height) = fit(width, height, target.max_width, target.max_height);
     event.from_width = width;
     event.from_height = height;
+    let is_same_size = (new_width, new_height) == (width, height);
 
     let small = shrink(picture, target.max_width, target.max_height);
     let keeps_transparency = has_transparency(&small);
     let encoded = encode(&small, keeps_transparency, target.quality, icc.as_deref())?;
 
-    let is_same_size = (new_width, new_height) == (width, height);
-    if is_same_size && encoded.len() as u64 >= photo.bytes {
-        // Already small: a new copy would be bigger, so the photo is copied as it is
-        let copy = with_extension(&photo.copy_stem, &extension_of(&photo.source));
-        write_whole(
-            &copy,
-            &fs::read(&photo.source).map_err(|error| error.to_string())?,
-        )?;
-        event.state = "kept";
-        event.bytes = photo.bytes;
-        event.file = file_name_of(&copy);
-        event.copy_path = Some(copy);
-    } else {
-        let copy = with_extension(
-            &photo.copy_stem,
-            if keeps_transparency { "png" } else { "jpg" },
-        );
-        write_whole(&copy, &encoded)?;
-        event.state = "made";
-        event.bytes = encoded.len() as u64;
-        event.file = file_name_of(&copy);
-        event.copy_path = Some(copy);
-    }
+    // Already small: when a new copy would not be smaller, the photo itself, without what it tells about you.
+    // WHY not HEIC: what it carries can not be left out of it here; its copy is a new JPEG.
+    let is_heic = HEIC_EXTENSIONS.contains(&extension_of(&photo.source).as_str());
+    let can_keep = is_same_size && !is_heic;
+    let untouched = can_keep.then(|| untouched_copy(&file)).flatten();
+    let kept = match untouched {
+        Some(bytes) if encoded.len() >= bytes.len() => Some((bytes, extension_of(&photo.source))),
+        // WHY a PNG: a kind of file whose data can not be left out (TIFF) keeps its pixels as they are in a PNG
+        None if can_keep && encoded.len() >= file.len() => {
+            let lossless = encode(&small, true, target.quality, icc.as_deref())?;
+            Some((lossless, "png".to_string()))
+        }
+        _ => None,
+    };
+    let (bytes, extension, state) = match kept {
+        Some((bytes, extension)) => (bytes, extension, "kept"),
+        None => {
+            let extension = if keeps_transparency { "png" } else { "jpg" };
+            (encoded, extension.to_string(), "made")
+        }
+    };
+
+    let copy = with_extension(&photo.copy_stem, &extension);
+    write_whole(&copy, &bytes)?;
+    event.state = state;
+    event.bytes = bytes.len() as u64;
+    event.file = file_name_of(&copy);
+    event.copy_path = Some(copy);
     event.width = new_width;
     event.height = new_height;
     event.thumb = thumb_of(&small, keeps_transparency);
@@ -718,12 +738,12 @@ pub(crate) fn read_photo(path: &Path) -> Result<(DynamicImage, Option<Vec<u8>>),
     if HEIC_EXTENSIONS.contains(&extension_of(path).as_str()) {
         return read_heic(path);
     }
-    let text = |error: image::ImageError| error.to_string();
-    let reader = ImageReader::open(path).map_err(|error| error.to_string())?;
+    let text = |error: image::ImageError| plain_image_error(error, path);
+    let reader = ImageReader::open(path).map_err(|error| plain_io_error(&error))?;
     // WHY guessed: a photo whose extension is not its kind (a PNG named .jpg) is still read
     let mut decoder = reader
         .with_guessed_format()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| plain_io_error(&error))?
         .into_decoder()
         .map_err(text)?;
     let orientation = decoder.orientation().map_err(text)?;
@@ -747,10 +767,14 @@ fn read_heic(path: &Path) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
         .arg(&temporary)
         .output()
         .map_err(|error| format!("sips: {error}"))?;
+    const UNREADABLE: &str = concat!(
+        "The picture in this HEIC photo could not be read: ",
+        "it may be damaged, or not downloaded or copied to the end."
+    );
     let result = if output.status.success() {
         read_photo(&temporary)
     } else {
-        Err("This HEIC photo could not be read".to_string())
+        Err(UNREADABLE.to_string())
     };
     let _ = fs::remove_file(&temporary);
     result
@@ -831,6 +855,446 @@ fn thumb_of(picture: &DynamicImage, as_png: bool) -> String {
         "data:image/{kind};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     )
+}
+
+// *** A PHOTO THAT IS WHOLE: what is wrong with a file, in the words of a person (the page shows them in its row)
+
+const EMPTY_FILE: &str = concat!(
+    "This file is empty (0 bytes): there is no picture in it. ",
+    "It may not have been downloaded or copied to the end."
+);
+const WEB_PAGE: &str = concat!(
+    "This is a web page saved under the name of a photo, not a photo. ",
+    "Open the page in a browser and save the photo itself (right click on it: Save Image As)."
+);
+const TEXT_FILE: &str = "This is a text file under the name of a photo, not a photo.";
+const CUT_FILE: &str = concat!(
+    "Only a part of this photo is here: the file stops before the end of its picture. ",
+    "It was not downloaded or copied to the end: get it again. No copy was made of it."
+);
+const DAMAGED_FILE: &str = concat!(
+    "The picture in this file is damaged and can not be read. ",
+    "If it looks broken in Preview too, get the photo again."
+);
+const TOO_BIG: &str =
+    "This photo is too big to open: it has more pixels than the app can hold in memory.";
+const GONE_FILE: &str =
+    "This file is not there any more: it was moved or deleted after it was dropped.";
+const NOT_ALLOWED: &str =
+    "The app may not read this file: the computer does not allow it (its permissions).";
+
+/// What a file is, by its first bytes (not by its name)
+enum Kind {
+    Jpeg,
+    Png,
+    Webp,
+    Bmp,
+    Other,
+}
+
+/// Where a file ends: after its end marker (At), or it stops before it (Cut), or it is not what its kind is (Damaged)
+enum Ending {
+    At(usize),
+    Cut,
+    Damaged,
+}
+
+fn kind_of(bytes: &[u8]) -> Kind {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Kind::Jpeg
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Kind::Png
+    } else if bytes.len() >= 12 && bytes[..4] == *b"RIFF" && bytes[8..12] == *b"WEBP" {
+        Kind::Webp
+    } else if bytes.starts_with(b"BM") {
+        Kind::Bmp
+    } else {
+        Kind::Other
+    }
+}
+
+/// The bytes of a photo when it is one and it is whole; else what is wrong with it, in plain words.
+/// WHY before its picture is read: a JPEG that stops in its middle is read without an error, the rest of it gray.
+fn whole_file(path: &Path) -> Result<Vec<u8>, String> {
+    let bytes = fs::read(path).map_err(|error| plain_io_error(&error))?;
+    if bytes.is_empty() {
+        return Err(EMPTY_FILE.to_string());
+    }
+    if let Some(reason) = text_in_place_of_a_photo(&bytes) {
+        return Err(reason.to_string());
+    }
+    let ending = match kind_of(&bytes) {
+        Kind::Jpeg => jpeg_ending(&bytes),
+        Kind::Png => png_ending(&bytes),
+        Kind::Webp => webp_ending(&bytes),
+        // (a BMP, a TIFF, a HEIC: the reader of their picture says when they are broken)
+        Kind::Bmp | Kind::Other => return Ok(bytes),
+    };
+    match ending {
+        Ending::At(_) => Ok(bytes),
+        Ending::Cut => Err(CUT_FILE.to_string()),
+        Ending::Damaged => Err(DAMAGED_FILE.to_string()),
+    }
+}
+
+/// A web page or another text saved under the name of a photo (a download that went wrong saves the page)
+fn text_in_place_of_a_photo(bytes: &[u8]) -> Option<&'static str> {
+    let start = &bytes[..bytes.len().min(512)];
+    let lower = String::from_utf8_lossy(start).to_lowercase();
+    let text = lower.trim_start_matches('\u{feff}').trim_start();
+    let page_starts = ["<!doctype html", "<html", "<head", "<body", "<!--"];
+    if page_starts.iter().any(|start| text.starts_with(start)) {
+        return Some(WEB_PAGE);
+    }
+    if text.starts_with('<') || text.starts_with('{') {
+        return Some(TEXT_FILE);
+    }
+    None
+}
+
+fn be32(bytes: &[u8], at: usize) -> usize {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize
+}
+
+fn le32(bytes: &[u8], at: usize) -> usize {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize
+}
+
+/// The end of a JPEG: its segments are walked by their lengths, its picture (each scan) to the marker after it.
+/// WHY by the segments: the small picture in the EXIF of a camera has an end marker of its own.
+fn jpeg_ending(bytes: &[u8]) -> Ending {
+    let mut at = 2;
+    loop {
+        // (0xFF can be there more than once before a marker)
+        while at + 1 < bytes.len() && bytes[at] == 0xFF && bytes[at + 1] == 0xFF {
+            at += 1;
+        }
+        if at + 1 >= bytes.len() {
+            return Ending::Cut;
+        }
+        // WHY on: some photos have a few stray bytes between their segments, and every reader steps over them
+        if bytes[at] != 0xFF {
+            at += 1;
+            continue;
+        }
+        let marker = bytes[at + 1];
+        at += 2;
+        if marker == 0xD9 {
+            return Ending::At(at);
+        }
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+            continue;
+        }
+        if at + 2 > bytes.len() {
+            return Ending::Cut;
+        }
+        let length = u16::from_be_bytes([bytes[at], bytes[at + 1]]) as usize;
+        if length < 2 {
+            return Ending::Damaged;
+        }
+        at += length;
+        if at > bytes.len() {
+            return Ending::Cut;
+        }
+        if marker != 0xDA {
+            continue;
+        }
+        // The picture: its bytes go on to the next marker (0xFF 0x00 is a byte of it, 0xFF 0xD0 - 0xD7 a restart)
+        loop {
+            if at + 1 >= bytes.len() {
+                return Ending::Cut;
+            }
+            if bytes[at] == 0xFF {
+                let next = bytes[at + 1];
+                if next == 0x00 || (0xD0..=0xD7).contains(&next) {
+                    at += 2;
+                    continue;
+                }
+                if next != 0xFF {
+                    break;
+                }
+            }
+            at += 1;
+        }
+    }
+}
+
+/// The end of a PNG: its chunks to the last one (IEND)
+fn png_ending(bytes: &[u8]) -> Ending {
+    let mut at = 8;
+    loop {
+        if at + 8 > bytes.len() {
+            return Ending::Cut;
+        }
+        let end = at + 12 + be32(bytes, at);
+        if end > bytes.len() {
+            return Ending::Cut;
+        }
+        if bytes[at + 4..at + 8] == *b"IEND" {
+            return Ending::At(end);
+        }
+        at = end;
+    }
+}
+
+/// The end of a WebP: the size written at its start
+fn webp_ending(bytes: &[u8]) -> Ending {
+    let size = le32(bytes, 4);
+    if size < 4 {
+        return Ending::Damaged;
+    }
+    if 8 + size > bytes.len() {
+        Ending::Cut
+    } else {
+        Ending::At(8 + size)
+    }
+}
+
+fn plain_io_error(error: &std::io::Error) -> String {
+    match error.kind() {
+        ErrorKind::NotFound => GONE_FILE.to_string(),
+        ErrorKind::PermissionDenied => NOT_ALLOWED.to_string(),
+        ErrorKind::UnexpectedEof => CUT_FILE.to_string(),
+        _ => format!("This file could not be read from the disk ({error})."),
+    }
+}
+
+/// An error of the reader of the picture, in plain words
+fn plain_image_error(error: image::ImageError, path: &Path) -> String {
+    match error {
+        image::ImageError::Unsupported(_) => format!(
+            "This file is not a photo the app can read, though its name ends with .{}.",
+            extension_of(path)
+        ),
+        image::ImageError::Limits(_) => TOO_BIG.to_string(),
+        image::ImageError::IoError(error) => plain_io_error(&error),
+        _ => DAMAGED_FILE.to_string(),
+    }
+}
+
+// *** A PHOTO THAT IS ALREADY SMALL: the same picture, without what it tells about you
+
+/// The chunks a PNG needs to look the same; the others (its texts, its EXIF, its time) are left out
+const PNG_KEPT: &str =
+    "IHDR PLTE IDAT IEND tRNS gAMA cHRM sRGB iCCP sBIT pHYs bKGD cICP mDCv cLLi acTL fcTL fdAT";
+
+/// The photo with the bytes of its picture as they are (no new JPEG: nothing is lost), and nothing of what it tells
+/// about you: no place (GPS), no name, no serial number, no dates, no camera, no texts, no small pictures, nothing
+/// after its end. What it needs to look the same stays: its color profile, and the way it is turned (a new EXIF with
+/// only that in it). None: a kind of file this is not done for (TIFF, HEIC), or a copy that would not look the same.
+fn untouched_copy(bytes: &[u8]) -> Option<Vec<u8>> {
+    let copy = match kind_of(bytes) {
+        Kind::Jpeg => jpeg_untouched(bytes)?,
+        Kind::Png => png_untouched(bytes)?,
+        Kind::Webp => webp_untouched(bytes)?,
+        // WHY as it is: a BMP holds its pixels, and nothing about a person
+        Kind::Bmp => bytes.to_vec(),
+        Kind::Other => return None,
+    };
+    // WHY: a copy that does not read back in the same size is not given out (the photo gets a new copy then)
+    let original = image::load_from_memory(bytes).ok()?;
+    let again = image::load_from_memory(&copy).ok()?;
+    (again.dimensions() == original.dimensions()).then_some(copy)
+}
+
+/// The orientation (1 - 8) in the TIFF data of an EXIF, when it is there
+fn orientation_in(tiff: &[u8]) -> Option<u16> {
+    let is_little = match tiff.get(0..2)? {
+        [b'I', b'I'] => true,
+        [b'M', b'M'] => false,
+        _ => return None,
+    };
+    let read16 = |at: usize| -> Option<u16> {
+        let pair = tiff.get(at..at + 2)?;
+        let pair = [pair[0], pair[1]];
+        if is_little {
+            Some(u16::from_le_bytes(pair))
+        } else {
+            Some(u16::from_be_bytes(pair))
+        }
+    };
+    let read32 = |at: usize| -> Option<usize> {
+        let four = tiff.get(at..at + 4)?;
+        let four = [four[0], four[1], four[2], four[3]];
+        let value = if is_little {
+            u32::from_le_bytes(four)
+        } else {
+            u32::from_be_bytes(four)
+        };
+        Some(value as usize)
+    };
+    let directory = read32(4)?;
+    let count = read16(directory)? as usize;
+    for index in 0..count {
+        let entry = directory + 2 + index * 12;
+        if read16(entry)? == 0x0112 {
+            return read16(entry + 8).filter(|value| (1..=8).contains(value));
+        }
+    }
+    None
+}
+
+/// An EXIF with the orientation in it and nothing else (TIFF, big endian: one directory of one entry)
+fn orientation_tiff(orientation: u16) -> Vec<u8> {
+    // (the header: big endian, the directory at 8; the directory: 1 entry)
+    let mut tiff = b"MM\x00\x2a\x00\x00\x00\x08\x00\x01".to_vec();
+    // (the entry: 0x0112 the orientation, a SHORT, 1 of it)
+    tiff.extend_from_slice(&[0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01]);
+    tiff.extend_from_slice(&orientation.to_be_bytes());
+    // (the rest of the value, and no next directory)
+    tiff.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+    tiff
+}
+
+/// A JPEG: its tables, its frame and its picture as they are; JFIF, the color profile (ICC) and the color transform
+/// of Adobe stay. EXIF, XMP, IPTC, the notes of the camera (APP3 - APP15), comments and what is after its end go.
+fn jpeg_untouched(bytes: &[u8]) -> Option<Vec<u8>> {
+    let Ending::At(end) = jpeg_ending(bytes) else {
+        return None;
+    };
+    let mut head = Vec::new();
+    let mut jfif = None;
+    let mut orientation = None;
+    let mut at = 2;
+    let scan = loop {
+        while at + 1 < end && bytes[at] == 0xFF && bytes[at + 1] == 0xFF {
+            at += 1;
+        }
+        if at + 4 > end || bytes[at] != 0xFF {
+            return None;
+        }
+        let marker = bytes[at + 1];
+        if marker == 0xDA {
+            break at;
+        }
+        if marker == 0xD9 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            return None;
+        }
+        let length = u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]) as usize;
+        if length < 2 {
+            return None;
+        }
+        let segment = bytes.get(at..at + 2 + length)?;
+        let data = &segment[4..];
+        match marker {
+            0xE0 if data.starts_with(b"JFIF\0") => jfif = Some(segment),
+            0xE1 if data.starts_with(b"Exif\0\0") => orientation = orientation_in(&data[6..]),
+            0xE2 if data.starts_with(b"ICC_PROFILE\0") => head.extend_from_slice(segment),
+            0xEE if data.starts_with(b"Adobe") => head.extend_from_slice(segment),
+            // What the photo tells: left out
+            0xE0..=0xEF | 0xFE => {}
+            // The tables and the frame: the picture needs them
+            _ => head.extend_from_slice(segment),
+        }
+        at += 2 + length;
+    };
+
+    let mut copy = vec![0xFF, 0xD8];
+    if let Some(segment) = jfif {
+        copy.extend_from_slice(segment);
+    }
+    if let Some(turned) = orientation.filter(|value| *value != 1) {
+        let mut data = b"Exif\0\0".to_vec();
+        data.extend_from_slice(&orientation_tiff(turned));
+        copy.extend_from_slice(&[0xFF, 0xE1]);
+        copy.extend_from_slice(&((data.len() + 2) as u16).to_be_bytes());
+        copy.extend_from_slice(&data);
+    }
+    copy.extend_from_slice(&head);
+    // The picture as it is, to its end marker; what comes after it (a second picture, a video) is left out
+    copy.extend_from_slice(&bytes[scan..end]);
+    Some(copy)
+}
+
+/// A PNG: the chunks of PNG_KEPT as they are; an eXIf only with the way it is turned, when it is turned
+fn png_untouched(bytes: &[u8]) -> Option<Vec<u8>> {
+    let Ending::At(end) = png_ending(bytes) else {
+        return None;
+    };
+    let mut copy = bytes[..8].to_vec();
+    let mut orientation = None;
+    let mut is_turn_written = false;
+    let mut at = 8;
+    while at < end {
+        let length = be32(bytes, at);
+        let kind = &bytes[at + 4..at + 8];
+        if kind == b"eXIf" {
+            orientation = orientation_in(&bytes[at + 8..at + 8 + length]);
+        }
+        // WHY before the first IDAT: the place of an eXIf (and an eXIf comes before the picture)
+        if kind == b"IDAT" && !is_turn_written {
+            is_turn_written = true;
+            if let Some(turned) = orientation.filter(|value| *value != 1) {
+                copy.extend_from_slice(&png_chunk(b"eXIf", &orientation_tiff(turned)));
+            }
+        }
+        if PNG_KEPT.split(' ').any(|name| name.as_bytes() == kind) {
+            copy.extend_from_slice(&bytes[at..at + 12 + length]);
+        }
+        at += 12 + length;
+    }
+    Some(copy)
+}
+
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
+    chunk.extend_from_slice(kind);
+    chunk.extend_from_slice(data);
+    let crc = crc32(&chunk[4..]);
+    chunk.extend_from_slice(&crc.to_be_bytes());
+    chunk
+}
+
+/// The CRC of a PNG chunk (of its kind and its data)
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+/// A WebP: its EXIF and XMP chunks go, and their flags in its header. A WebP turned by its EXIF: None (a new copy,
+/// turned in its pixels), as a browser does not read the way it is turned.
+fn webp_untouched(bytes: &[u8]) -> Option<Vec<u8>> {
+    let Ending::At(end) = webp_ending(bytes) else {
+        return None;
+    };
+    let mut copy = b"RIFF\0\0\0\0WEBP".to_vec();
+    let mut at = 12;
+    while at + 8 <= end {
+        let size = le32(bytes, at + 4);
+        if at + 8 + size > end {
+            return None;
+        }
+        let chunk_end = (at + 8 + size + (size & 1)).min(end);
+        let chunk = &bytes[at..chunk_end];
+        let kind = &bytes[at..at + 4];
+        if kind == b"EXIF" {
+            let data = &bytes[at + 8..at + 8 + size];
+            let tiff = data.strip_prefix(b"Exif\0\0").unwrap_or(data);
+            if orientation_in(tiff).is_some_and(|value| value != 1) {
+                return None;
+            }
+        } else if kind == b"VP8X" {
+            let mut header = chunk.to_vec();
+            // (the flags of EXIF and XMP: there are none in the copy)
+            if header.len() > 8 {
+                header[8] &= !(0x08 | 0x04);
+            }
+            copy.extend_from_slice(&header);
+        } else if kind != b"XMP " {
+            copy.extend_from_slice(chunk);
+        }
+        at = chunk_end;
+    }
+    let size = (copy.len() - 8) as u32;
+    copy[4..8].copy_from_slice(&size.to_le_bytes());
+    Some(copy)
 }
 
 #[cfg(test)]
@@ -1078,6 +1542,122 @@ mod tests {
         assert_eq!(copies.pair_of(7, 0), Ok((shots.join("big.jpg"), big_copy)));
         assert!(copies.pair_of(8, 0).is_err() && copies.pair_of(7, 5).is_err());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A JPEG as a camera writes it: an EXIF with the way it is turned and the name of its owner, a comment with a
+    /// place and a serial number, and bytes after its end. Its picture is of quality 40, so a new copy is bigger.
+    fn photo_with_secrets(path: &Path, orientation: u16) -> Vec<u8> {
+        let picture = RgbImage::from_fn(640, 480, |x, y| Rgb([x as u8, y as u8, 90]));
+        let mut plain = Vec::new();
+        JpegEncoder::new_with_quality(&mut plain, 40)
+            .write_image(picture.as_raw(), 640, 480, ExtendedColorType::Rgb8)
+            .unwrap();
+        // IFD0: the orientation, and the artist "Sam Sample" (11 letters, at 38: after the directory)
+        let mut tiff = b"MM\x00\x2a\x00\x00\x00\x08\x00\x02".to_vec();
+        tiff.extend_from_slice(&[0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01]);
+        tiff.extend_from_slice(&orientation.to_be_bytes());
+        tiff.extend_from_slice(&[0, 0]);
+        tiff.extend_from_slice(&[0x01, 0x3B, 0x00, 0x02, 0x00, 0x00, 0x00, 0x0B]);
+        tiff.extend_from_slice(&[0x00, 0x00, 0x00, 0x26, 0, 0, 0, 0]);
+        tiff.extend_from_slice(b"Sam Sample\0");
+        let comment = b"GPS 30 26 12 S, serial PC-000123";
+        let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        bytes.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+        bytes.extend_from_slice(b"Exif\0\0");
+        bytes.extend_from_slice(&tiff);
+        bytes.extend_from_slice(&[0xFF, 0xFE]);
+        bytes.extend_from_slice(&((comment.len() + 2) as u16).to_be_bytes());
+        bytes.extend_from_slice(comment);
+        bytes.extend_from_slice(&plain[2..]);
+        bytes.extend_from_slice(b"after the end: a second picture");
+        fs::write(path, &bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn a_small_photo_keeps_its_picture_and_leaves_what_it_tells_about_you_at_home() {
+        let root = test_folder("secrets");
+        let shots = root.join("Shots");
+        fs::create_dir_all(&shots).unwrap();
+        let original = photo_with_secrets(&shots.join("small.jpg"), 6);
+
+        let (plan, events, _) = run(&[shots.join("small.jpg")], &email());
+
+        assert_eq!(events[0].error, None);
+        assert_eq!(events[0].state, "kept");
+        // Turned by the camera: 640 x 480 in the file, 480 x 640 as it is seen
+        assert_eq!((events[0].width, events[0].height), (480, 640));
+        let copy = fs::read(plan.folder.join("small.jpg")).unwrap();
+        let text = String::from_utf8_lossy(&copy);
+        for secret in ["Sam Sample", "GPS 30 26 12", "PC-000123", "after the end"] {
+            assert!(!text.contains(secret), "the copy still tells: {secret}");
+        }
+        // The picture is the same, pixel for pixel (no new JPEG), and it is still turned
+        let pixels = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().to_rgb8();
+        assert!(
+            pixels(&copy) == pixels(&original),
+            "the picture of the copy is not the one of the photo"
+        );
+        let (seen, _) = read_photo(&plan.folder.join("small.jpg")).unwrap();
+        assert_eq!(seen.dimensions(), (480, 640));
+        assert!(fs::read(shots.join("small.jpg")).unwrap() == original, "the photo was changed");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_broken_photo_gets_no_copy_and_says_why_in_plain_words() {
+        let root = test_folder("broken");
+        let shots = root.join("Shots");
+        fs::create_dir_all(&shots).unwrap();
+        write_photo(&shots.join("whole.jpg"), 1200, 900);
+        let whole = fs::read(shots.join("whole.jpg")).unwrap();
+        fs::write(shots.join("half.jpg"), &whole[..whole.len() / 2]).unwrap();
+        let picture = RgbImage::from_pixel(300, 200, Rgb([9, 99, 199]));
+        let mut png = Vec::new();
+        picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        fs::write(shots.join("half.png"), &png[..png.len() - 20]).unwrap();
+        let page = "<!DOCTYPE html>\n<html><head><title>IMG_0412.jpg</title></head></html>";
+        fs::write(shots.join("page.jpg"), page).unwrap();
+        fs::write(shots.join("empty.jpg"), "").unwrap();
+
+        let (plan, events, done) = run(std::slice::from_ref(&shots), &email());
+
+        let error_of = |name: &str| {
+            let index = plan.photos.iter().position(|photo| photo.name == name).unwrap();
+            events[index].error.clone().unwrap_or_default()
+        };
+        assert!(error_of("half.jpg").starts_with("Only a part of this photo is here"));
+        assert!(error_of("half.png").starts_with("Only a part of this photo is here"));
+        assert!(error_of("page.jpg").starts_with("This is a web page"));
+        assert!(error_of("empty.jpg").starts_with("This file is empty"));
+        assert_eq!(error_of("whole.jpg"), "");
+        assert_eq!(done.failed, 4);
+        // Only the whole photo has a copy: nothing broken goes out
+        let copies: Vec<String> = fs::read_dir(&plan.folder)
+            .unwrap()
+            .flatten()
+            .map(|item| item.file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(copies, ["whole.jpg"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_small_png_leaves_its_texts_at_home() {
+        let pixels = RgbaImage::from_pixel(64, 48, Rgba([10, 200, 30, 128]));
+        let mut png = Vec::new();
+        pixels.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        // A text after the header, as a phone or an editor writes it (the header ends at 33)
+        let mut with_text = png[..33].to_vec();
+        with_text.extend_from_slice(&png_chunk(b"tEXt", b"Author\0Sam Sample"));
+        with_text.extend_from_slice(&png[33..]);
+        assert!(matches!(png_ending(&with_text), Ending::At(_)), "the test PNG is not whole");
+
+        let copy = untouched_copy(&with_text).unwrap();
+
+        assert!(!String::from_utf8_lossy(&copy).contains("Sam Sample"));
+        let pixels_of = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().to_rgba8();
+        assert!(pixels_of(&copy) == pixels);
     }
 
     #[test]
