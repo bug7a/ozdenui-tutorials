@@ -11,7 +11,7 @@ const App = {
 
 const MAX_BOARD_WIDTH = "520px";
 const SIDE_WIDTH = 104;
-const TIME_TILE_WIDTH = 84;
+const TIME_TILE_WIDTH = 96; // WHY 96: "11:45 am" fits, and three buttons stand in a row at 360 px
 const FOCUS_DELAY = 50;
 
 // *** DATES AND TIMES:
@@ -27,6 +27,14 @@ App.dateOf = function (dayKey) {
 
 App.timeText = function (minuteOfDay) {
     return basic.twoDigitFormat(Math.floor(minuteOfDay / 60)) + ":" + basic.twoDigitFormat(minuteOfDay % 60);
+};
+
+// 945 -> "3:45 pm", as the board writes the hours (the keys of the times stay "15:45")
+App.clockText = function (minuteOfDay) {
+    const hour = Math.floor(minuteOfDay / 60);
+    const hourOnClock = (hour % 12 === 0) ? 12 : hour % 12;
+    const halfOfDay = (hour < 12) ? "am" : "pm";
+    return hourOnClock + ":" + basic.twoDigitFormat(minuteOfDay % 60) + " " + halfOfDay;
 };
 
 // "09:15" -> 555
@@ -59,20 +67,28 @@ App.isClosedDay = function (date) {
 // The start times (minutes of the day) where the whole service fits on that day: a start every 15 minutes, and the
 // service ends before the next customer, before lunch and before closing (Bookings.isStartFree).
 App.getFreeTimes = function (date, serviceMinutes) {
+    const dayKey = App.dayKeyOf(date);
+    return App.getOpenStarts(date, serviceMinutes).filter(function (minute) {
+        return Bookings.isStartFree(dayKey, minute, serviceMinutes);
+    });
+};
+
+// The starts of the day that are not over yet and where the service fits in the hours, before any booking is
+// counted. WHY: a part of the day with none of them is over (or too short), not fully booked.
+App.getOpenStarts = function (date, serviceMinutes) {
     if (App.isClosedDay(date)) return [];
 
-    const dayKey = App.dayKeyOf(date);
     const now = new Date();
-    const isToday = dayKey === App.dayKeyOf(now);
+    const isToday = App.dayKeyOf(date) === App.dayKeyOf(now);
     const earliest = now.getHours() * 60 + now.getMinutes() + Shop.minimumNoticeMinutes;
 
-    const times = [];
+    const starts = [];
     for (let minute = Shop.openHour * 60; minute < Shop.closeHour * 60; minute += Shop.slotMinutes) {
         if (isToday && minute < earliest) continue;
-        if (!Bookings.isStartFree(dayKey, minute, serviceMinutes)) continue;
-        times.push(minute);
+        if (!Bookings.fitsInOpenHours(minute, serviceMinutes)) continue;
+        starts.push(minute);
     }
-    return times;
+    return starts;
 };
 
 App.isMorning = function (minute) {
@@ -95,7 +111,7 @@ App.chosenSoFarText = function () {
     const service = App.getService();
     if (service) parts.push(service.text);
     if (App.booking.dayKey) parts.push(App.shortDayText(App.dateOf(App.booking.dayKey)));
-    if (App.booking.timeKey) parts.push(App.booking.timeKey);
+    if (App.booking.timeKey) parts.push(App.clockText(App.minuteOf(App.booking.timeKey)));
     return parts.join(" · ");
 };
 
@@ -238,26 +254,40 @@ App.refreshTimes = function () {
 
     App.timeList.setItems(items);
     App.timeList.setSelected(App.booking.timeKey ? [App.booking.timeKey] : [], 1);
-    App.paintFullParts(freeTimes);
+    App.paintFullParts(App.getOpenStarts(date, App.getService().minutes), freeTimes);
     App.lblTimeChosen.plainText = App.chosenSoFarText();
 };
 
 // WHY: a part of the day with no free time has no title in the list (the list hides an empty section), so
 //     a line under it says so: else the customer may think the shop is closed then.
-App.paintFullParts = function (freeTimes) {
-    const hasMorning = freeTimes.some(App.isMorning);
-    const hasAfternoon = freeTimes.some(function (minute) { return !App.isMorning(minute); });
-    let text = "";
-    if (hasMorning && !hasAfternoon) text = "The afternoon is fully booked.";
-    if (!hasMorning && hasAfternoon) text = "The morning is fully booked.";
+//     A part that is over (the morning at 2 pm) gets no line: it is not booked.
+App.paintFullParts = function (openStarts, freeTimes) {
+    const text = App.fullPartsText(openStarts, freeTimes);
     App.lblFullParts.text = text;
     App.lblFullParts.visible = (text !== "") ? 1 : 0;
 };
 
+App.isAfternoon = function (minute) {
+    return !App.isMorning(minute);
+};
+
+// A part is fully booked when it still had starts, and the bookings took all of them.
+// WHY "" with no free time at all: the list says it already (its emptyText).
+App.fullPartsText = function (openStarts, freeTimes) {
+    if (freeTimes.length === 0) return "";
+    const isFull = function (isInPart) {
+        return openStarts.some(isInPart) && !freeTimes.some(isInPart);
+    };
+    const isMorningFull = isFull(App.isMorning);
+    const isAfternoonFull = isFull(App.isAfternoon);
+    if (isMorningFull) return "The morning is fully booked.";
+    if (isAfternoonFull) return "The afternoon is fully booked.";
+    return "";
+};
+
 App.timeItems = function (minutes) {
     return minutes.map(function (minute) {
-        const text = App.timeText(minute);
-        return { key: text, text: text };
+        return { key: App.timeText(minute), text: App.clockText(minute) };
     });
 };
 
@@ -283,7 +313,7 @@ App.refreshSummary = function () {
     App.lblDoneHint.plainText = "See you soon, " + App.booking.name + ".";
     App.summary.service.plainText = service.text;
     App.summary.day.plainText = App.longDayText(App.dateOf(App.booking.dayKey));
-    App.summary.time.plainText = App.booking.timeKey + " (" + service.minutes + " min)";
+    App.summary.time.plainText = App.clockText(App.minuteOf(App.booking.timeKey)) + " (" + service.minutes + " min)";
     App.summary.price.plainText = App.priceText(service);
     App.summary.name.plainText = App.booking.name;
     App.summary.phone.plainText = App.booking.phone;
@@ -414,9 +444,9 @@ App.createTimeScreen = function () {
             height: "auto",
             ariaLabel: "Times",
             emptyText: "No free times left on this day. Go back and choose another day.",
-            style: { tile: { width: TIME_TILE_WIDTH, fitRow: 1, padding: [8, 14] }, check: { visible: 0 } },
+            style: Look.timeButtonStyle(TIME_TILE_WIDTH),
             createItemView: function (item) {
-                Look.serifText({ plainText: item.text, width: "100%", textAlign: "center", fontSize: 19, bold: 1 });
+                Look.serifText({ plainText: item.text, width: "100%", textAlign: "center", fontSize: 17, bold: 1, css: { whiteSpace: "nowrap" } });
             },
             createSectionView: App.createTimeSection,
             onItemClick: function (self, item) { App.chooseTime(item.key); },
@@ -580,7 +610,25 @@ App.testTimeRules = function () {
     const saturdays = countByWeekDay[SATURDAY] / 2;
     const otherDays = (countByWeekDay[2] + countByWeekDay[3] + countByWeekDay[4] + countByWeekDay[5]) / 8;
     if (!(saturdays > otherDays)) problems.push("Saturday is not busier");
+    App.testClockAndParts(problems);
     return { problems: problems, saturdayAverage: saturdays, otherAverage: otherDays };
+};
+
+App.testClockAndParts = function (problems) {
+    const expect = function (value, wanted, name) {
+        if (value !== wanted) problems.push(name + ": \"" + value + "\" not \"" + wanted + "\"");
+    };
+    expect(App.clockText(9 * 60), "9:00 am", "9 in the morning");
+    expect(App.clockText(11 * 60 + 45), "11:45 am", "11:45");
+    expect(App.clockText(12 * 60 + 15), "12:15 pm", "noon");
+    expect(App.clockText(15 * 60 + 45), "3:45 pm", "15:45");
+    const morning = [600, 615];
+    const afternoon = [900, 915];
+    expect(App.fullPartsText(afternoon, afternoon), "", "2 pm: the morning is over");
+    expect(App.fullPartsText(afternoon, []), "", "the whole rest of the day is booked (the list says it)");
+    expect(App.fullPartsText(morning.concat(afternoon), afternoon), "The morning is fully booked.", "a booked morning");
+    expect(App.fullPartsText(morning.concat(afternoon), morning), "The afternoon is fully booked.", "a booked afternoon");
+    expect(App.fullPartsText(morning, morning), "", "no afternoon start fits");
 };
 
 App.testSampleBookings = function (dayKey, bookings, problems) {
@@ -654,6 +702,10 @@ window.checkViews = {
         window.checkViews.phone();
         App.typeInto(App.phoneField, "5321234567");
         App.btnBook.elem.click();
+    },
+    backToTime: function () {
+        window.checkViews.name();
+        App.btnBack.elem.click();
     },
     backToDay: function () {
         window.checkViews.time();

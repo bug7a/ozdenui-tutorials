@@ -59,6 +59,28 @@ ItemList.styles.fern = Look.merge(ItemList.styles.dark, {
     scrollBar: { bar_color: Look.CREAM_LINE, bar_mouseOverColor: Look.CREAM },
 });
 
+// The tiles of the times as buttons for a thumb: a cream edge and a soft ground at rest, lighter under the finger,
+// gold when chosen, a gold flash when pressed. (The tiles of an ItemList take style.row for their box.)
+const TIME_BUTTON_HEIGHT = 52;
+Look.timeButtonStyle = function (tileWidth) {
+    return {
+        tile: {
+            width: tileWidth,
+            height: TIME_BUTTON_HEIGHT,
+            fitRow: 1,
+            padding: [4, 15], // WHY 15: the line of the time stands in the middle of the 52 px
+            spacing: 10,
+            hover: { color: "rgba(241, 233, 210, 0.16)", borderColor: Look.CREAM },
+            selectedColor: "rgba(217, 164, 67, 0.3)",
+        },
+        list: { gap: 10 },
+        row: { color: "rgba(241, 233, 210, 0.07)", border: 1, borderColor: Look.CREAM_LINE, round: 6 },
+        selected: { borderColor: Look.GOLD },
+        pressed: { color: "rgba(217, 164, 67, 0.45)" },
+        check: { visible: 0 },
+    };
+};
+
 // *** TextField and PhoneField: a dark field with a cream line, gold when it is written in
 TextField.styles.fern = Object.assign({}, TextField.styles.dark, {
     inputFontSize: 18,
