@@ -5,7 +5,7 @@ A desktop app that finds what fills a disk and makes room, made with six request
 - **Its window in your browser:** https://bug7a.github.io/ozdenui-tutorials/folder-sizes/ (sample data: only the real app reads and writes files)
 - **The video:** "An AI built an app that can remove my files. Why I trust it", soon on [@js-components](https://www.youtube.com/@js-components)
 
-An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 6 requests, 105 minutes of its work. The code is as the tool left it; only this README and the license were added.
+An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 6 requests, 105 minutes of its work. The code is as the tool left it; only this README and the license were added, and by hand: the picture `images/app.png`, taken again from the finished app.
 
 ## The requests
 
