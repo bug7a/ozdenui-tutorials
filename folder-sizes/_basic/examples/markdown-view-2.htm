@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>MarkdownView 2</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+        <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENT FILES -->
+        <script src="_basic/comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/markdown-view.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/splitter.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // MarkdownView (comp/markdown-view.js) beside a CodeEditor (comp/code-editor.js): the text on the left, its page on
+        // the right. followEditor(editor): the page scrolls with the text, line by line, also where a table or a code takes
+        // more room on one side. Scroll the text, or write at its end.
+
+        // *** VARIABLES:
+        const MIN_PAGE_WIDTH = 720; // a narrower window shows the page smaller
+        const MIN_SIDE_WIDTH = 260;
+        const EDITOR_PADDING = 16;
+        const CHANGE_DELAY = 120; // ms: the page is drawn when the typing rests
+
+        const NOTE_TEXT = [
+            "# A week in the garden",
+            "",
+            "The text is on the left, its page on the right. **Scroll the text**: the page goes with it.",
+            "",
+            "## Monday",
+            "",
+            "- [x] Water the tomatoes",
+            "- [x] Tie the beans",
+            "- [ ] Buy new gloves",
+            "",
+            "## Tuesday",
+            "",
+            "| Bed | Plant | Row | Water |",
+            "|:---|:---|---:|:---|",
+            "| 1 | Tomatoes | 6 | Every day |",
+            "| 2 | Beans | 4 | Every two days |",
+            "| 3 | Mint | 2 | When it is dry |",
+            "",
+            "## Wednesday",
+            "",
+            "A long line of a text is wrapped on both sides, but not at the same words: the letters of the editor and of the page do not have the same size, so the two sides do not have the same number of rows.",
+            "",
+            "> A plant that gets too much water looks like a plant that gets too little.",
+            "",
+            "## Thursday",
+            "",
+            "The program that opens the water:",
+            "",
+            "```python",
+            "def water(bed):",
+            "    minutes = 5 if bed.is_dry else 2",
+            "    bed.open()",
+            "    wait(minutes)",
+            "    bed.close()",
+            "```",
+            "",
+            "## Friday",
+            "",
+            "1. Cut the dry leaves",
+            "2. Turn the compost",
+            "3. Write what grew",
+            "",
+            "## Saturday",
+            "",
+            "Rain, all day. *Nothing to water.*",
+            "",
+            "## Sunday",
+            "",
+            "The first tomato is red.",
+            "",
+            "---",
+            "",
+            "The end of the text is the end of the page.",
+        ].join("\n");
+
+        let editor, notePage;
+
+        // First running function. (basic.js calls it when the page is ready)
+        const start = function () {
+
+            page.color = "white";
+            page.fit(MIN_PAGE_WIDTH);
+
+            // SPLITTER: The text | its page
+            const split = Splitter({ firstSize: "50%", minFirst: MIN_SIDE_WIDTH, minSecond: MIN_SIDE_WIDTH, ariaLabel: "The widths of the text and its page" });
+
+            createIn(split.first, function () {
+                // CODE EDITOR: The text (wrapped lines in the letters of a text)
+                editor = CodeEditor({
+                    left: 0,
+                    top: 0,
+                    width: "100%",
+                    height: "100%",
+                    language: "markdown",
+                    wrapLines: 1,
+                    showLineNumbers: 0,
+                    value: NOTE_TEXT,
+                    changeDelay: CHANGE_DELAY,
+                    ariaLabel: "The text",
+                    onChange: function (self) { notePage.setMarkdownText(self.value); },
+                    style: {
+                        box: { border: 0, round: 0 },
+                        text: { fontFamily: "opensans", fontSize: 14, lineHeight: 24, paddingX: EDITOR_PADDING, paddingY: EDITOR_PADDING },
+                    },
+                });
+            });
+
+            createIn(split.second, function () {
+                // MARKDOWN VIEW: The page
+                notePage = MarkdownView({ left: 0, top: 0, width: "100%", height: "100%", markdownText: NOTE_TEXT, ariaLabel: "The page" });
+                notePage.followEditor(editor);
+            });
+
+        };
+
+        </script>
+
+    </head>
+    <body>
+        <!-- HTML content -->
+    </body>
+</html>

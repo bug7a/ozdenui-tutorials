@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Mini Graph Box</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/mini-graph-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let graphSold, graphUsers, graphCpu, graphWide;
+        let soldTotal = 1300;
+        let isPaused = 0;
+
+        const ICON_FOLDER = "_basic/assets/tutorial/";
+
+        const start = function () {
+
+            page.color = "white";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Mini Graph Box",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Live graphs
+                startCard("1. Live data (a new value every 0.5 seconds)");
+
+                    // GROUP: Graphs
+                    HGroup({ width: "100%", height: "auto", align: "left top", gap: 16, wrap: 1 });
+
+                        graphSold = MiniGraphBox({
+                            titleText: "Sold Items",
+                            valueText: "1.3K",
+                            iconFile: ICON_FOLDER + "carrot.png",
+                            barColor: "tomato",
+                            values: randomList(49, 10, 30),
+                        });
+
+                        graphUsers = MiniGraphBox({
+                            titleText: "Active Users",
+                            valueText: "248",
+                            iconFile: ICON_FOLDER + "blueberries.png",
+                            barColor: "#5B7BD5",
+                            values: randomList(20, 150, 300),
+                        });
+
+                        graphCpu = MiniGraphBox({
+                            titleText: "CPU",
+                            valueText: "42%",
+                            barColor: "#65A293",
+                            maxValue: 100, // Fixed top: 100%
+                            style: {
+                                box: { color: "white", borderColor: Black(0.15), round: 8 },
+                                bars: { barWidth: 4, gap: 2, height: 34 },
+                            },
+                        });
+
+                    endGroup();
+
+                    Label({
+                        text: "When a graph is full, the first bar is removed and the others move one step left. \"CPU\" has <b>maxValue: 100</b>.",
+                        fontSize: 13,
+                        textColor: Black(0.55),
+                    });
+
+                    smallButton("Pause", function (self) {
+                        isPaused = isPaused ? 0 : 1;
+                        self.setLabelText(isPaused ? "Continue" : "Pause");
+                    });
+
+                endCard();
+
+                // SAMPLE 2: Change from outside
+                startCard("2. Change title, text, icon and color");
+
+                    graphWide = MiniGraphBox({
+                        width: "100%", // The bar count changes with the width.
+                        titleText: "Strawberry Orders",
+                        valueText: "86",
+                        iconFile: ICON_FOLDER + "strawberry.png",
+                        barColor: "#E0457B",
+                        values: randomList(60, 5, 40),
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1 });
+
+                        smallButton("Add value", function () {
+                            const value = random(5, 40);
+                            graphWide.addValue(value);
+                            graphWide.setValueText(String(value));
+                        });
+
+                        smallButton("Add orange value", function () {
+                            graphWide.addValue(random(30, 40), "orange");
+                        });
+
+                        smallButton("Change color", function () {
+                            const colors = ["#E0457B", "#5B7BD5", "#65A293", "#8E6CC9", "#373836"];
+                            graphWide.setBarColor(colors[(colors.indexOf(graphWide.barColor) + 1) % colors.length]);
+                        });
+
+                        smallButton("Change title & icon", function () {
+                            const isOlive = graphWide.iconFile.includes("olives");
+                            graphWide.setTitleText(isOlive ? "Strawberry Orders" : "Olive Orders");
+                            graphWide.setIcon(ICON_FOLDER + (isOlive ? "strawberry.png" : "olives.png"));
+                        });
+
+                        smallButton("Hide icon", function (self) {
+                            graphWide.setIcon(graphWide.iconFile ? "" : ICON_FOLDER + "strawberry.png");
+                            self.setLabelText(graphWide.iconFile ? "Hide icon" : "Show icon");
+                        });
+
+                        smallButton("Clear", function () {
+                            graphWide.clear();
+                        });
+
+                    endGroup();
+
+                endCard();
+
+            endGroup();
+
+            setLoopTimer(500);
+
+        };
+
+        // Runs every 500 ms. (setLoopTimer)
+        const loop = function () {
+
+            if (isPaused) return;
+
+            const sold = random(10, 30);
+            soldTotal += sold;
+            graphSold.addValue(sold);
+            graphSold.setValueText((soldTotal / 1000).toFixed(1) + "K");
+
+            const users = random(150, 300);
+            graphUsers.addValue(users);
+            graphUsers.setValueText(String(users));
+
+            const cpu = random(5, 95);
+            // A value can have its own color: red when it is high.
+            graphCpu.addValue(cpu, (cpu > 80) ? "tomato" : "");
+            graphCpu.setValueText(cpu + "%");
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const randomList = function (count, min, max) {
+            const list = [];
+            for (let i = 0; i < count; i++) list.push(random(min, max));
+            return list;
+        };
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            VGroup({
+                width: 700,
+                height: "auto",
+                align: "left top",
+                gap: 14,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton, its gray)
+        const smallButton = function (text, onClick) {
+            return SmartButton({ labelText: text, onClick: onClick });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>
