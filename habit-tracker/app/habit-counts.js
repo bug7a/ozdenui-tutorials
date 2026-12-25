@@ -17,15 +17,20 @@ const HabitCounts = {
         return count;
     },
 
-    // How much of the week is done: the marks in its 7 days, out of 7 for every habit.
+    // How much of the week is done, out of the days that came: the days before today always count,
+    // today only when it is done (as the streak: the day is not over), the days to come never.
     // -> { doneCount, totalCount }
-    week: function (habits, days) {
-        const weekKeys = days.map(function (day) { return day.key; });
+    week: function (habits, days, todayKey) {
+        const pastKeys = days.map(function (day) { return day.key; }).filter(function (key) { return key < todayKey; });
         let doneCount = 0;
+        let totalCount = 0;
         habits.forEach(function (habit) {
-            doneCount += habit.days.filter(function (day) { return weekKeys.includes(day); }).length;
+            const pastDoneCount = habit.days.filter(function (day) { return pastKeys.includes(day); }).length;
+            const todayCount = habit.days.includes(todayKey) ? 1 : 0;
+            doneCount += pastDoneCount + todayCount;
+            totalCount += pastKeys.length + todayCount;
         });
-        return { doneCount: doneCount, totalCount: habits.length * days.length };
+        return { doneCount: doneCount, totalCount: totalCount };
     },
 
 };

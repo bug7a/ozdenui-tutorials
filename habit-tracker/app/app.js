@@ -119,9 +119,15 @@ const App = {
     },
 
     showWeekProgress: function () {
-        const week = HabitCounts.week(HabitStore.habits, App.days);
-        App.weekBox.visible = week.totalCount > 0 ? 1 : 0;
-        if (week.totalCount === 0) return;
+        const week = HabitCounts.week(HabitStore.habits, App.days, App.todayKey);
+        App.weekBox.visible = HabitStore.habits.length > 0 ? 1 : 0;
+        if (week.totalCount === 0) {
+            // WHY: Monday before the first mark, no day has come to count yet
+            App.lblWeek.text = "Nothing to count yet this week";
+            App.lblWeekPercent.text = "–";
+            App.weekBar.width = "0%";
+            return;
+        }
         const percent = Math.round(week.doneCount / week.totalCount * 100);
         App.lblWeek.text = week.doneCount + " of " + week.totalCount + " done this week";
         App.lblWeekPercent.text = percent + "%";
