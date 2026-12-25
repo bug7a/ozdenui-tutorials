@@ -248,7 +248,9 @@ CardDrag.gapPlace = function () {
     const listElem = CardDrag.drag.cardView.elem.parentElement;
     const columnIndex = App.COLUMNS.findIndex(function (column) { return App.columnViews[column.key].list.elem === listElem; });
     const others = CardDrag.otherCards(listElem);
-    const index = Array.from(listElem.children).indexOf(CardDrag.drag.cardView.elem);
+    const gapElem = CardDrag.drag.cardView.elem;
+    // WHY by the DOM order: the index is among the seen cards, the hidden ones between them do not count
+    const index = others.filter(function (elem) { return elem.compareDocumentPosition(gapElem) & Node.DOCUMENT_POSITION_FOLLOWING; }).length;
     return { column: App.COLUMNS[columnIndex], columnIndex: columnIndex, listElem: listElem, others: others, index: index };
 };
 
@@ -415,9 +417,11 @@ CardDrag.findColumnKey = function (x, y) {
     return found ? found.key : "";
 };
 
+// The cards seen in a list, without the gap. The hidden cards of the other people are left out: the gap goes only
+// between seen cards, and the hidden ones keep their order around it (the drop counts them: App.dropCard).
 CardDrag.otherCards = function (listElem) {
     const placeholder = CardDrag.drag.cardView.elem;
-    return Array.from(listElem.children).filter(function (elem) { return elem !== placeholder; });
+    return Array.from(listElem.children).filter(function (elem) { return elem !== placeholder && App.isSeenElem(elem); });
 };
 
 // The place in the list: before the first card whose middle is under the hand.
@@ -457,7 +461,7 @@ CardDrag.movingElems = function () {
         const view = App.columnViews[column.key];
         elems.push(view.group.elem);
         Array.from(view.list.elem.children).forEach(function (elem) {
-            if (elem !== placeholder) elems.push(elem);
+            if (elem !== placeholder && App.isSeenElem(elem)) elems.push(elem);
         });
     });
     return elems;
@@ -561,13 +565,8 @@ CardDrag.land = function () {
         const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
         App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
     }
-    if (drag.isKeyboard && !drag.isLeaving) CardDrag.focusCard(drag.cardId);
-};
-
-// The keys stay on the card after it lands (the drop draws its column again: the card is found by its id).
-CardDrag.focusCard = function (cardId) {
-    const cardView = App.findCardView(cardId);
-    if (cardView) cardView.elem.focus({ preventScroll: true });
+    // The keys stay on the card after it lands (the drop draws its column again: the card is found by its id)
+    if (drag.isKeyboard && !drag.isLeaving) App.focusCard(drag.cardId);
 };
 
 // The hand takes a card while the last one still lands: it lands at once.

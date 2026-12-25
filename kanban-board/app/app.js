@@ -32,6 +32,9 @@ const App = {
     LINE_COLOR: White(0.12),
     COLUMN_COLOR: "#1C1C1B",
     DAY_GROUND: Black(0.35),  // the day sits on a dark pill: it reads the same on every person's color
+    DAY_PADDING_X: 12,
+    DAY_PADDING_Y: 5,
+    DAY_LINE_HEIGHT: 20,      // px: the room of the pill goes to its sides, not over and under the day
     LATE_COLOR: "#FF8F87",
     SOON_COLOR: "#FFD27A",
     DONE_OPACITY: 0.55,       // a card in Done steps back: the open work is what is counted from far
@@ -50,6 +53,9 @@ const App = {
     CARD_HELP_TEXT: "Enter opens the card. Space lifts it: the arrows carry it, Space puts it down, Escape takes it back.",
     // WHY: read by a screen reader, not seen (the board speaks from it: App.say)
     HIDDEN_CSS: { clipPath: "inset(50%)", whiteSpace: "nowrap", overflow: "hidden" },
+
+    QUIET_OPACITY: 0.45,      // the names that are not pressed while one is
+    shownPerson: "",          // "": everyone's cards; a name: only that person's
 
     data: null,          // { showDate, nextId, cards: [{ id, title, person, due, column }] }
     columnViews: {},     // key -> { group, list, lblCount, lblEmpty }
@@ -171,6 +177,7 @@ App.addCard = function (values) {
     const card = { id: App.data.nextId, title: values.title, person: values.person, due: values.due, column: values.column };
     App.data.nextId++;
     App.data.cards.push(card);
+    if (!App.isShown(card)) App.showPerson(App.shownPerson); // WHY: a new card of another person must be seen: everyone's again
     App.saveData();
     App.drawColumn(card.column);
     App.refreshHeader();
@@ -234,24 +241,96 @@ App.restoreCard = function (card, index) {
 // *** HEADER:
 
 App.createHeader = function () {
-    // GROUP: Title and the count of days, the New card button at the right
-    HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, padding: [App.PAGE_PADDING, 14], border: [0, 0, 0, 1], borderColor: App.LINE_COLOR, clipContent: 0 });
-        VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
-            Label({ text: "First show", fontSize: App.TITLE_SIZE, bold: 1, textColor: App.TEXT_COLOR });
-            App.lblShow = Label({ text: "", fontSize: App.SUBTITLE_SIZE, textColor: App.SOFT_TEXT_COLOR, width: "100%" });
+    VGroup({ width: "100%", height: "auto", align: "left top", gap: 12, padding: [App.PAGE_PADDING, 14], border: [0, 0, 0, 1], borderColor: App.LINE_COLOR, clipContent: 0 });
+        // GROUP: Title and the count of days, the New card button at the right
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, clipContent: 0 });
+            VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
+                Label({ text: "First show", fontSize: App.TITLE_SIZE, bold: 1, textColor: App.TEXT_COLOR });
+                App.lblShow = Label({ text: "", fontSize: App.SUBTITLE_SIZE, textColor: App.SOFT_TEXT_COLOR, width: "100%" });
+            endGroup();
+            App.btnNew = SmartButton({ styleName: LOOK, tone: "inkDark", labelText: "New card", iconFile: "assets/plus.svg", onClick: function () { App.openCardDialog(null); } });
         endGroup();
-        App.btnNew = SmartButton({ styleName: LOOK, tone: "inkDark", labelText: "New card", iconFile: "assets/plus.svg", onClick: function () { App.openCardDialog(null); } });
+        // GROUP: The four names: one shows only that person's cards, pressed again everyone's
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: [8, 8], wrap: 1, clipContent: 0, role: "group", aria: { label: "Show the cards of" } });
+            App.personButtons = App.PEOPLE.map(App.createPersonButton);
+        endGroup();
     endGroup();
 };
 
 App.refreshHeader = function () {
     const daysLeft = App.daysUntil(App.data.showDate);
-    const openCount = App.data.cards.filter(function (card) { return card.column !== "done"; }).length;
+    const openCount = App.data.cards.filter(function (card) { return card.column !== "done" && App.isShown(card); }).length;
     let whenText = daysLeft + " days to go";
     if (daysLeft === 1) whenText = "tomorrow";
     if (daysLeft === 0) whenText = "today";
     if (daysLeft < 0) whenText = "played";
-    App.lblShow.text = App.formatDay(App.data.showDate) + " · " + whenText + " · " + openCount + " cards open";
+    const whoText = App.shownPerson ? App.shownPerson + ": " : "";
+    App.lblShow.text = App.formatDay(App.data.showDate) + " · " + whenText + " · " + whoText + openCount + " cards open";
+};
+
+// *** THE PERSON FILTER: the cards stay made; the ones of the others are hidden
+
+App.isShown = function (card) {
+    return !App.shownPerson || card.person === App.shownPerson;
+};
+
+// A name in its person's color. Pressed: only that person's cards; pressed again: everyone's.
+App.createPersonButton = function (person) {
+    const colors = App.PERSON_COLORS[person];
+    const button = HGroup({
+        // padding: [left, top, right, bottom]
+        hug: 1, align: "left center", gap: 8, padding: [6, 6, 14, 6], color: colors.ground, border: 2, borderColor: colors.line, round: 20,
+        clipContent: 0, cursor: "pointer", role: "button", tabIndex: 0, aria: { label: "Only " + person + "'s cards", pressed: "false" },
+    });
+        Label({
+            plainText: person.charAt(0), width: App.INITIAL_SIZE, height: App.INITIAL_SIZE, round: App.INITIAL_SIZE / 2,
+            fontSize: App.CARD_TEXT_SIZE, bold: 1, textAlign: "center", lineHeight: App.INITIAL_SIZE, textColor: App.PAGE_COLOR, color: colors.strong,
+        });
+        Label({ plainText: person, fontSize: App.SUBTITLE_SIZE, bold: 1, textColor: App.TEXT_COLOR });
+    endGroup();
+    button.person = person;
+    button.setMotion("background-color 0.2s, border-color 0.2s, opacity 0.2s");
+    button.onHoverChange(function (self, isOver) {
+        self.isOver = isOver;
+        App.paintPersonButton(self);
+    });
+    button.on("click", function () { App.showPerson(person); });
+    button.on("keydown", function (self, event) {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) App.showPerson(person);
+    });
+    return button;
+};
+
+App.paintPersonButton = function (button) {
+    const colors = App.PERSON_COLORS[button.person];
+    const isPressed = App.shownPerson === button.person;
+    const isQuiet = App.shownPerson && !isPressed;
+    button.color = (isPressed || button.isOver) ? colors.hover : colors.ground;
+    button.borderColor = (isPressed || button.isOver) ? colors.strong : colors.line;
+    button.opacity = isQuiet ? App.QUIET_OPACITY : 1;
+    button.aria = { pressed: isPressed ? "true" : "false" };
+};
+
+// USAGE: App.showPerson("Mia") (again: everyone)
+App.showPerson = function (person) {
+    CardDrag.cancel(); // WHY: a card in the air must not land between cards that are hidden now
+    App.shownPerson = (App.shownPerson === person) ? "" : person;
+    App.personButtons.forEach(App.paintPersonButton);
+    App.applyFilter();
+    App.say(App.shownPerson ? "Only " + App.shownPerson + "'s cards." : "Everyone's cards.");
+};
+
+App.applyFilter = function () {
+    App.COLUMNS.forEach(function (column) {
+        const view = App.columnViews[column.key];
+        view.list.cards.forEach(function (cardView) {
+            cardView.visible = App.isShown(App.findCard(cardView.cardId)) ? 1 : 0;
+        });
+        App.refreshColumnCount(column.key);
+    });
+    App.refreshHeader();
 };
 
 // *** BOARD:
@@ -301,14 +380,33 @@ App.drawColumn = function (columnKey) {
     view.list.cards = createIn(view.list, function () {
         return cards.map(App.createCard);
     });
-    view.lblCount.text = String(cards.length);
+    view.list.cards.forEach(function (cardView, index) {
+        if (!App.isShown(cards[index])) cardView.visible = 0;
+    });
+    App.refreshColumnCount(columnKey);
+};
+
+// The count of a column: the cards that are seen (only one person's, when a name is pressed).
+App.refreshColumnCount = function (columnKey) {
+    const shownCount = App.cardsOfColumn(columnKey).filter(App.isShown).length;
+    App.columnViews[columnKey].lblCount.text = String(shownCount);
     App.refreshEmptyLabel(columnKey);
 };
 
-// "No cards" when nothing is in the list: no card, and no gap of a card being dragged.
+App.isSeenElem = function (elem) {
+    return elem.style.display !== "none";
+};
+
+// "No cards" when nothing is seen in the list: no card shown, and no gap of a card being dragged.
 App.refreshEmptyLabel = function (columnKey) {
     const view = App.columnViews[columnKey];
-    view.lblEmpty.visible = view.list.elem.children.length ? 0 : 1;
+    view.lblEmpty.visible = Array.from(view.list.elem.children).some(App.isSeenElem) ? 0 : 1;
+};
+
+// USAGE: App.focusCard(card.id): the keys go back to the card (it may have been drawn again)
+App.focusCard = function (id) {
+    const cardView = App.findCardView(id);
+    if (cardView && cardView.visible) cardView.elem.focus({ preventScroll: true });
 };
 
 App.findCardView = function (id) {
@@ -356,7 +454,7 @@ App.createCard = function (card) {
     const isDone = card.column === "done";
     // GROUP: Card in the color of its person: the title and its menu, the person and the day
     const cardView = VGroup({
-        width: "100%", height: "auto", align: "left top", gap: 10, padding: [12, 10, 10, 14],
+        width: "100%", height: "auto", align: "left top", gap: 10, padding: [14, 12, 10, 12], // [left, top, right, bottom]
         color: look.ground, border: 1, borderColor: look.line, round: 8, clipContent: 0,
         cursor: "pointer", role: "button", tabIndex: 0,
         aria: { label: card.title + ", " + card.person + ", " + due.text, describedby: App.CARD_HELP_ID },
@@ -376,7 +474,7 @@ App.createCard = function (card) {
             });
             Label({ plainText: card.person, fontSize: App.CARD_TEXT_SIZE, bold: 1, textColor: look.text });
             Box({ width: 0, height: 1, grow: 1, color: "transparent" });
-            Label({ text: due.text, fontSize: App.CARD_TEXT_SIZE, textColor: due.color, color: App.DAY_GROUND, padding: [3, 8], round: 12, css: { whiteSpace: "nowrap" } });
+            Label({ text: due.text, fontSize: App.CARD_TEXT_SIZE, textColor: due.color, color: App.DAY_GROUND, padding: [App.DAY_PADDING_X, App.DAY_PADDING_Y], round: 16, lineHeight: App.DAY_LINE_HEIGHT, css: { whiteSpace: "nowrap" } });
         endGroup();
     endGroup();
 
@@ -435,6 +533,17 @@ App.createCardMenu = function () {
             if (item.key === "delete") App.deleteCard(id);
             if (item.key.indexOf("move:") === 0) App.moveCard(id, item.key.slice(5));
         },
+        // WHY: the menu does not give the focus back: closed with Escape (or a move), the keys were lost on the page.
+        //      After 0: a dialog the menu opens takes the focus first, and then it is left alone.
+        onClose: function (self) {
+            const id = self.cardId;
+            App.board.after(0, function () {
+                const focused = document.activeElement;
+                // WHY the menu too: the browser moves the focus out of a hidden menu only with its next frame
+                const isLost = !focused || focused === document.body || self.elem.contains(focused);
+                if (isLost) App.focusCard(id);
+            });
+        },
     });
 };
 
@@ -491,6 +600,15 @@ App.openCardDialog = function (id) {
             dialog.fields = { selPerson: selPerson, datDue: datDue, selColumn: selColumn };
         },
         buttons: buttons,
+        // WHY: the dialog gives the focus back to its opener; opened from the menu, that is gone, and the keys were lost
+        onClose: function () {
+            if (!card) return;
+            App.board.after(0, function () {
+                const focused = document.activeElement;
+                if (focused && focused !== document.body) return;
+                App.focusCard(card.id);
+            });
+        },
     });
 };
 
