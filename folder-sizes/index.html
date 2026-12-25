@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+
+        <title>Folder Sizes</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="preload" href="basic/font/open-sans/OpenSans-Regular.ttf" as="font" crossorigin="anonymous">
+        <link rel="preload" href="basic/font/open-sans/OpenSans-Bold.ttf" as="font" crossorigin="anonymous">
+        <link rel="stylesheet" type="text/css" href="basic/basic.min.css">
+        <script src="basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENTS -->
+        <script src="comp/components.min.js" type="text/javascript" charset="utf-8"></script>
+        <!-- The dialog that shows what is moved to the Recycle Bin, and the two it needs (loaded before it) -->
+        <script src="comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+        <script src="comp/dialog.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- THE APP: backend.js calls the Rust side, app.js draws the page and shows a folder of the measure,
+             map.js draws the same folder as a map beside the list, scan.js starts and stops the measure and listens
+             to its events, theme.js has the button of the light and the dark look -->
+        <script src="backend.js" type="text/javascript" charset="utf-8"></script>
+        <script src="app.js" type="text/javascript" charset="utf-8"></script>
+        <script src="map.js" type="text/javascript" charset="utf-8"></script>
+        <script src="room.js" type="text/javascript" charset="utf-8"></script>
+        <script src="scan.js" type="text/javascript" charset="utf-8"></script>
+        <script src="theme.js" type="text/javascript" charset="utf-8"></script>
+
+    </head>
+    <body></body>
+</html>
