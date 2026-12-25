@@ -13,6 +13,9 @@ in a browser, eight samples). The list gets the first part of every note; a clic
 Ctrl + S (Cmd + S) writes the open note back into its file; a dot in the list marks a note that is not saved yet (it
 stays while the app is open, also when the look changes: theme.js). New note asks for a name and makes its file; Rust
 never deletes a file and never writes a new note over one that is there (files.rs).
+NO WORD IS THROWN AWAY WITHOUT ASKING: the close of the window (Rust stops it: closing.rs) and another folder ask
+first: Save all, Don't save or Cancel. A save that Rust refuses (another program changed the file, or it is gone)
+asks: open the text of the file, or keep mine as a new note.
 
 TRY: the folder button (Cmd / Ctrl + O), click a note, write in the middle, Ctrl + S, search, New note
 (Cmd / Ctrl + N), Cmd / Ctrl + F in the text, the theme.
@@ -56,6 +59,11 @@ const ROW_PADDING = [10, 9];
 const ROW_GAP = 3;
 const DOT_SIZE = 7;
 const NEW_NOTE_DIALOG_WIDTH = 400;
+const ASK_DIALOG_WIDTH = 460;
+const UNSAVED_NAMES_SHOWN = 5;
+const SAVE_WAIT_STEP = 20; // ms: Save all waits so for a save that is on its way
+const CLOSE_TEXTS = { titleText: "Save before the window closes?", messageText: "Don't save: the changes are lost." };
+const FOLDER_TEXTS = { titleText: "Save before another folder opens?", messageText: "Don't save: the changes are lost when you choose another folder." };
 const NOTE_NAME_MAX_LENGTH = 120;
 
 // The icons (24 x 24): line icons, SmartButton makes them light on the dark page
@@ -83,7 +91,9 @@ const SAVING_TEXT = "Saving...";
 let notes = [];
 let openNote = null; // the note in the editor
 let hasFolder = false; // a folder is chosen (in a browser: the sample folder)
-let newNoteDialog = null;
+let newNoteDialog = null; // the dialog of the name of a new note
+let askDialog = null; // the dialog of the app that is open (one question at a time)
+let reportedUnsaved = null; // what Rust was told last (setUnsaved)
 let noteList, editor, preview, lblFolderName, lblNoteTitle, lblFileName, lblNoteCount, lblCursor, lblWords, lblSource;
 
 // *** START:
@@ -101,6 +111,7 @@ const start = function () {
 
     window.addEventListener("keydown", onKeyDown);
     Theme.listen();
+    Backend.listen("close-asked", onCloseAsked);
 
     // (the changed notes and the open one, when the page is drawn again in another look)
     const kept = Theme.takeKeptNotes();
@@ -243,6 +254,7 @@ const createTextAndPage = function () {
 
     // WHY the textarea: the text of CodeEditor scrolls in it (textareaElem); it has no scroll event of its own
     editor.listenTo(editor.textareaElem, "scroll", followTextScroll);
+    editor.listenTo(editor.textareaElem, "input", markTyping);
 
 };
 
@@ -326,6 +338,7 @@ const showNotes = function (folderNotes, openKey = "") {
     const firstNote = notes.find(function (note) { return note.key == openKey; }) || notes[0];
     if (firstNote) noteList.select(firstNote.key);
     else showEmpty("No notes in this folder", "This folder has no .md files.");
+    reportUnsaved();
 
 };
 
@@ -431,18 +444,19 @@ const refreshNoteRow = function (note) {
     if (row) fillNoteRow(row, note);
     const item = noteList.getItem(note.key);
     if (item) item.searchText = note.text;
+    reportUnsaved();
 };
 
-// The list stays the newest first: a changed note goes to its top, and stays selected
+// The list stays the newest first: a changed note goes to its top (the open one stays selected)
 const moveNoteToTop = function (note) {
-    if (notes[0] == note) return;
+    if (notes[0] == note || !notes.includes(note)) return;
     notes.splice(notes.indexOf(note), 1);
     notes.unshift(note);
     const item = noteList.getItem(note.key);
     // WHY silent: the note stays open in the editor; it only changes its place
     noteList.removeItem(note.key, 1);
     noteList.addItem(item, 0);
-    noteList.select(note.key, 1);
+    if (note == openNote) noteList.select(note.key, 1);
 };
 
 // New note: a dialog asks for its name; Rust makes its file only when no file has that name (else the dialog says so
@@ -453,20 +467,38 @@ const createNote = function () {
         showError("Choose the folder of your notes first, with the folder button.", "No folder");
         return;
     }
-    // WHY: Ctrl + N again while the dialog is open
-    if (newNoteDialog && newNoteDialog.isOpen()) return;
-    newNoteDialog = Dialog({
-        width: NEW_NOTE_DIALOG_WIDTH,
+    askNoteName({
         titleText: "New note",
         messageText: "The note is a new .md file in " + lblFolderName.elem.textContent + ".",
-        fields: [{ key: "name", titleText: "NAME", placeholder: "Shopping list", required: 1, maxLength: NOTE_NAME_MAX_LENGTH, validate: checkNoteName }],
+        value: "",
+        textOf: function (fileName) { return "# " + fileName.slice(0, -NOTE_EXTENSION.length) + "\n\n"; },
+        onCreated: showNewNote,
+    });
+
+};
+
+// The dialog of the name of a new note.
+// options: { titleText, messageText, value, textOf(fileName): its first text, onCreated(saved, text) }
+const askNoteName = function (options) {
+    // WHY: Ctrl + N again while a dialog is open
+    if (isAsking()) return;
+    newNoteDialog = Dialog({
+        width: NEW_NOTE_DIALOG_WIDTH,
+        titleText: options.titleText,
+        messageText: options.messageText,
+        fields: [{ key: "name", titleText: "NAME", placeholder: "Shopping list", value: options.value, required: 1, maxLength: NOTE_NAME_MAX_LENGTH, validate: checkNoteName }],
         buttons: [
             { key: "cancel", text: "Cancel", type: "secondary" },
-            { key: "create", text: "Create", type: "primary", onClick: createNoteFile },
+            { key: "create", text: "Create", type: "primary", onClick: function (dialog) { return createNoteFile(dialog, options); } },
         ],
         styleName: STYLE_NAME,
     });
+    askDialog = newNoteDialog;
+};
 
+// One question at a time: a dialog of the app is open
+const isAsking = function () {
+    return Boolean(askDialog) && askDialog.isOpen();
 };
 
 // "Shopping list" -> "Shopping list.md" (a name that ends with .md stays as it is)
@@ -485,11 +517,11 @@ const checkNoteName = function (typedName) {
 };
 
 // The button Create of the dialog: a Promise. false: the dialog stays open and shows the error.
-const createNoteFile = function (dialog) {
+const createNoteFile = function (dialog, options) {
     const name = fileNameOf(dialog.getValues().name);
-    const text = "# " + name.slice(0, -NOTE_EXTENSION.length) + "\n\n";
+    const text = options.textOf(name);
     return Backend.createNote(name, text)
-        .then(function (saved) { showNewNote(saved, text); })
+        .then(function (saved) { options.onCreated(saved, text); })
         .catch(function (error) {
             dialog.setStatus(String(error), "error");
             return false;
@@ -512,36 +544,232 @@ const showNewNote = function (saved, text) {
 
 };
 
-// Ctrl + S: the open note into its file. A text written while it is saved stays "not saved".
-const saveOpenNote = function () {
+// *** SAVING:
 
-    if (!openNote) return;
-    // (the last letters may still wait for the changeDelay of the editor)
-    if (openNote.isLoaded && editor.getValue() != openNote.text) onTextChange(editor);
-    const note = openNote;
-    if (!note.isChanged || note.isSaving) return;
+// (the last letters may still wait for the changeDelay of the editor)
+const takeTyping = function () {
+    if (openNote && openNote.isLoaded && editor.getValue() != openNote.text) onTextChange(editor);
+};
 
+const unsavedNotes = function () {
+    return notes.filter(function (note) { return note.isChanged; });
+};
+
+// Rust keeps the window open while the page has words that are not saved (closing.rs)
+const reportUnsaved = function () {
+    const hasTyping = Boolean(openNote) && openNote.isLoaded && editor.getValue() != openNote.text;
+    const hasUnsaved = hasTyping || unsavedNotes().length > 0;
+    if (hasUnsaved === reportedUnsaved) return;
+    reportedUnsaved = hasUnsaved;
+    Backend.setUnsaved(hasUnsaved).catch(showError);
+};
+
+// WHY at the first letter: the change of the editor comes after its changeDelay; a close in that time loses no letter
+const markTyping = function () {
+    if (!openNote || reportedUnsaved === true) return;
+    reportedUnsaved = true;
+    Backend.setUnsaved(true).catch(showError);
+};
+
+// The note into its file. The answer (a Promise): "saved", "changedOnDisk" or "missing" (nothing was written).
+// A text written while it is saved stays "not saved".
+const saveNote = function (note) {
     const text = note.text;
     note.isSaving = true;
-    showSaveState();
-    Backend.saveNote(note.name, text, note.savedTime)
-        .then(function (saved) {
-            note.savedTime = saved.modified;
-            if (note.text == text) note.isChanged = false;
-        })
-        .catch(function (error) {
-            showError(error, "The note was not saved");
+    if (openNote == note) showSaveState();
+    return Backend.saveNote(note.name, text, note.savedTime)
+        .then(function (answer) {
+            if (answer.status == "saved") {
+                note.savedTime = answer.modified;
+                if (note.text == text) note.isChanged = false;
+            }
+            return answer.status;
         })
         .finally(function () {
             note.isSaving = false;
             refreshNoteRow(note);
             if (openNote == note) showSaveState();
         });
+};
+
+// Ctrl + S: the open note. A save that is refused asks what happens to the text (showRefused).
+const saveOpenNote = function () {
+    if (!openNote || isAsking()) return;
+    takeTyping();
+    const note = openNote;
+    if (!note.isChanged || note.isSaving) return;
+    saveNote(note)
+        .then(function (status) {
+            if (status != "saved") showRefused(note, status);
+        })
+        .catch(function (error) {
+            showError(error, "The note was not saved");
+        });
+};
+
+// Every note that is not saved, one after the other. The answer: the refused ones [{ note, status }]
+const saveAllNotes = async function () {
+    takeTyping();
+    const refused = [];
+    for (const note of unsavedNotes()) {
+        // WHY: a save of Ctrl + S on its way ends first; its answer is the one that counts
+        while (note.isSaving) await basic.sleep(SAVE_WAIT_STEP);
+        if (!note.isChanged) continue;
+        const status = await saveNote(note);
+        if (status != "saved") refused.push({ note: note, status: status });
+    }
+    return refused;
+};
+
+// *** NEVER LOSE WORDS WITHOUT ASKING:
+
+// Before the words of the notes that are not saved could go (the window closes, another folder opens): Save all,
+// Don't save or Cancel. goOn runs after Save all (when every note was saved) and after Don't save.
+// texts: { titleText, messageText }
+const askToSaveAll = function (texts, goOn) {
+
+    takeTyping();
+    const unsaved = unsavedNotes();
+    if (unsaved.length == 0) {
+        goOn();
+        return;
+    }
+    if (isAsking()) return;
+
+    let next = null; // what runs when the dialog is closed (Cancel, Escape: nothing)
+    const saveAll = function (dialog) {
+        return saveAllNotes()
+            .then(function (refused) {
+                const first = refused[0];
+                next = first ? function () { showRefused(first.note, first.status); } : goOn;
+            })
+            .catch(function (error) {
+                dialog.setStatus(String(error), "error");
+                return false;
+            });
+    };
+
+    askDialog = Dialog({
+        width: ASK_DIALOG_WIDTH,
+        titleText: texts.titleText,
+        messageText: unsavedListText(unsaved) + "\n" + texts.messageText,
+        buttons: [
+            { key: "dontSave", text: "Don't save", type: "danger", align: "left", onClick: function () { next = goOn; } },
+            { key: "cancel", text: "Cancel", type: "secondary" },
+            { key: "saveAll", text: "Save all", type: "primary", onClick: saveAll },
+        ],
+        onClose: function () { if (next) next(); },
+        styleName: STYLE_NAME,
+    });
 
 };
 
-// The folder dialog of the system. Cancel changes nothing.
+// "2 notes are not saved: Groceries, Ideas." (at most UNSAVED_NAMES_SHOWN titles)
+const unsavedListText = function (unsaved) {
+    const titles = unsaved.slice(0, UNSAVED_NAMES_SHOWN).map(titleOf);
+    const more = unsaved.length - titles.length;
+    const list = titles.join(", ") + (more > 0 ? " and " + more + " more" : "");
+    const count = unsaved.length == 1 ? "1 note is" : unsaved.length + " notes are";
+    return count + " not saved: " + list + ".";
+};
+
+// Rust stopped the close of the window (closing.rs: close-asked)
+const onCloseAsked = function () {
+    askToSaveAll(CLOSE_TEXTS, closeWindow);
+};
+
+const closeWindow = function () {
+    reportedUnsaved = false;
+    Backend.closeWindow().catch(showError);
+};
+
+// A save was refused: nothing was written. The person chooses: the text of the file, or theirs as a new note.
+// status: "changedOnDisk" (another program changed the file) or "missing" (the file is not there any more)
+const showRefused = function (note, status) {
+
+    if (isAsking()) return;
+    const isMissing = status == "missing";
+    let next = null;
+    const buttons = [
+        { key: "later", text: "Not now", type: "secondary" },
+        { key: "keepMine", text: "Keep mine as a new note", type: "primary", onClick: function () { next = function () { keepAsNewNote(note, isMissing); }; } },
+    ];
+    // WHY ask: the text of the person in this note goes, so the button asks for a second click
+    if (!isMissing) buttons.unshift({ key: "openFile", text: "Open the text of the file", type: "danger", align: "left", ask: "Your text of this note is lost. Click again.", onClick: function (dialog) { return openFileText(note, dialog); } });
+
+    const changedText = "Another program changed " + note.name + " after you opened it, so your text was not written into it. Which text do you keep?";
+    const missingText = "The file " + note.name + " is not there any more (deleted or renamed by another program), so your text was not saved. Keep it as a new note?";
+    askDialog = Dialog({
+        width: ASK_DIALOG_WIDTH,
+        titleText: isMissing ? "The file of this note is gone" : "This note was changed on the disk",
+        messageText: isMissing ? missingText : changedText,
+        buttons: buttons,
+        onClose: function () { if (next) next(); },
+        styleName: STYLE_NAME,
+    });
+
+};
+
+// The text of the file in place of the one of the person (after the second click of the button)
+const openFileText = function (note, dialog) {
+    return Backend.readNote(note.name)
+        .then(function (answer) {
+            takeFileText(note, answer);
+            if (openNote == note) drawNote(note);
+            else noteList.select(note.key);
+        })
+        .catch(function (error) {
+            dialog.setStatus(String(error), "error");
+            return false;
+        });
+};
+
+const takeFileText = function (note, answer) {
+    note.text = answer.text;
+    note.savedTime = answer.modified;
+    note.modified = answer.modified;
+    note.isChanged = false;
+    refreshNoteRow(note);
+};
+
+// The text of the person as a new note (a dialog asks its name). The note of the file: the text of its file, or out
+// of the list when its file is gone (no file is deleted: it is not there)
+const keepAsNewNote = function (note, isMissing) {
+    const stem = note.name.slice(0, -NOTE_EXTENSION.length);
+    const myText = note.text;
+    askNoteName({
+        titleText: "Keep your text as a new note",
+        messageText: "Your text of " + note.name + " goes into a new .md file." + (isMissing ? "" : " The note " + note.name + " then shows the text of its file."),
+        value: isMissing ? stem : stem + " (mine)",
+        textOf: function () { return myText; },
+        onCreated: function (saved, text) {
+            if (isMissing) removeNoteFromList(note);
+            showNewNote(saved, text);
+            if (!isMissing) reloadNote(note);
+        },
+    });
+};
+
+const reloadNote = function (note) {
+    Backend.readNote(note.name)
+        .then(function (answer) { takeFileText(note, answer); })
+        .catch(function (error) { showError(error, "The note could not be read again"); });
+};
+
+const removeNoteFromList = function (note) {
+    notes.splice(notes.indexOf(note), 1);
+    noteList.removeItem(note.key, 1);
+    showNoteCount();
+    reportUnsaved();
+};
+
+// The folder dialog of the system, after the question of the notes that are not saved. Cancel changes nothing.
 const chooseFolder = function () {
+    if (isAsking()) return;
+    askToSaveAll(FOLDER_TEXTS, openFolderDialog);
+};
+
+const openFolderDialog = function () {
     Backend.chooseNotesFolder()
         .then(function (folder) {
             if (folder) showFolder(folder);
@@ -556,11 +784,24 @@ const chooseFolder = function () {
 const onNoteSelect = function (self, selectedItems) {
     const item = selectedItems[0];
     if (!item) return;
+    // WHY: the last letters of the open note still wait for the changeDelay of the editor; they stay in their note
+    const oldNote = openNote;
+    const typedText = editor.getValue();
+    const hasTyping = Boolean(oldNote) && oldNote.isLoaded && typedText != oldNote.text;
+    if (hasTyping) {
+        oldNote.text = typedText;
+        oldNote.isChanged = true;
+        oldNote.modified = Date.now();
+        refreshNoteRow(oldNote);
+    }
     showNote(noteOf(item.key));
+    // WHY later: the list is in the middle of its own change of the selection
+    if (hasTyping) noteList.after(0, function () { moveNoteToTop(oldNote); });
 };
 
 const onTextChange = function (self) {
-    if (!openNote) return;
+    // WHY the same text: a change of the editor that comes late (after takeTyping, or after another note was opened)
+    if (!openNote || self.value == openNote.text) return;
     openNote.text = self.value;
     openNote.isChanged = true;
     openNote.modified = Date.now();
@@ -680,6 +921,25 @@ window.checkViews = {
         await basic.sleep(EDIT_DELAY * 3);
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }));
         await basic.sleep(EDIT_DELAY * 2);
+    },
+    // The close of the window with two notes that are not saved
+    askClose: async function () {
+        noteList.select("groceries.md");
+        editor.setValue(openNote.text + "\n- [ ] Pomegranates");
+        noteList.select("ideas.md");
+        editor.setValue(openNote.text + "\n- A new idea");
+        await basic.sleep(EDIT_DELAY * 3);
+        onCloseAsked();
+        await basic.sleep(EDIT_DELAY * 3);
+    },
+    // Another program changed the open note: Ctrl + S asks which text stays
+    refused: async function () {
+        noteList.select("groceries.md");
+        editor.setValue(openNote.text + "\n- [ ] Pomegranates");
+        await basic.sleep(EDIT_DELAY * 3);
+        Backend.changeSampleFile("groceries.md", "# Groceries\n\nWritten by another program.");
+        saveOpenNote();
+        await basic.sleep(EDIT_DELAY * 3);
     },
     // A name that a note has already: the dialog says so and stays open
     nameTaken: async function () {

@@ -63,7 +63,9 @@ Backend.readNote = function (name) {
 // USAGE: Backend.readNote("groceries.md").then(showText)
 
 // Writes the text into the note. modified: its time on the disk that the page knows (readNote, listNotes, the last
-// saveNote). Rust says no when another program changed the file after that. The answer: { name, modified } (the new time)
+// saveNote). The answer: { status: "saved", name, modified } (the new time), or nothing written:
+// { status: "changedOnDisk" } (another program changed the file after that) or { status: "missing" } (the file is
+// not there any more)
 Backend.saveNote = function (name, text, modified) {
     if (!Backend.isInApp()) return Backend.saveSampleNote(name, text, modified);
     return window.__TAURI__.core.invoke("save_note", { name: name, text: text, modified: modified });
@@ -74,6 +76,20 @@ Backend.saveNote = function (name, text, modified) {
 Backend.createNote = function (name, text) {
     if (!Backend.isInApp()) return Backend.createSampleNote(name, text);
     return window.__TAURI__.core.invoke("create_note", { name: name, text: text });
+};
+
+// *** CLOSING (src-tauri/src/closing.rs): a window with notes that are not saved asks before it closes
+
+// Rust stops the close of the window (and Quit on macOS) while this is true, and sends "close-asked"
+Backend.setUnsaved = function (hasUnsaved) {
+    if (!Backend.isInApp()) return Promise.resolve();
+    return window.__TAURI__.core.invoke("set_unsaved", { hasUnsaved: hasUnsaved });
+};
+
+// After the person answered: the window closes (the app ends)
+Backend.closeWindow = function () {
+    if (!Backend.isInApp()) return Promise.resolve();
+    return window.__TAURI__.core.invoke("close_window");
 };
 
 // *** THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in its
@@ -143,11 +159,18 @@ Backend.readSampleNote = function (name) {
 
 Backend.saveSampleNote = function (name, text, modified) {
     const file = Backend.sampleFilesNow().get(name);
-    if (!file) return Promise.reject(name + ": not a note of the folder");
-    if (file.modified != modified) return Promise.reject(name + ": the file was changed by another program after it was opened. It was not saved, so that change is not lost.");
+    if (!file) return Promise.resolve({ status: "missing" });
+    if (file.modified != modified) return Promise.resolve({ status: "changedOnDisk" });
     file.text = text;
     file.modified = Date.now();
-    return Promise.resolve({ name: name, modified: file.modified });
+    return Promise.resolve({ status: "saved", name: name, modified: file.modified });
+};
+
+// The change of "another program" in a browser (the check views of app.js)
+Backend.changeSampleFile = function (name, text) {
+    const file = Backend.sampleFilesNow().get(name);
+    file.text = text;
+    file.modified = Date.now() + 1;
 };
 
 Backend.createSampleNote = function (name, text) {

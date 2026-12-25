@@ -53,7 +53,20 @@ pub struct NoteText {
     pub modified: u64, // its time on the disk: save_note gets it back
 }
 
-/// The answer of save_note and create_note
+/// The answer of save_note. In the page: { status: "saved", name, modified }, { status: "changedOnDisk" } or
+/// { status: "missing" }. WHY not an Err: the page lets the person choose what happens to the text (open the text of
+/// the file, or keep it as a new note), so it must know which one it is.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum SaveAnswer {
+    Saved { name: String, modified: u64 },
+    // another program changed the file after the page read it: nothing was written
+    ChangedOnDisk,
+    // the file is not there any more (deleted or renamed by another program): nothing was made in its place
+    Missing,
+}
+
+/// The answer of create_note
 #[derive(Debug, Serialize)]
 pub struct SavedNote {
     pub name: String,
@@ -145,7 +158,7 @@ pub fn save_note(
     name: String,
     text: String,
     modified: u64,
-) -> Result<SavedNote, String> {
+) -> Result<SaveAnswer, String> {
     save_note_in(&folder_of_notes(&app)?, &name, &text, modified)
 }
 
@@ -282,16 +295,25 @@ pub fn save_note_in(
     name: &str,
     text: &str,
     modified: u64,
-) -> Result<SavedNote, String> {
+) -> Result<SaveAnswer, String> {
     if text.len() as u64 > MAX_NOTE_BYTES {
         return Err(too_large(name));
     }
-    let (path, meta) = note_in(folder, name)?;
+    if !is_note_name(name) {
+        return Err(format!("{name}: not a note of the folder"));
+    }
+    let path = folder.join(name);
+    // WHY symlink_metadata: it does not follow a link, so a link to a file elsewhere is not written
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(SaveAnswer::Missing),
+        Err(error) => return Err(format!("{name}: {error}")),
+    };
+    if !meta.is_file() {
+        return Err(format!("{name}: not a note of the folder"));
+    }
     if modified_millis(&meta) != modified {
-        return Err(format!(
-            "{name}: the file was changed by another program after it was opened. It was not saved, so that change \
-             is not lost."
-        ));
+        return Ok(SaveAnswer::ChangedOnDisk);
     }
     // WHY no create(true): a note that is not there any more is not made again in its place
     let file = fs::OpenOptions::new()
@@ -299,7 +321,11 @@ pub fn save_note_in(
         .truncate(true)
         .open(&path)
         .map_err(|error| format!("{name}: {error}"))?;
-    write_text(file, name, text)
+    let saved = write_text(file, name, text)?;
+    Ok(SaveAnswer::Saved {
+        name: saved.name,
+        modified: saved.modified,
+    })
 }
 
 /// The work of create_note: only when no file has the name (the system checks it in the same step as it makes it)
@@ -461,8 +487,12 @@ mod tests {
             fs::read_to_string(folder.join("b-note.md")).unwrap(),
             "# B, saved"
         );
+        let SaveAnswer::Saved { modified, .. } = saved else {
+            panic!("not saved: {saved:?}");
+        };
         // a second save with the time of the first one
-        save_note_in(&folder, "b-note.md", "# B, twice", saved.modified).unwrap();
+        let again = save_note_in(&folder, "b-note.md", "# B, twice", modified).unwrap();
+        assert!(matches!(again, SaveAnswer::Saved { .. }));
         assert_eq!(
             read_note_in(&folder, "b-note.md").unwrap().text,
             "# B, twice"
@@ -478,8 +508,8 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(folder.join("b-note.md"), "# B, by another program").unwrap();
 
-        let error = save_note_in(&folder, "b-note.md", "# B, mine", read.modified).unwrap_err();
-        assert!(error.contains("changed by another program"), "{error}");
+        let answer = save_note_in(&folder, "b-note.md", "# B, mine", read.modified).unwrap();
+        assert_eq!(answer, SaveAnswer::ChangedOnDisk);
         assert_eq!(
             read_note_in(&folder, "b-note.md").unwrap().text,
             "# B, by another program"
@@ -490,8 +520,12 @@ mod tests {
     #[test]
     fn saves_nothing_that_is_not_a_note_and_makes_no_file() {
         let folder = test_folder("save-refused");
+        // a note whose file is not there any more: nothing is made in its place
+        assert_eq!(
+            save_note_in(&folder, "missing.md", "x", 0).unwrap(),
+            SaveAnswer::Missing
+        );
         for name in [
-            "missing.md",
             "other.txt",
             "../b-note.md",
             "inside/deep.md",

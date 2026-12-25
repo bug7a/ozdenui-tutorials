@@ -14,7 +14,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
-use tauri::Listener;
+use tauri::{Emitter, Listener, Manager};
 
 const SCRIPT: &str = include_str!("../../checks/window-check.js");
 // A note with this name is in the check folder: a page that writes a name as HTML would make a picture of it.
@@ -26,7 +26,7 @@ const TAG_NAME: &str = "";
 // The note that is longer than the part the list gets of it (files.rs: HEAD_BYTES)
 const LONG_NOTE_REPEAT: usize = 3000;
 // WHY: a page that never answers (an error in its code) must not keep the window open
-const TIME_LIMIT: Duration = Duration::from_secs(60);
+const TIME_LIMIT: Duration = Duration::from_secs(120);
 // The errors of the page, kept from its first line (window-check.js reads them).
 // WHY before the scripts of the page: an error while the page loads (a file that is not there or that the security
 // policy stops, a mistake in a script) comes before window-check.js runs.
@@ -48,12 +48,44 @@ window.addEventListener("securitypolicyviolation", function (event) {
 });
 "#;
 
+/// What the script sends with its "check-change-file" event: a note of the check folder and its new text
+#[derive(Deserialize)]
+struct FileChange {
+    name: String,
+    text: String,
+}
+
+// WHY a wait: the new time of the file must not be the one the page knows (a drive keeps times in steps)
+const CHANGE_WAIT: Duration = Duration::from_millis(1100);
+
+fn change_file(app: &tauri::AppHandle, payload: &str) {
+    let Ok(change) = serde_json::from_str::<FileChange>(payload) else {
+        return;
+    };
+    std::thread::sleep(CHANGE_WAIT);
+    let path = check_folder().join(&change.name);
+    let result = match change.text.is_empty() {
+        // An empty text: the file goes away, as another program deletes it. WHY here: the app itself never deletes
+        true => fs::remove_file(&path),
+        false => fs::write(&path, &change.text),
+    };
+    let _ = app.emit("check-file-changed", result.is_ok());
+}
+
 /// What the script sends with its "check-done" event
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Report {
     lines: Vec<String>, // "PASS the notes are listed", "FAIL ..."
     failed: usize,
+    // the page closes the window next (Don't save, closing.rs): Rust waits until it is closed
+    #[serde(default)]
+    closes_window: bool,
 }
+
+// WHY: the window closes a moment after the answer of the page
+const CLOSE_LIMIT: Duration = Duration::from_secs(10);
+const CLOSE_STEP: Duration = Duration::from_millis(50);
 
 /// Adds the check to the app of main.rs: the script runs when the page is loaded, its report ends the app.
 // WHY a plugin, not .setup() and .on_page_load() of the builder: the builder keeps only one of each, so a .setup() of
@@ -69,8 +101,33 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             app.listen("check-done", move |event| {
                 end_check(&handle, event.payload())
             });
+            // "Another program" writes a note of the check folder, then tells the page
+            let writer = app.clone();
+            app.listen("check-change-file", move |event| {
+                // WHY a thread: the change waits a moment, the window must not
+                let writer = writer.clone();
+                let payload = event.payload().to_string();
+                std::thread::spawn(move || change_file(&writer, &payload));
+            });
+            // The close button of the window, as a person presses it (the window is closed only when nothing is
+            // left that is not saved: closing.rs)
+            let closer = app.clone();
+            app.listen("check-close-window", move |_event| {
+                if let Some(window) = closer.get_webview_window("main") {
+                    let _ = window.close();
+                }
+            });
             std::thread::spawn(stop_at_the_time_limit);
             Ok(())
+        })
+        // WHY: the last window closes in the last step of the check; the app must not end before its report
+        .on_event(|_app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
         })
         .on_page_load(|webview, payload| {
             let is_loaded = payload.event() == PageLoadEvent::Finished;
@@ -152,12 +209,43 @@ fn end_check(app: &tauri::AppHandle, payload: &str) {
     for line in &report.lines {
         println!("{line}");
     }
-    if report.failed == 0 {
+    if !report.closes_window {
+        finish(app, report.failed);
+        return;
+    }
+    // WHY a thread: the window closes through the event loop, which this listener must not stop
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let is_closed = wait_for_the_close(&handle);
+        if is_closed {
+            println!(
+                "PASS Close, Don't save: the window really closes (close_window of closing.rs)"
+            );
+        } else {
+            println!("FAIL the window did not close after Don't save");
+        }
+        finish(&handle, report.failed + usize::from(!is_closed));
+    });
+}
+
+fn wait_for_the_close(app: &tauri::AppHandle) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < CLOSE_LIMIT {
+        if app.get_webview_window("main").is_none() {
+            return true;
+        }
+        std::thread::sleep(CLOSE_STEP);
+    }
+    false
+}
+
+fn finish(app: &tauri::AppHandle, failed: usize) {
+    if failed == 0 {
         println!("WINDOW CHECK: ALL PASS");
     } else {
-        println!("WINDOW CHECK: {} FAILED", report.failed);
+        println!("WINDOW CHECK: {failed} FAILED");
     }
-    app.exit(if report.failed == 0 { 0 } else { 1 });
+    app.exit(if failed == 0 { 0 } else { 1 });
 }
 
 fn stop_at_the_time_limit() {

@@ -17,6 +17,7 @@
 
 #[cfg(feature = "window-check")]
 mod check;
+mod closing;
 mod files;
 mod theme;
 
@@ -46,6 +47,9 @@ fn main() {
         // The folder dialog of the system. WHY only Rust opens it (files.rs): capabilities/ gives the page no
         // permission of the plugin, so the page can not choose a folder, only ask for the dialog that a person answers.
         .plugin(tauri_plugin_dialog::init())
+        // A window with notes that are not saved asks before it closes (closing.rs)
+        .manage(closing::Unsaved::default())
+        .on_window_event(closing::on_window_event)
         // Once, when the app starts. The builder keeps only one .setup(...): what else your app does then goes in here.
         .setup(|app| {
             // The window of tauri.conf.json ("create": false there), in the color of its page from the first moment
@@ -59,9 +63,17 @@ fn main() {
             files::read_note,
             files::save_note,
             files::create_note,
+            closing::set_unsaved,
+            closing::close_window,
             theme::get_theme,
             theme::set_theme
         ]);
+
+    // WHY on macOS only: its menu has a Quit (Cmd + Q) that must ask too; Windows and Linux have no menu here
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(closing::menu)
+        .on_menu_event(closing::on_menu_event);
 
     // cargo run --features window-check: the page is played in its real window, then the app closes (check.rs)
     #[cfg(feature = "window-check")]

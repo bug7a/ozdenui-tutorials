@@ -32,6 +32,8 @@ WindowCheck.WAIT_STEP = 50; // ms
 WindowCheck.KEPT_KEY = "window-check"; // sessionStorage: { lines, failed, theme, ... } for the page in its other look
 WindowCheck.NOTE_NAMES = ["a-note.MD", "b-note.md", "long.md"];
 WindowCheck.CHANGED_TITLE = "B, changed";
+WindowCheck.REPORT_WAIT = 150; // ms: the call setUnsaved reaches Rust
+WindowCheck.SECOND_CLICK_WAIT = 600; // ms: as a person clicks a button that asks again
 WindowCheck.kept = {}; // what a step leaves for the second run
 WindowCheck.lines = [];
 WindowCheck.failed = 0;
@@ -117,6 +119,47 @@ WindowCheck.typeNewNoteName = async function (name) {
     input.value = name;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     newNoteDialog.getButton("create").elem.click();
+};
+
+// "Another program" (check.rs) writes the note of the check folder (an empty text: it deletes the file)
+WindowCheck.changeFile = function (name, text) {
+    return new Promise(function (resolve) {
+        window.__TAURI__.event.once("check-file-changed", function (event) { resolve(event.payload); });
+        window.__TAURI__.event.emit("check-change-file", { name: name, text: text });
+    });
+};
+
+WindowCheck.fileText = function (name) {
+    return Backend.readNote(name).then(function (answer) { return answer.text; }, function () { return null; });
+};
+
+WindowCheck.isAskingWith = function (text) {
+    return isAsking() && askDialog.elem.textContent.includes(text);
+};
+
+// A button of the dialog that is open, as a person clicks it (twice: a button that asks for a second click)
+WindowCheck.click = async function (key, times = 1) {
+    const button = askDialog.getButton(key);
+    for (let i = 0; i < times; i++) {
+        button.elem.click();
+        // WHY: SmartButton takes a second click this soon as a part of a double click (ASK_ANSWER_DELAY: 400 ms)
+        await basic.sleep(WindowCheck.SECOND_CLICK_WAIT);
+    }
+};
+
+// Rust knows that a note is not saved (the close of the window waits for the question)
+WindowCheck.untilRustKnows = async function () {
+    await WindowCheck.until(function () { return reportedUnsaved === true; }, "Rust to know that a note is not saved");
+    await basic.sleep(WindowCheck.REPORT_WAIT);
+};
+
+// The close button of the window (check.rs closes the window as a person does); the question must come
+WindowCheck.pressClose = async function () {
+    // WHY: after a Don't save of the check the window is still there (Backend.closeWindow is replaced): told again
+    reportUnsaved();
+    await WindowCheck.untilRustKnows();
+    window.__TAURI__.event.emit("check-close-window");
+    return WindowCheck.until(function () { return WindowCheck.isAskingWith("window closes"); }, "the question before the window closes");
 };
 
 // The text of the error of a call that must fail ("" when it did not fail)
@@ -243,12 +286,14 @@ WindowCheck.run = async function () {
     WindowCheck.expect(!WindowCheck.hasDot("b-note.md") && lblSource.elem.textContent.startsWith("Saved"), "after the save the dot is gone, and the status bar says Saved: " + lblSource.elem.textContent);
 
     // The rules of writing: nothing over a change of another program, nothing that is not a note, no new file
-    const staleError = await WindowCheck.errorOf(Backend.saveNote("b-note.md", "# Over it", timeBeforeSave));
+    const staleAnswer = await Backend.saveNote("b-note.md", "# Over it", timeBeforeSave);
     const textAfter = (await Backend.readNote("b-note.md")).text;
-    WindowCheck.expect(staleError.includes("another program") && textAfter == savedText, "a note that changed on the disk after it was read is not written over: " + staleError);
+    WindowCheck.expect(staleAnswer.status == "changedOnDisk" && textAfter == savedText, "a note that changed on the disk after it was read is not written over: " + staleAnswer.status);
     const writtenNames = [];
     for (const name of ["other.txt", "../" + CHECK.outsideName, "inside/deep.md", ".hidden.md", "missing.md"]) {
-        if (!await WindowCheck.errorOf(Backend.saveNote(name, "# Written", 0))) writtenNames.push(name);
+        // (an error, or an answer that is not "saved": nothing was written)
+        const answer = await Backend.saveNote(name, "# Written", 0).catch(function () { return { status: "error" }; });
+        if (answer.status == "saved") writtenNames.push(name);
     }
     const isMissingMade = !await WindowCheck.errorOf(Backend.readNote("missing.md"));
     WindowCheck.expect(writtenNames.length == 0 && !isMissingMade, "save_note writes nothing that is not a note of the folder, and makes no file" + (writtenNames.length ? ": it wrote " + writtenNames.join(", ") : ""));
@@ -274,6 +319,11 @@ WindowCheck.run = async function () {
     WindowCheck.expect(!newNoteDialog.isOpen() && notes.length == countBefore + 1 && noteList.getItems()[0].key == "Shopping list.md", "New note: the dialog closes, the note is on the top of the list, open");
     WindowCheck.expect(madeText == "# Shopping list\n\n", "New note makes its file, with its name as its heading");
 
+    await WindowCheck.runRefusedSaves();
+    await WindowCheck.runQuickClick();
+    await WindowCheck.runClose();
+    await WindowCheck.runOtherFolder();
+
     // A note left not saved, for the other look
     await WindowCheck.open("a-note.MD");
     await WindowCheck.write("# A note\n\nNot saved yet.", "Not saved yet.");
@@ -289,6 +339,151 @@ WindowCheck.run = async function () {
 
 };
 
+// A SAVE THAT IS REFUSED: the person chooses the text of the file, or keeps theirs as a new note
+WindowCheck.runRefusedSaves = async function () {
+
+    const aNote = noteOf("a-note.MD");
+    const otherText = "# A note\n\nBy another program.";
+    await WindowCheck.open("a-note.MD");
+    await WindowCheck.write("# A note\n\nMine, first.", "Mine, first.");
+    await WindowCheck.changeFile("a-note.MD", otherText);
+    WindowCheck.pressSave();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("changed on the disk"); }, "the question of a refused save");
+    WindowCheck.expect(await WindowCheck.fileText("a-note.MD") == otherText && aNote.isChanged && WindowCheck.hasDot("a-note.MD"), "Refused: the change of the other program stays in the file, my text stays with its dot");
+
+    // Open the text of the file (a second click: my text of this note goes)
+    await WindowCheck.click("openFile", 2);
+    await WindowCheck.until(function () { return !isAsking() && editor.getValue() == otherText; }, "the text of the file");
+    WindowCheck.expect(!aNote.isChanged && !WindowCheck.hasDot("a-note.MD") && WindowCheck.previewShows("By another program."), "Refused, Open the text of the file: the editor shows the text of the file, saved");
+
+    // Keep mine as a new note
+    const againText = "# A note\n\nAgain by another program.";
+    await WindowCheck.write("# A note\n\nMine, second.", "Mine, second.");
+    await WindowCheck.changeFile("a-note.MD", againText);
+    WindowCheck.pressSave();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("changed on the disk"); }, "the question of a refused save");
+    await WindowCheck.click("keepMine");
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("Keep your text as a new note"); }, "the name of the new note");
+    const suggested = askDialog.elem.querySelector("input").value;
+    await WindowCheck.click("create");
+    await WindowCheck.until(function () { return Boolean(openNote) && openNote.name == "a-note (mine).md"; }, "my text as a new note");
+    await WindowCheck.until(function () { return aNote.text == againText; }, "the note of the file read again");
+    const mineText = await WindowCheck.fileText("a-note (mine).md");
+    WindowCheck.expect(suggested == "a-note (mine)" && mineText == "# A note\n\nMine, second.", "Refused, Keep mine as a new note: my text is in the new file a-note (mine).md");
+    WindowCheck.expect(await WindowCheck.fileText("a-note.MD") == againText && !aNote.isChanged && !WindowCheck.hasDot("a-note.MD"), "Refused, Keep mine: the old note keeps the text of the other program");
+
+    // The file is gone (another program deleted it): keep mine as a new note, under its old name
+    await WindowCheck.open("b-note.md");
+    await WindowCheck.write("# B\n\nMine, the file is gone.", "Mine, the file is gone.");
+    await WindowCheck.changeFile("b-note.md", "");
+    WindowCheck.pressSave();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("is gone"); }, "the question of a file that is gone");
+    WindowCheck.expect(!askDialog.getButton("openFile") && await WindowCheck.fileText("b-note.md") === null, "Refused, the file is gone: no file is made in its place, and only Keep mine is offered");
+    await WindowCheck.click("keepMine");
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("Keep your text as a new note"); }, "the name of the new note");
+    await WindowCheck.click("create");
+    await WindowCheck.until(function () { return Boolean(openNote) && openNote.name == "b-note.md" && !isAsking(); }, "my text under the old name");
+    const bRows = noteList.getItems().filter(function (item) { return item.key == "b-note.md"; }).length;
+    WindowCheck.expect(await WindowCheck.fileText("b-note.md") == "# B\n\nMine, the file is gone." && bRows == 1, "Refused, the file is gone, Keep mine: a new file with my text, one row in the list");
+
+};
+
+// Typing, then a click on another note at once (before the changeDelay of the editor): no letter is lost
+WindowCheck.runQuickClick = async function () {
+    const bNote = noteOf("b-note.md");
+    await WindowCheck.open("b-note.md");
+    editor.setValue(bNote.text + " Quick.");
+    noteList.select("long.md");
+    await WindowCheck.until(function () { return WindowCheck.isOpen("long.md"); }, "the other note");
+    await basic.sleep(WindowCheck.REPORT_WAIT);
+    const longNote = noteOf("long.md");
+    WindowCheck.expect(bNote.text.endsWith(" Quick.") && bNote.isChanged && !longNote.isChanged, "letters typed right before a click on another note stay in their note");
+};
+
+// THE CLOSE OF THE WINDOW with notes that are not saved: Rust stops it, the page asks
+WindowCheck.runClose = async function () {
+
+    const closeWindow = Backend.closeWindow;
+    let closeCount = 0;
+    // WHY: the real close would end the check; the page asks Rust to close only through this function
+    Backend.closeWindow = function () { closeCount++; return Promise.resolve(); };
+    const list = noteOf("Shopping list.md");
+
+    // Cancel
+    await WindowCheck.open("Shopping list.md");
+    await WindowCheck.write("# Shopping list\n\n- Bread", "Bread");
+    await WindowCheck.pressClose();
+    await WindowCheck.click("cancel");
+    await basic.sleep(WindowCheck.REPORT_WAIT);
+    WindowCheck.expect(closeCount == 0 && list.isChanged && editor.getValue().includes("Bread"), "Close, Cancel: the window stays open (Rust stopped the close), the text stays");
+
+    // Don't save
+    await WindowCheck.pressClose();
+    WindowCheck.expect(askDialog.elem.textContent.includes("Shopping list"), "Close: the question names the notes that are not saved");
+    await WindowCheck.click("dontSave");
+    await WindowCheck.until(function () { return closeCount == 1; }, "the close after Don't save");
+    WindowCheck.expect(closeCount == 1 && await WindowCheck.fileText("Shopping list.md") == "# Shopping list\n\n", "Close, Don't save: the window closes, nothing is written");
+
+    // Save all, with every note saved
+    await WindowCheck.pressClose();
+    await WindowCheck.click("saveAll");
+    await WindowCheck.until(function () { return closeCount == 2; }, "the close after Save all");
+    WindowCheck.expect(unsavedNotes().length == 0 && (await WindowCheck.fileText("Shopping list.md")).includes("Bread") && (await WindowCheck.fileText("b-note.md")).includes("Quick."), "Close, Save all: every note is written, then the window closes");
+
+    // Save all, with a note that is refused: the window stays, and the refused one asks
+    const aNote = noteOf("a-note.MD");
+    await WindowCheck.open("a-note.MD");
+    await WindowCheck.write("# A note\n\nMine, at the close.", "Mine, at the close.");
+    await WindowCheck.changeFile("a-note.MD", "# A note\n\nChanged at the close.");
+    await WindowCheck.pressClose();
+    await WindowCheck.click("saveAll");
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("changed on the disk"); }, "the question of the refused note");
+    WindowCheck.expect(closeCount == 2 && aNote.isChanged, "Close, Save all with a refused note: the window stays open and asks about that note");
+    await WindowCheck.click("later");
+
+    Backend.closeWindow = closeWindow;
+
+};
+
+// ANOTHER FOLDER with notes that are not saved: the page asks first
+WindowCheck.runOtherFolder = async function () {
+
+    const chooseNotesFolder = Backend.chooseNotesFolder;
+    let chooseCount = 0;
+    // WHY: the folder dialog of the system waits for a person; the same folder comes back as a chosen one
+    Backend.chooseNotesFolder = function () { chooseCount++; return Backend.listNotes(); };
+    const list = noteOf("Shopping list.md");
+
+    // Cancel (a-note is still not saved, from the close)
+    await WindowCheck.open("Shopping list.md");
+    await WindowCheck.write("# Shopping list\n\n- Bread\n- Milk", "Milk");
+    chooseFolder();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("another folder"); }, "the question before another folder");
+    await WindowCheck.click("cancel");
+    await basic.sleep(WindowCheck.REPORT_WAIT);
+    WindowCheck.expect(chooseCount == 0 && list.isChanged && editor.getValue().includes("Milk"), "Another folder, Cancel: no folder dialog, the text stays");
+
+    // Don't save: the folder dialog opens; the folder that comes has the texts of the files
+    chooseFolder();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("another folder"); }, "the question before another folder");
+    await WindowCheck.click("dontSave");
+    await WindowCheck.until(function () { return chooseCount == 1 && notes.indexOf(list) == -1; }, "the folder after Don't save");
+    const listAgain = noteOf("Shopping list.md");
+    WindowCheck.expect(unsavedNotes().length == 0 && !listAgain.text.includes("Milk") && !(await WindowCheck.fileText("Shopping list.md")).includes("Milk"), "Another folder, Don't save: the folder opens, the changes are not written");
+
+    // Save all
+    await WindowCheck.open("Shopping list.md");
+    await WindowCheck.write("# Shopping list\n\n- Bread\n- Eggs", "Eggs");
+    chooseFolder();
+    await WindowCheck.until(function () { return WindowCheck.isAskingWith("another folder"); }, "the question before another folder");
+    await WindowCheck.click("saveAll");
+    await WindowCheck.until(function () { return chooseCount == 2; }, "the folder after Save all");
+    WindowCheck.expect((await WindowCheck.fileText("Shopping list.md")).includes("Eggs") && unsavedNotes().length == 0, "Another folder, Save all: the note is written, then the folder opens");
+
+    Backend.chooseNotesFolder = chooseNotesFolder;
+
+};
+
 WindowCheck.expectNoPageError = function (text) {
     WindowCheck.expect(WindowCheck.pageErrors.length == 0, text + (WindowCheck.pageErrors.length ? ": " + WindowCheck.pageErrors.join(" | ") : ""));
 };
@@ -297,7 +492,7 @@ WindowCheck.expectNoPageError = function (text) {
 WindowCheck.openInOtherLook = async function (key) {
     await WindowCheck.open(key);
     const theme = IS_DARK ? "light" : "dark";
-    Object.assign(WindowCheck.kept, { lines: WindowCheck.lines, failed: WindowCheck.failed, theme: theme, openKey: key, noteCount: notes.length });
+    Object.assign(WindowCheck.kept, { lines: WindowCheck.lines, failed: WindowCheck.failed, theme: theme, openKey: key, openText: editor.getValue(), noteCount: notes.length });
     sessionStorage.setItem(WindowCheck.KEPT_KEY, JSON.stringify(WindowCheck.kept));
     Theme.openMenu();
     await WindowCheck.until(function () { return Theme.menu.isOpen(); }, "the menu of the theme");
@@ -313,11 +508,21 @@ WindowCheck.runInNewLook = async function (kept) {
     const isDrawn = IS_DARK == (kept.theme == "dark") && page.color == PAGE_COLOR;
     WindowCheck.expect(isDrawn && await Backend.getTheme() == kept.theme, "a chosen theme is kept, and the page is drawn in it: " + kept.theme);
     await WindowCheck.until(function () { return WindowCheck.isOpen(kept.openKey); }, "the note that was open");
-    WindowCheck.expect(WindowCheck.isOpen(kept.openKey) && editor.getValue().includes("Pomegranates"), "the note that was open opens again, with its changed text");
+    WindowCheck.expect(WindowCheck.isOpen(kept.openKey) && editor.getValue() == kept.openText, "the note that was open opens again, with its text");
     const aNote = noteOf("a-note.MD");
     WindowCheck.expect(notes.length == kept.noteCount && Boolean(noteOf("Shopping list.md")), "the folder is read again, with the new note: " + notes.length + " notes");
     WindowCheck.expect(Boolean(aNote) && aNote.isChanged && aNote.text.includes("Not saved yet.") && WindowCheck.hasDot("a-note.MD"), "a note that is not saved keeps its text and its dot");
     WindowCheck.expectNoPageError("no error in the page in its other look");
+    // The last step, after the report: a real close with Don't save (Rust waits for the window to close)
+    WindowCheck.closesWindow = true;
+};
+
+WindowCheck.closesWindow = false;
+
+// The close button, then Don't save: the window closes for real (closing.rs: close_window)
+WindowCheck.closeForReal = async function () {
+    await WindowCheck.pressClose();
+    await WindowCheck.click("dontSave");
 };
 
 WindowCheck.start = function () {
@@ -333,5 +538,6 @@ WindowCheck.start()
         WindowCheck.expect(false, "the check stopped: " + error + pageErrors);
     })
     .then(function () {
-        window.__TAURI__.event.emit("check-done", { lines: WindowCheck.lines, failed: WindowCheck.failed });
+        window.__TAURI__.event.emit("check-done", { lines: WindowCheck.lines, failed: WindowCheck.failed, closesWindow: WindowCheck.closesWindow });
+        if (WindowCheck.closesWindow) WindowCheck.closeForReal();
     });
