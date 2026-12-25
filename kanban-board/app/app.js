@@ -184,11 +184,11 @@ App.dropCard = function (id, columnKey, index) {
     const oldIndex = App.cardsOfColumn(oldColumn).indexOf(card);
     if (columnKey === oldColumn && index === oldIndex) return;
     App.placeCard(id, columnKey, index);
-    const isSaved = App.saveData();
+    App.saveData();
     App.drawColumn(oldColumn);
     if (columnKey !== oldColumn) App.drawColumn(columnKey);
     App.refreshHeader();
-    if (isSaved && columnKey !== oldColumn) App.showMoved(columnKey);
+    // WHY no "Moved to" message here (the menu has it): the hand saw where the card went
 };
 
 App.deleteCard = function (id) {
@@ -291,6 +291,15 @@ App.refreshEmptyLabel = function (columnKey) {
     view.lblEmpty.visible = view.list.elem.children.length ? 0 : 1;
 };
 
+App.findCardView = function (id) {
+    let found = null;
+    App.COLUMNS.forEach(function (column) {
+        const cardView = App.columnViews[column.key].list.cards.find(function (view) { return view.cardId === id; });
+        if (cardView) found = cardView;
+    });
+    return found;
+};
+
 App.drawAllColumns = function () {
     App.COLUMNS.forEach(function (column) { App.drawColumn(column.key); });
 };
@@ -332,6 +341,7 @@ App.createCard = function (card) {
         endGroup();
     endGroup();
 
+    cardView.cardId = card.id;
     cardView.setMotion(App.HOVER_MOTION);
     cardView.onHoverChange(function (self, isOver) {
         self.color = isOver ? App.CARD_HOVER_COLOR : App.CARD_COLOR;

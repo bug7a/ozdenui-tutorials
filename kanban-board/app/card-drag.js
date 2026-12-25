@@ -38,6 +38,7 @@ const CardDrag = {
     pressing: null,           // a pointer is down on a card; the drag has not started
     drag: null,               // the drag that is on
     isSettling: 0,            // the copy is on its way into the gap (or back)
+    landing: null,            // { drag, isBack, cancelTimer } while it is on its way
     isClickSuppressed: 0,
     autoScrollFrame: null,
 };
@@ -52,6 +53,10 @@ CardDrag.start = function () {
     board.listenTo(window, "keydown", CardDrag.onKeyDown, true);
     board.listenTo(window, "blur", function () { CardDrag.cancel(); });
     board.onPageResize(CardDrag.onPageResize);
+    // WHY: the wheel (or the auto scroll) moves the board under a still hand: the gap must go to where the hand is now
+    board.listenTo(App.pageArea.scrollBox.elem, "scroll", function () {
+        if (CardDrag.drag) CardDrag.updateTarget();
+    });
     // WHY not listenTo: a touchmove must be cancelable (passive: false) to stop the scroll of the page while a finger drags
     document.addEventListener("touchmove", CardDrag.onTouchMove, { passive: false });
     basic.addCss("card-drag", "html." + CardDrag.DRAGGING_CLASS + ", html." + CardDrag.DRAGGING_CLASS + " * { cursor: grabbing !important; }");
@@ -68,10 +73,16 @@ CardDrag.isClickAfterDrag = function () {
 
 // *** THE POINTER:
 
-CardDrag.press = function (cardView, card, event) {
-    if (CardDrag.pressing || CardDrag.drag || CardDrag.isSettling) return;
+CardDrag.press = function (pressedView, card, event) {
+    if (CardDrag.pressing || CardDrag.drag) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (cardView.btnMenu.elem.contains(event.target)) return;
+    if (pressedView.btnMenu.elem.contains(event.target)) return;
+    const seenRect = pressedView.elem.getBoundingClientRect();
+    // WHY: a hand that takes the next card while the last one lands must not stay empty: the landing ends now.
+    //      It can draw the columns again, so the card is found again by its id.
+    if (CardDrag.isSettling) CardDrag.landNow();
+    const cardView = App.findCardView(card.id);
+    if (!cardView) return;
     CardDrag.pressing = {
         cardView: cardView,
         cardId: card.id,
@@ -81,6 +92,7 @@ CardDrag.press = function (cardView, card, event) {
         startY: event.clientY,
         lastX: event.clientX,
         lastY: event.clientY,
+        seenRect: seenRect, // where the hand took the card (a card that was still sliding may have its place now)
         cancelTimer: null,
     };
     if (CardDrag.pressing.isTouch) {
@@ -178,7 +190,7 @@ CardDrag.begin = function () {
     if (!pressing) return;
     CardDrag.forgetPress();
     const cardView = pressing.cardView;
-    const rect = cardView.elem.getBoundingClientRect();
+    const rect = pressing.seenRect; // the copy starts where the card was seen under the hand
     CardDrag.drag = {
         cardId: pressing.cardId,
         cardView: cardView,
@@ -365,8 +377,7 @@ CardDrag.autoScrollTick = function () {
     if (!drag || !drag.scrollSpeed) return;
     const before = App.pageArea.getScrollTop();
     App.pageArea.setScrollTop(before + drag.scrollSpeed);
-    if (App.pageArea.getScrollTop() === before) return; // at the end
-    CardDrag.updateTarget();
+    if (App.pageArea.getScrollTop() === before) return; // at the end; the scroll event moves the gap
     CardDrag.autoScrollFrame = requestAnimationFrame(CardDrag.autoScrollTick);
 };
 
@@ -388,15 +399,30 @@ CardDrag.finish = function (isDrop) {
 
     const time = isBack ? CardDrag.FLY_BACK_TIME : CardDrag.SETTLE_TIME;
     CardDrag.settlePreview(drag, time);
-    App.board.after(CardDrag.isMotionOn() ? time : 0, function () {
-        drag.preview.remove();
-        drag.cardView.opacity = 1;
-        CardDrag.isSettling = 0;
-        if (isBack) return;
-        const listElem = drag.cardView.elem.parentElement;
-        const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
-        App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
-    });
+    const cancelTimer = App.board.after(CardDrag.isMotionOn() ? time : 0, CardDrag.land);
+    CardDrag.landing = { drag: drag, isBack: isBack, cancelTimer: cancelTimer };
+};
+
+// The copy is in the gap: the card shows itself again, and a drop is saved.
+CardDrag.land = function () {
+    const landing = CardDrag.landing;
+    if (!landing) return;
+    CardDrag.landing = null;
+    CardDrag.isSettling = 0;
+    const drag = landing.drag;
+    drag.preview.remove();
+    drag.cardView.opacity = 1;
+    if (landing.isBack) return;
+    const listElem = drag.cardView.elem.parentElement;
+    const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
+    App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
+};
+
+// The hand takes a card while the last one still lands: it lands at once.
+CardDrag.landNow = function () {
+    if (!CardDrag.landing) return;
+    CardDrag.landing.cancelTimer();
+    CardDrag.land();
 };
 
 // The copy goes from where it is seen to the place of the gap, and lands: its lift goes away on the way.
