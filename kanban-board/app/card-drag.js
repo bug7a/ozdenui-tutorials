@@ -14,7 +14,10 @@
 // - a click without a move (under MOUSE_THRESHOLD px), a press on the menu button: no drag;
 // - a finger: it drags after a long press only; a finger that moves before is the scroll of the page;
 // - a second finger is not followed; near the top or the bottom of the board the board scrolls.
-// The keyboard moves the cards with the menu of the card.
+//
+// The keys do the same drag (the same copy, gap and motion): Space on a card lifts it, the arrows carry it up, down
+// and across the columns, Space or Enter puts it down, Escape (and Tab, a click, the window losing the focus) takes it
+// home. The keys stay on the card after it lands, and a screen reader hears where the card is at every step (App.say).
 
 const CardDrag = {
     MOUSE_THRESHOLD: 5,       // px: a smaller move of the mouse is a click
@@ -55,8 +58,12 @@ CardDrag.start = function () {
     board.onPageResize(CardDrag.onPageResize);
     // WHY: the wheel (or the auto scroll) moves the board under a still hand: the gap must go to where the hand is now
     board.listenTo(App.pageArea.scrollBox.elem, "scroll", function () {
-        if (CardDrag.drag) CardDrag.updateTarget();
+        if (CardDrag.drag && !CardDrag.drag.isKeyboard) CardDrag.updateTarget();
     });
+    // A click anywhere while the keys carry a card: the card goes home
+    board.listenTo(document, "pointerdown", function () {
+        if (CardDrag.drag && CardDrag.drag.isKeyboard) CardDrag.finish(0);
+    }, true);
     // WHY not listenTo: a touchmove must be cancelable (passive: false) to stop the scroll of the page while a finger drags
     document.addEventListener("touchmove", CardDrag.onTouchMove, { passive: false });
     basic.addCss("card-drag", "html." + CardDrag.DRAGGING_CLASS + ", html." + CardDrag.DRAGGING_CLASS + " * { cursor: grabbing !important; }");
@@ -162,7 +169,12 @@ CardDrag.onPointerCancel = function (self, event) {
 };
 
 CardDrag.onKeyDown = function (self, event) {
-    if (!CardDrag.drag || event.key !== "Escape") return;
+    if (!CardDrag.drag) return;
+    if (CardDrag.drag.isKeyboard) {
+        CardDrag.onCarryKey(event);
+        return;
+    }
+    if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
     CardDrag.finish(0);
@@ -181,6 +193,133 @@ CardDrag.onPageResize = function () {
 CardDrag.cancel = function () {
     CardDrag.forgetPress();
     if (CardDrag.drag) CardDrag.finish(0);
+};
+
+// *** THE KEYS CARRY THE CARD:
+
+CardDrag.liftWithKeys = function (pressedView) {
+    if (CardDrag.pressing || CardDrag.drag) return;
+    if (CardDrag.isSettling) CardDrag.landNow(); // the last card lands at once, as for the hand
+    const cardView = App.findCardView(pressedView.cardId);
+    if (!cardView) return;
+    const rect = cardView.elem.getBoundingClientRect();
+    CardDrag.drag = {
+        isKeyboard: 1,
+        cardId: cardView.cardId,
+        cardView: cardView,
+        rect: rect,
+        pageWidth: page.width,
+        originList: cardView.elem.parentElement,
+        originNext: cardView.elem.nextElementSibling,
+        isOutside: 0,
+        preview: CardDrag.createPreview(cardView, rect),
+        carryMotion: null,
+    };
+    cardView.opacity = 0; // the card is the gap now; it keeps the focus of the keys
+    CardDrag.lift();
+    App.say("Lifted " + App.findCard(cardView.cardId).title + ". " + CardDrag.placeText() +
+        " Arrows move it, Space puts it down, Escape takes it back.");
+};
+
+CardDrag.onCarryKey = function (event) {
+    if (event.key === "Tab") {
+        CardDrag.drag.isLeaving = 1; // WHY: the keys leave the card; it goes home and the Tab goes on
+        CardDrag.finish(0);
+        return;
+    }
+    const MOVES = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const isDrop = (event.key === " " || event.key === "Enter");
+    if (!MOVES[event.key] && !isDrop && event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation(); // WHY: the card under the keys must not open, and the board must not scroll with the arrows
+    if (event.key === "Escape") {
+        CardDrag.finish(0);
+        return;
+    }
+    if (isDrop) {
+        if (!event.repeat) CardDrag.finish(1);
+        return;
+    }
+    CardDrag.carry(MOVES[event.key][0], MOVES[event.key][1]);
+};
+
+// Where the gap is: its column, its list, its index among the other cards.
+CardDrag.gapPlace = function () {
+    const listElem = CardDrag.drag.cardView.elem.parentElement;
+    const columnIndex = App.COLUMNS.findIndex(function (column) { return App.columnViews[column.key].list.elem === listElem; });
+    const others = CardDrag.otherCards(listElem);
+    const index = Array.from(listElem.children).indexOf(CardDrag.drag.cardView.elem);
+    return { column: App.COLUMNS[columnIndex], columnIndex: columnIndex, listElem: listElem, others: others, index: index };
+};
+
+// "Doing, 2 of 3."
+CardDrag.placeText = function () {
+    const place = CardDrag.gapPlace();
+    return place.column.text + ", " + (place.index + 1) + " of " + (place.others.length + 1) + ".";
+};
+
+// One step: up or down in the column (dy), or into the next column at the same height (dx).
+CardDrag.carry = function (dx, dy) {
+    const place = CardDrag.gapPlace();
+    if (dy) {
+        const index = place.index + dy;
+        if (index < 0 || index > place.others.length) {
+            App.say((dy < 0 ? "Top of " : "Bottom of ") + place.column.text + ".");
+            return;
+        }
+        CardDrag.moveGap(place.listElem, place.others[index] || null);
+    }
+    if (dx) {
+        const column = App.COLUMNS[place.columnIndex + dx];
+        if (!column) {
+            App.say((dx < 0 ? "First column, " : "Last column, ") + place.column.text + ".");
+            return;
+        }
+        const listElem = App.columnViews[column.key].list.elem;
+        const others = CardDrag.otherCards(listElem);
+        CardDrag.moveGap(listElem, others[Math.min(place.index, others.length)] || null);
+    }
+    CardDrag.keepFocus();
+    CardDrag.showGap();
+    CardDrag.carryPreview();
+    App.say(CardDrag.placeText());
+};
+
+// WHY: the browser takes the focus from an element that moves in the page; the keys and a screen reader stay on the card
+CardDrag.keepFocus = function () {
+    CardDrag.drag.cardView.elem.focus({ preventScroll: true });
+};
+
+// The board scrolls so that the gap is in sight (at once: the copy then goes there with its own motion).
+CardDrag.showGap = function () {
+    const SPACE = 24;
+    const box = App.pageArea.scrollBox.elem.getBoundingClientRect();
+    const gap = CardDrag.gapRect();
+    let shift = 0;
+    if (gap.bottom > box.bottom - SPACE) shift = gap.bottom - (box.bottom - SPACE);
+    if (gap.top < box.top + SPACE) shift = gap.top - (box.top + SPACE);
+    if (shift) App.pageArea.setScrollTop(App.pageArea.getScrollTop() + shift);
+};
+
+// The place of the gap when its column has stopped sliding.
+CardDrag.gapRect = function () {
+    const gapElem = CardDrag.drag.cardView.elem;
+    const rect = gapElem.getBoundingClientRect();
+    const slide = CardDrag.slideOf(gapElem.parentElement.parentElement);
+    return { left: rect.left - slide.x, top: rect.top - slide.y, bottom: rect.bottom - slide.y };
+};
+
+// The copy goes with the gap, from where it is seen, in the time the other cards step aside.
+CardDrag.carryPreview = function () {
+    const drag = CardDrag.drag;
+    const gap = CardDrag.gapRect();
+    const seenTransform = getComputedStyle(drag.preview).transform;
+    if (drag.carryMotion) drag.carryMotion.cancel();
+    drag.carryMotion = null;
+    const transform = "translate(" + (gap.left - drag.rect.left) + "px, " + (gap.top - drag.rect.top) + "px)";
+    drag.preview.style.transform = transform;
+    if (!CardDrag.isMotionOn()) return;
+    drag.carryMotion = drag.preview.animate({ transform: [seenTransform, transform] }, { duration: CardDrag.SHIFT_TIME, easing: CardDrag.EASE });
 };
 
 // *** LIFT AND FOLLOW:
@@ -393,6 +532,11 @@ CardDrag.finish = function (isDrop) {
     CardDrag.stopAutoScroll();
     const isBack = !isDrop || drag.isOutside === 1;
     if (isBack) CardDrag.moveGap(drag.originList, drag.originNext);
+    if (drag.isKeyboard) {
+        if (isBack) CardDrag.keepFocus(); // WHY also for Tab: the Tab goes on from the card, not from the top of the page
+        if (isBack) CardDrag.showGap(); // the home of the card in sight, for the eyes that follow it
+        App.say((isBack ? "Taken back. " : "Put down. ") + CardDrag.placeText());
+    }
     CardDrag.drag = null;
     CardDrag.isSettling = 1;
     document.documentElement.classList.remove(CardDrag.DRAGGING_CLASS);
@@ -412,10 +556,18 @@ CardDrag.land = function () {
     const drag = landing.drag;
     drag.preview.remove();
     drag.cardView.opacity = 1;
-    if (landing.isBack) return;
-    const listElem = drag.cardView.elem.parentElement;
-    const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
-    App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
+    if (!landing.isBack) {
+        const listElem = drag.cardView.elem.parentElement;
+        const column = App.COLUMNS.find(function (item) { return App.columnViews[item.key].list.elem === listElem; });
+        App.dropCard(drag.cardId, column.key, Array.from(listElem.children).indexOf(drag.cardView.elem));
+    }
+    if (drag.isKeyboard && !drag.isLeaving) CardDrag.focusCard(drag.cardId);
+};
+
+// The keys stay on the card after it lands (the drop draws its column again: the card is found by its id).
+CardDrag.focusCard = function (cardId) {
+    const cardView = App.findCardView(cardId);
+    if (cardView) cardView.elem.focus({ preventScroll: true });
 };
 
 // The hand takes a card while the last one still lands: it lands at once.

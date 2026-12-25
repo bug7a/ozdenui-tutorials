@@ -46,6 +46,10 @@ const App = {
     PAGE_PADDING: 16,
     HOVER_MOTION: "background-color 0.2s, border-color 0.2s", // WHY no transform: the drag moves the cards with its own motion
     TITLE_MAX_LENGTH: 80,
+    CARD_HELP_ID: "card-help",
+    CARD_HELP_TEXT: "Enter opens the card. Space lifts it: the arrows carry it, Space puts it down, Escape takes it back.",
+    // WHY: read by a screen reader, not seen (the board speaks from it: App.say)
+    HIDDEN_CSS: { clipPath: "inset(50%)", whiteSpace: "nowrap", overflow: "hidden" },
 
     data: null,          // { showDate, nextId, cards: [{ id, title, person, due, column }] }
     columnViews: {},     // key -> { group, list, lblCount, lblEmpty }
@@ -354,7 +358,8 @@ App.createCard = function (card) {
     const cardView = VGroup({
         width: "100%", height: "auto", align: "left top", gap: 10, padding: [12, 10, 10, 14],
         color: look.ground, border: 1, borderColor: look.line, round: 8, clipContent: 0,
-        cursor: "pointer", role: "button", tabIndex: 0, aria: { label: "Open " + card.title + ", " + card.person },
+        cursor: "pointer", role: "button", tabIndex: 0,
+        aria: { label: card.title + ", " + card.person + ", " + due.text, describedby: App.CARD_HELP_ID },
     });
         HGroup({ width: "100%", height: "auto", align: "left top", gap: 6, clipContent: 0 });
             Label({
@@ -392,11 +397,17 @@ App.createCard = function (card) {
     cardView.on("contextmenu", function (self, event) {
         if (event.pointerType !== "mouse") event.preventDefault();
     });
+    // Enter opens the card, Space lifts it to carry it with the arrows (the keys of a drag: card-drag.js)
     cardView.on("keydown", function (self, event) {
         if (event.target !== self.elem) return;
-        if (event.key !== "Enter" && event.key !== " ") return;
+        if (event.key === "Enter") {
+            event.preventDefault();
+            App.openCardDialog(card.id);
+            return;
+        }
+        if (event.key !== " ") return;
         event.preventDefault();
-        App.openCardDialog(card.id);
+        if (!event.repeat) CardDrag.liftWithKeys(self);
     });
     return cardView;
 };
@@ -487,6 +498,21 @@ App.createFieldTitle = function (text) {
     Label({ text: text, fontSize: 12, textColor: App.SOFT_TEXT_COLOR, css: { marginBottom: "-6px" } });
 };
 
+// *** VOICE: what a screen reader says about the board
+
+App.createVoice = function () {
+    const help = Label({ left: 0, top: 0, width: 1, height: 1, text: App.CARD_HELP_TEXT, fontSize: 1, css: App.HIDDEN_CSS });
+    help.elem.id = App.CARD_HELP_ID;
+    App.lblVoice = Label({ left: 0, top: 0, width: 1, height: 1, text: "", fontSize: 1, role: "status", aria: { live: "assertive", atomic: "true" }, css: App.HIDDEN_CSS });
+};
+
+// USAGE: App.say("Doing, 2 of 3.")
+App.say = function (text) {
+    // WHY empty first: the same words twice ("Top of To do.") are said again only when the text changed
+    App.lblVoice.plainText = "";
+    App.lblVoice.after(0, function () { App.lblVoice.plainText = text; });
+};
+
 // *** START:
 
 const start = function () {
@@ -499,6 +525,7 @@ const start = function () {
         App.createBoard();
     endGroup();
 
+    App.createVoice();
     App.createCardMenu();
     App.drawAllColumns();
     App.refreshHeader();
