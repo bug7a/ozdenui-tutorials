@@ -9,9 +9,8 @@ const App = {
     booking: { serviceKey: "", dayKey: "", timeKey: "", name: "", phone: "" },
 };
 
-const MAX_COLUMN_WIDTH = "480px";
-const SIDE_WIDTH = 116;
-const QUIET_TEXT = Black(0.55);
+const MAX_BOARD_WIDTH = "520px";
+const SIDE_WIDTH = 104;
 const TIME_TILE_WIDTH = 84;
 const FOCUS_DELAY = 50;
 
@@ -51,6 +50,13 @@ App.isClosedDay = function (date) {
     return Shop.closedWeekDays.indexOf(date.getDay()) !== -1;
 };
 
+// A service that starts at this minute would still run during the lunch break.
+App.isInLunch = function (startMinute, serviceMinutes) {
+    const lunchStart = Shop.lunchStartHour * 60;
+    const lunchEnd = Shop.lunchEndHour * 60;
+    return startMinute < lunchEnd && startMinute + serviceMinutes > lunchStart;
+};
+
 // The start times (minutes of the day) a service of this length can still take on that day.
 App.getFreeTimes = function (date, serviceMinutes) {
     if (App.isClosedDay(date)) return [];
@@ -63,6 +69,7 @@ App.getFreeTimes = function (date, serviceMinutes) {
     const times = [];
     for (let minute = Shop.openHour * 60; minute <= lastStart; minute += Shop.slotMinutes) {
         if (isToday && minute < earliest) continue;
+        if (App.isInLunch(minute, serviceMinutes)) continue;
         if (Shop.isSampleSlotTaken(date, minute)) continue;
         times.push(minute);
     }
@@ -75,8 +82,8 @@ App.getService = function () {
     return Shop.services.find(function (service) { return service.key === App.booking.serviceKey; });
 };
 
-App.serviceDescription = function (service) {
-    return service.minutes + " min · " + Shop.currency + service.price;
+App.priceText = function (service) {
+    return Shop.currency + service.price;
 };
 
 // What is chosen so far, in one line: "Haircut · Fri 25 Dec · 14:30"
@@ -189,10 +196,11 @@ App.paintHeader = function (step) {
 
 App.refreshDays = function () {
     const service = App.getService();
-    App.getUpcomingDays().forEach(function (date) {
+    App.getUpcomingDays().forEach(function (date, index) {
         const freeCount = App.getFreeTimes(date, service.minutes).length;
+        const prefix = ["Today · ", "Tomorrow · "][index] || "";
         App.dayList.updateItem(App.dayKeyOf(date), {
-            description: App.dayDescription(date, freeCount),
+            description: prefix + App.dayDescription(date, freeCount),
             enabled: (freeCount > 0) ? 1 : 0,
         });
     });
@@ -245,7 +253,7 @@ App.refreshSummary = function () {
     App.summary.service.plainText = service.text;
     App.summary.day.plainText = App.longDayText(App.dateOf(App.booking.dayKey));
     App.summary.time.plainText = App.booking.timeKey + " (" + service.minutes + " min)";
-    App.summary.price.plainText = Shop.currency + service.price;
+    App.summary.price.plainText = App.priceText(service);
     App.summary.name.plainText = App.booking.name;
     App.summary.phone.plainText = App.booking.phone;
 };
@@ -256,67 +264,115 @@ App.startScreen = function (step, questionText, hintText) {
     const screen = VGroup({ width: "100%", height: "auto", align: "left top", gap: 16, clipContent: 0 });
     App.screens[step] = screen;
     // LABEL: the question of the screen
-    Label({ text: questionText, width: "100%", fontSize: 26, fontFamily: "opensans-bold", textColor: Black(0.88) });
-    // LABEL: a quiet line under it
-    screen.lblHint = Label({ text: hintText, width: "100%", fontSize: 15, textColor: QUIET_TEXT });
+    Look.serifText({ text: questionText, width: "100%", fontSize: 28, bold: 1 });
+    // LABEL: an italic line under it, as the notes of the board
+    screen.lblHint = Look.serifText({ text: hintText, width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
     return screen;
 };
 
 App.createHeader = function () {
-    // GROUP: Back, the name of the shop, the step
-    HGroup({ width: "100%", height: 60, align: "center center", padding: [8, 0], clipContent: 0, css: { maxWidth: MAX_COLUMN_WIDTH } });
+    // GROUP: Back, the crest of the board, the step
+    HGroup({ width: "100%", height: 52, align: "center center", padding: [4, 0], clipContent: 0 });
         HGroup({ width: SIDE_WIDTH, height: "100%", align: "left center", clipContent: 0 });
             App.btnBack = SmartButton({
-                styleName: "ozden4",
+                styleName: "fernQuiet",
                 iconFile: "assets/back.svg",
                 labelText: "Back",
                 onClick: App.goBack,
             });
         endGroup();
-        Label({ text: Shop.name, width: 0, grow: 1, textAlign: "center", fontSize: 17, fontFamily: "opensans-bold", ellipsis: 1 });
-        App.lblStep = Label({ text: "", width: SIDE_WIDTH, textAlign: "right", fontSize: 14, textColor: QUIET_TEXT, padding: [0, 0, 8, 0] });
+        HGroup({ width: 0, grow: 1, height: "100%", align: "center bottom" });
+            // ICON: the scissors and the two leaves of the board
+            Icon({ width: 58, height: 35, aria: { hidden: "true" } });
+            that.load("assets/crest.svg");
+        endGroup();
+        App.lblStep = Look.serifText({ text: "", width: SIDE_WIDTH, textAlign: "right", fontSize: 14, italic: 1, textColor: Look.CREAM_SOFT, padding: [0, 0, 10, 0] });
     endGroup();
-    // BOX: the line under the header
-    Box({ width: "100%", height: 1, color: Black(0.1) });
+    // GROUP: the name of the shop
+    VGroup({ width: "100%", height: "auto", align: "center top", gap: 2, padding: [16, 4, 16, 14] });
+        Look.serifText({ text: basic.escapeHtml(Shop.name), fontSize: 30, bold: 1 });
+        Look.serifText({ text: Shop.kindText, fontSize: 12, textColor: Look.GOLD, css: { letterSpacing: "0.35em", marginRight: "-0.35em" } });
+    endGroup();
+    // GROUP: the gold line under the name, with room at its ends as on the board
+    VGroup({ width: "100%", height: "auto", padding: [16, 0] });
+        Look.goldLine();
+    endGroup();
+};
+
+App.createServiceRow = function (item) {
+    // GROUP: the name and its note at the left, the price at the right, as on the board
+    HGroup({ width: "100%", height: "auto", align: "left center", gap: 12 });
+        VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
+            Look.serifText({ plainText: item.text, width: "100%", fontSize: 21, bold: 1 });
+            Look.serifText({ plainText: item.note, width: "100%", fontSize: 15, italic: 1, textColor: Look.CREAM_SOFT });
+        endGroup();
+        Look.serifText({ plainText: item.priceText, fontSize: 22, bold: 1 });
+    endGroup();
+};
+
+// WHY its own view: the note of a day is italic serif, as on the board (the list has no font for it)
+App.createDayRow = function (item) {
+    // GROUP: the day and its note
+    VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
+        Look.serifText({ plainText: item.text, width: "100%", fontSize: 19, ellipsis: 1 });
+        Look.serifText({ plainText: item.description, width: "100%", fontSize: 15, italic: 1, textColor: Look.CREAM_SOFT });
+    endGroup();
+};
+
+App.createHoursNote = function () {
+    // GROUP: the hours at the foot of the board
+    VGroup({ width: "100%", height: "auto", align: "center top", gap: 6, padding: [0, 4] });
+        Look.serifText({ text: Shop.hoursText, width: "100%", textAlign: "center", fontSize: 18, bold: 1 });
+        Look.serifText({ text: Shop.hoursNoteText, width: "100%", textAlign: "center", fontSize: 15, italic: 1, textColor: Look.GOLD });
+        Look.serifText({ text: Shop.address + " · " + Shop.phone, width: "100%", textAlign: "center", fontSize: 15, textColor: Look.CREAM_SOFT });
+    endGroup();
 };
 
 App.createServiceScreen = function () {
     App.startScreen("service", "Which service?", "Choose one. You pay at the shop.");
+        Look.goldLine();
         App.serviceList = ItemList({
-            styleName: "light",
+            styleName: "fern",
             width: "100%",
             height: "auto",
             ariaLabel: "Services",
             items: Shop.services.map(function (service) {
-                return { key: service.key, text: service.text, description: App.serviceDescription(service) };
+                return { key: service.key, text: service.text, note: service.note, priceText: App.priceText(service), searchText: service.note };
             }),
+            createItemView: App.createServiceRow,
+            style: { check: { visible: 0 } }, // WHY: the price stands where the mark would be
             onItemClick: function (self, item) { App.chooseService(item.key); },
         });
+        Look.goldLine();
+        App.createHoursNote();
     endGroup();
 };
 
 App.createDayScreen = function () {
     const screen = App.startScreen("day", "Which day?", "");
     App.lblDayChosen = screen.lblHint;
+        Look.goldLine();
         App.dayList = ItemList({
-            styleName: "light",
+            styleName: "fern",
             width: "100%",
             height: "auto",
             ariaLabel: "Days",
-            items: App.getUpcomingDays().map(function (date, index) {
-                const prefix = ["Today · ", "Tomorrow · "][index] || "";
-                return { key: App.dayKeyOf(date), text: prefix + App.longDayText(date), description: "" };
+            items: App.getUpcomingDays().map(function (date) {
+                return { key: App.dayKeyOf(date), text: App.longDayText(date), description: "" };
             }),
+            createItemView: App.createDayRow,
             onItemClick: function (self, item) { App.chooseDay(item.key); },
         });
+        Look.goldLine();
     endGroup();
 };
 
 App.createTimeScreen = function () {
     const screen = App.startScreen("time", "What time?", "");
     App.lblTimeChosen = screen.lblHint;
+        Look.goldLine();
         App.timeList = ItemList({
-            styleName: "light",
+            styleName: "fern",
             layout: "grid",
             width: "100%",
             height: "auto",
@@ -324,10 +380,11 @@ App.createTimeScreen = function () {
             emptyText: "No free times left on this day. Go back and choose another day.",
             style: { tile: { width: TIME_TILE_WIDTH, fitRow: 1, padding: [8, 14] }, check: { visible: 0 } },
             createItemView: function (item) {
-                Label({ plainText: item.text, width: "100%", textAlign: "center", fontSize: 17, textColor: Black(0.88) });
+                Look.serifText({ plainText: item.text, width: "100%", textAlign: "center", fontSize: 19, bold: 1 });
             },
             onItemClick: function (self, item) { App.chooseTime(item.key); },
         });
+        Look.goldLine();
     endGroup();
 };
 
@@ -335,6 +392,7 @@ App.createNameScreen = function () {
     const screen = App.startScreen("name", "What is your name?", "");
     App.lblNameChosen = screen.lblHint;
         App.nameField = TextField({
+            styleName: "fern",
             width: "100%",
             titleText: "NAME",
             placeholder: "Your name",
@@ -344,7 +402,8 @@ App.createNameScreen = function () {
         // WHY: the phone offers the name it knows
         App.nameField.input.inputElement.setAttribute("autocomplete", "name");
         App.nameField.input.onEnter(App.confirmName);
-        App.btnName = SmartButton({ tone: "cyan", labelText: "Continue", enabled: 0, onClick: App.confirmName });
+        App.nameField.input.fontFamily = Look.SERIF;
+        App.btnName = SmartButton({ styleName: "fern", tone: "gold", labelText: "Continue", enabled: 0, onClick: App.confirmName });
     endGroup();
 };
 
@@ -352,10 +411,14 @@ App.createPhoneScreen = function () {
     const screen = App.startScreen("phone", "What is your phone number?", "");
     App.lblPhoneChosen = screen.lblHint;
         App.phoneField = PhoneField({
+            styleName: "fern",
             width: "100%",
             titleText: "PHONE NUMBER",
             placeholder: "(auto)",
-            // WHY 0: the Book button waits for a whole number; the mark of an empty field covered the "TR"
+            countryCode: "+1",
+            phoneMask: " (___) ___-____",
+            unitText: "US",
+            // WHY 0: the Book button waits for a whole number; the mark of an empty field covered the "US"
             required: 0,
             warningText: "Write the whole number",
             onChange: function (self) { App.btnBook.setEnabled(self.isValid() ? 1 : 0); },
@@ -364,15 +427,16 @@ App.createPhoneScreen = function () {
         App.phoneField.input.inputElement.setAttribute("inputmode", "tel");
         App.phoneField.input.inputElement.setAttribute("autocomplete", "tel-national");
         App.phoneField.input.onEnter(App.confirmBooking);
-        App.btnBook = SmartButton({ tone: "cyan", labelText: "Book", enabled: 0, onClick: App.confirmBooking });
+        App.phoneField.input.fontFamily = Look.SERIF;
+        App.btnBook = SmartButton({ styleName: "fern", tone: "gold", labelText: "Book", enabled: 0, onClick: App.confirmBooking });
     endGroup();
 };
 
 App.createSummaryRow = function (titleText) {
     // GROUP: a title at the left, the answer at the right
-    HGroup({ width: "100%", height: "auto", align: "left top", gap: 12 });
-        Label({ text: titleText, width: 80, fontSize: 15, textColor: QUIET_TEXT });
-        const lblValue = Label({ text: "", width: 0, grow: 1, fontSize: 15, textColor: Black(0.88), css: { minWidth: "0px", overflowWrap: "anywhere" } });
+    HGroup({ width: "100%", height: "auto", align: "left center", gap: 12 });
+        Look.serifText({ text: titleText, width: 88, fontSize: 12, textColor: Look.GOLD, css: { letterSpacing: "0.18em" } });
+        const lblValue = Look.serifText({ text: "", width: 0, grow: 1, fontSize: 18, css: { minWidth: "0px", overflowWrap: "anywhere" } });
     endGroup();
     return lblValue;
 };
@@ -380,39 +444,46 @@ App.createSummaryRow = function (titleText) {
 App.createDoneScreen = function () {
     const screen = App.startScreen("done", "You are booked", "");
     App.lblDoneHint = screen.lblHint;
-        // GROUP: what was booked
-        VGroup({ width: "100%", height: "auto", align: "left top", gap: 12, padding: 16, color: "white", border: 1, borderColor: Black(0.12), round: 10 });
+        // GROUP: what was booked, between two gold lines as the services of the board
+        Look.goldLine();
+        VGroup({ width: "100%", height: "auto", align: "left top", gap: 14, padding: [6, 2] });
             App.summary = {
-                service: App.createSummaryRow("Service"),
-                day: App.createSummaryRow("Day"),
-                time: App.createSummaryRow("Time"),
-                price: App.createSummaryRow("Price"),
-                name: App.createSummaryRow("Name"),
-                phone: App.createSummaryRow("Phone"),
+                service: App.createSummaryRow("SERVICE"),
+                day: App.createSummaryRow("DAY"),
+                time: App.createSummaryRow("TIME"),
+                price: App.createSummaryRow("PRICE"),
+                name: App.createSummaryRow("NAME"),
+                phone: App.createSummaryRow("PHONE"),
             };
         endGroup();
-        Label({ text: "If you can not come, please call the shop.", width: "100%", fontSize: 15, textColor: QUIET_TEXT });
-        SmartButton({ labelText: "Book another time", onClick: App.startAgain });
+        Look.goldLine();
+        Look.serifText({ text: "If you can not come, please call the shop: " + Shop.phone + ".", width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
+        SmartButton({ styleName: "fern", labelText: "Book another time", onClick: App.startAgain });
+        App.createHoursNote();
     endGroup();
 };
 
 const start = function () {
 
-    page.color = "#F5F5F3";
+    page.color = Look.WALL;
     page.title = Shop.name + " · Book a time";
 
-    // GROUP: the header over the screens that scroll
-    App.root = VGroup({ align: "center top", gap: 0 });
-        App.createHeader();
-        App.area = ScrollArea({ align: "center top", padding: [16, 20, 16, 40] });
-            // GROUP: the column of the screens
-            VGroup({ width: "100%", height: "auto", align: "left top", clipContent: 0, css: { maxWidth: MAX_COLUMN_WIDTH } });
-                App.createServiceScreen();
-                App.createDayScreen();
-                App.createTimeScreen();
-                App.createNameScreen();
-                App.createPhoneScreen();
-                App.createDoneScreen();
+    // GROUP: the board on the wall: a gold frame and a thin cream line inside it
+    App.root = VGroup({ align: "center top", padding: 6 });
+        VGroup({ width: "100%", align: "center top", padding: Look.FRAME_GAP, color: Look.GROUND, border: 2, borderColor: Look.GOLD, round: 12, css: { maxWidth: MAX_BOARD_WIDTH } });
+            VGroup({ align: "center top", border: 1, borderColor: Look.CREAM_LINE, round: 7 });
+                App.createHeader();
+                App.area = ScrollArea({ styleName: "dark", align: "center top", padding: [16, 20, 16, 32] });
+                    // GROUP: the screens, one is shown at a time
+                    VGroup({ width: "100%", height: "auto", align: "left top", clipContent: 0 });
+                        App.createServiceScreen();
+                        App.createDayScreen();
+                        App.createTimeScreen();
+                        App.createNameScreen();
+                        App.createPhoneScreen();
+                        App.createDoneScreen();
+                    endGroup();
+                endGroup();
             endGroup();
         endGroup();
     endGroup();

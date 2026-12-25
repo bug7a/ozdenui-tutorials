@@ -1,23 +1,28 @@
 "use strict";
 
-// Sample data of the shop. Change these when the real services and hours are known.
+// The data of the shop, as written on the board on the wall (board.jpg).
 
 const Shop = {
     name: "Fern & Fade",
-    currency: "₺",
+    kindText: "BARBER SHOP",
+    address: "12 Garden Street",
+    phone: "555 0148", // WHY a space that does not break: the number stays on one line
+    currency: "$",
 
     services: [
-        { key: "haircut", text: "Haircut", minutes: 30, price: 400 },
-        { key: "beard", text: "Beard trim", minutes: 20, price: 250 },
-        { key: "haircut-beard", text: "Haircut and beard", minutes: 50, price: 600 },
-        { key: "shave", text: "Hot towel shave", minutes: 30, price: 350 },
-        { key: "kids", text: "Kids' haircut (under 12)", minutes: 20, price: 300 },
+        { key: "haircut", text: "Haircut", note: "30 minutes", minutes: 30, price: 28 },
+        { key: "haircut-beard", text: "Haircut & beard", note: "45 minutes, with a hot towel", minutes: 45, price: 42 },
+        { key: "beard", text: "Beard trim", note: "15 minutes", minutes: 15, price: 16 },
+        { key: "kids", text: "Kids' cut", note: "30 minutes, up to 12 years", minutes: 30, price: 20 },
     ],
 
-    // Monday to Saturday, 09:00 - 19:00. Sunday (0) is closed.
+    hoursText: "Tuesday to Saturday, 9 to 6",
+    hoursNoteText: "Lunch from 1 to 2. Closed on Sunday and Monday.",
     openHour: 9,
-    closeHour: 19,
-    closedWeekDays: [0],
+    closeHour: 18,
+    lunchStartHour: 13,
+    lunchEndHour: 14,
+    closedWeekDays: [0, 1], // Sunday, Monday
     slotMinutes: 30,
     daysAhead: 14,
     // A time that starts sooner than this from now can not be booked today.
