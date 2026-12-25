@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Context Menu</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/context-menu.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        const CARD_MAX_WIDTH = 460;
+        let menuMore;
+        let lblText, lblIcon, lblFiles, lblMore, lblSub;
+        let fileRows = [];
+
+        // ICONS: Inline SVG (no image file needed)
+        const svgIcon = function (paths) {
+            return "data:image/svg+xml," + encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                + paths + '</svg>'
+            );
+        };
+
+        const ICON = {
+            open: svgIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+            cut: svgIcon('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'),
+            copy: svgIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+            paste: svgIcon('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/>'),
+            download: svgIcon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+            delete: svgIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+        };
+
+        // SVG ICONS (icon): drawn with currentColor, so they take the color of the text (dark menu too)
+        const lineIcon = function (paths) {
+            return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' + paths + "<\/svg>";
+        };
+
+        const SVG = {
+            copy: lineIcon('<path d="M6 6h7v7H6zM10 6V3H3v7h3"/>'),
+            move: lineIcon('<path d="M2.5 8h11M10 4.5L13.5 8 10 11.5"/>'),
+            color: lineIcon('<path d="M8 2.5S4 7 4 9.5a4 4 0 0 0 8 0C12 7 8 2.5 8 2.5z"/>'),
+            trash: lineIcon('<path d="M2.5 4.5h11M6.5 4.5V3h3v1.5M4 4.5l.7 8.5h6.6l.7-8.5"/>'),
+        };
+
+        const start = function () {
+
+            page.color = "whitesmoke";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [20, 50],
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Context Menu",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Text only
+                startCard("1. Text only (no icon: texts are near the left side)");
+
+                    const areaText = clickArea("Right click here");
+
+                    lblText = infoLabel("Clicked: -");
+
+                    ContextMenu({
+                        target: areaText,
+                        items: [
+                            { text: "Refresh", key: "refresh" },
+                            { text: "Select all", key: "selectAll" },
+                            "-",
+                            { text: "Sort by name", key: "sortName" },
+                            { text: "Sort by date", key: "sortDate" },
+                            "-",
+                            { text: "Properties", key: "properties" },
+                        ],
+                        onClick: function (self, item, index) {
+                            lblText.text = "Clicked: <b>" + ContextMenu.escapeHtml(item.text) + "</b> (key: " + item.key + ")";
+                        },
+                    });
+
+                endCard();
+
+                // SAMPLE 2: Icon + text
+                startCard("2. Icon + text (\"Rename\" has no icon, but its text is aligned)");
+
+                    const areaIcon = clickArea("Right click here");
+
+                    lblIcon = infoLabel("Clicked: -");
+
+                    ContextMenu({
+                        target: areaIcon,
+                        items: [
+                            { text: "Open", key: "open", iconFile: ICON.open },
+                            "-",
+                            { text: "Cut", key: "cut", iconFile: ICON.cut },
+                            { text: "Copy", key: "copy", iconFile: ICON.copy },
+                            { text: "Paste", key: "paste", iconFile: ICON.paste, enabled: 0 },
+                            { text: "Rename", key: "rename" },
+                            "-",
+                            { text: "Delete", key: "delete", iconFile: ICON.delete, confirmText: "Really delete it?" },
+                        ],
+                        onClick: function (self, item) {
+                            lblIcon.text = "Clicked: <b>" + ContextMenu.escapeHtml(item.text) + "</b>";
+                            // "Paste" is enabled after "Copy" or "Cut".
+                            if (item.key == "copy" || item.key == "cut") self.setItemEnabled("paste", 1);
+                            if (item.key == "paste") self.setItemEnabled("paste", 0);
+                        },
+                    });
+
+                    Label({
+                        text: "\"Paste\" is disabled. Click \"Copy\" to enable it. \"Delete\" needs a second click (confirmText). Keyboard: ↑ ↓ Enter, Esc.",
+                        fontSize: 13,
+                        textColor: Black(0.45),
+                    });
+
+                endCard();
+
+                // SAMPLE 3: One menu for many objects
+                startCard("3. One menu for many rows (self.source)");
+
+                    // GROUP: File list
+                    VGroup({
+                        width: "100%",
+                        height: "auto",
+                        align: "left top",
+                        gap: 0,
+                        border: 1,
+                        borderColor: Black(0.1),
+                        round: 6,
+                    });
+
+                        ["report-2026.pdf", "photo.jpg", "notes.txt", "budget.xlsx"].forEach(function (name) {
+
+                            const row = Label({
+                                text: "📄 " + name,
+                                width: "100%",
+                                fontSize: 14,
+                                textColor: Black(0.8),
+                                color: "transparent",
+                                cursor: "default",
+                                css: { padding: "9px 12px", boxSizing: "border-box" },
+                            });
+                            row.fileName = name;
+                            fileRows.push(row);
+
+                        });
+
+                    endGroup();
+
+                    lblFiles = infoLabel("Right click a file.");
+
+                    ContextMenu({
+                        target: fileRows,
+                        items: [
+                            { text: "Open", key: "open", iconFile: ICON.open },
+                            { text: "Download", key: "download", iconFile: ICON.download },
+                            "-",
+                            { text: "Delete", key: "delete", iconFile: ICON.delete },
+                        ],
+                        onOpen: function (self) {
+                            self.source.color = "#EEF4FF"; // Selected row
+                        },
+                        onClose: function (self) {
+                            if (self.source) self.source.color = "transparent";
+                        },
+                        onClick: function (self, item) {
+                            lblFiles.text = "<b>" + ContextMenu.escapeHtml(item.text) + "</b>: " + ContextMenu.escapeHtml(self.source.fileName);
+                        },
+                    });
+
+                endCard();
+
+                // SAMPLE 4: Left click
+                startCard("4. Left click (trigger: \"click\")");
+
+                    // BUTTON: More
+                    const btnMore = SmartButton({ labelText: "More ⋯" });
+
+                    lblMore = infoLabel("Click the button. Click it again to close.");
+
+                    menuMore = ContextMenu({
+                        minWidth: 150,
+                        items: ["Edit", "Duplicate", "Archive", "-", "Share link"],
+                        onClick: function (self, item) {
+                            lblMore.text = "Clicked: <b>" + ContextMenu.escapeHtml(item.text) + "</b>";
+                        },
+                    });
+                    menuMore.attachTo(btnMore, "click");
+
+                endCard();
+
+                // SAMPLE 5: Submenus and SVG icons
+                startCard("5. Submenus and SVG icons (dark: the icons take the text color)");
+
+                    const areaSub = clickArea("Right click here");
+
+                    lblSub = infoLabel("Clicked: -");
+
+                    ContextMenu({
+                        target: areaSub,
+                        styleName: "dark",
+                        items: [
+                            { text: "Copy to", icon: SVG.copy, items: [
+                                { text: "My colors", key: "copyMine" },
+                                { text: "★ Favorites", key: "copyFavorites" },
+                            ] },
+                            { text: "Move to", icon: SVG.move, items: [
+                                { text: "Top", key: "moveTop" },
+                                { text: "Bottom", key: "moveBottom" },
+                                "-",
+                                { text: "Another page", items: ["Home", "Settings", "About"] },
+                            ] },
+                            { text: "Color", icon: SVG.color, key: "color" },
+                            "-",
+                            { text: "Delete", icon: SVG.trash, key: "delete" },
+                        ],
+                        onClick: function (self, item) {
+                            lblSub.text = "Clicked: <b>" + ContextMenu.escapeHtml(item.text) + "</b>";
+                        },
+                    });
+
+                    Label({
+                        text: "Keyboard: → opens a submenu, ← or Esc closes it.",
+                        fontSize: 13,
+                        textColor: Black(0.45),
+                    });
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            VGroup({
+                width: "100%", // WHY not 460: on a phone the card was cut at the left
+                height: "auto",
+                align: "left top",
+                gap: 12,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: CARD_MAX_WIDTH + "px", boxSizing: "border-box" },
+            });
+            Label({
+                text: ContextMenu.escapeHtml(title),
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // BOX: Dashed area to right click on.
+        const clickArea = function (text) {
+            const area = VGroup({
+                width: "100%",
+                height: 120,
+                align: "center center",
+                color: "#F7F8FA",
+                round: 8,
+                css: { border: "1px dashed " + Black(0.2), boxSizing: "border-box" },
+            });
+                Label({ text: text, fontSize: 14, textColor: Black(0.4) });
+            endGroup();
+            return area;
+        };
+
+        const infoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 13,
+                textColor: Black(0.6),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>Minimal themes: Night blue, Warm brown, Forest green, Deep teal</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/light-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/check-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/radio-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/toggle.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/search-input.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/item-list.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/select-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/date-picker.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tag-input.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/stepper.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/slider.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/progress-bar.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tabs.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/step-bar.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tree-view.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/data-table.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/graph-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/status-bar.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/dialog.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/toast.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+    <!-- after the components: they give every one of them the packages of a theme -->
+    <script src="_basic/comp/minimal-accent.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/minimal-themes.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // Four colored dark themes for the components in their minimal look. In your own project:
+    //   1. Load comp/minimal-accent.js and comp/minimal-themes.js after the components.
+    //   2. const theme = MinimalThemes.use("nightBlue"); // "warmBrown", "forestGreen", "deepTeal"
+    //   3. Give theme.styleName to every component, and theme.colors to your own objects (page.color = theme.colors.ground).
+    // theme.styleName is also the tone of the main button, the theme of a Toast and of a GraphBox.
+    // This page makes itself again when another theme is chosen; a project with one theme needs only the three steps.
+
+    // *** THE SIZES OF THE PAGE
+    const COLUMN_WIDTH = 380;
+    const PAGE_SIDE_SPACE = 16; // px at the sides of the columns (a phone)
+    const FIRST_THEME = "nightBlue";
+
+    // *** THE DATA OF THE SAMPLES
+    const THEME_TABS = Object.keys(MinimalThemes.THEMES).map(function (name) {
+        return { key: name, text: MinimalThemes.THEMES[name].labelText };
+    });
+    const FRUITS = ["Apple", "Banana", "Cherry", "Grape"];
+    const TAGS = ["audio", "fitness", "guide", "travel"];
+    const FOLDERS = [{ text: "Projects" }, { text: "Designs" }, { text: "Archive" }];
+    const FILES = [
+        { key: "src", text: "src", expanded: 1, children: [{ key: "app", text: "app.js", description: "4 KB" }, { key: "lib", text: "lib", children: ["a.js", "b.js"] }] },
+        { key: "readme", text: "README.md", tag: "new" },
+    ];
+    const PEOPLE_COLUMNS = [
+        { key: "name", title: "Name", width: 130 },
+        { key: "city", title: "City" },
+        { key: "orders", title: "Orders", width: 76, align: "right", type: "number" },
+    ];
+    const PEOPLE = [
+        { id: 1, name: "Ada Lovelace", city: "London", orders: 12 },
+        { id: 2, name: "Alan Turing", city: "Manchester", orders: 7 },
+        { id: 3, name: "Grace Hopper", city: "New York", orders: 21 },
+    ];
+    const SQL_QUERY = "-- The best cities\nSELECT city, SUM(orders)\nFROM people\nWHERE country = 'UK'\nGROUP BY city\nLIMIT 10;";
+    const MONTHS = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+    const VISITS = [12, 19, 7, 15, 22, 18];
+    const VISITS_BEFORE = [8, 11, 9, 12, 14, 13];
+
+    // *** THE STATE OF THE PAGE
+    let theme = null; // the chosen theme: { styleName, dangerStyleName, colors, ... }
+    let pageFrame = null;
+    let themeTabs = null;
+    let scrollArea = null;
+
+    const start = function () {
+        showTheme(FIRST_THEME);
+    };
+
+    // A component takes its style package when it is made, so the page is made again in the new theme.
+    const showTheme = function (themeName) {
+        const scrollTop = scrollArea ? scrollArea.getScrollTop() : 0;
+        if (pageFrame) pageFrame.remove();
+        theme = MinimalThemes.use(themeName);
+        page.color = theme.colors.ground;
+        createPage();
+        scrollArea.setScrollTop(scrollTop); // the same components are compared in the other theme
+    };
+
+    // WHY later: the tabs call this and are removed with the page; their own click must end first.
+    const onThemeChosen = function (self) {
+        const themeName = self.value;
+        setTimeout(function () {
+            showTheme(themeName);
+            themeTabs.focus();
+        }, 0);
+    };
+
+    // *** THE PAGE
+
+    const createPage = function () {
+
+        // GROUP: The page: a bar, the columns, a status bar
+        pageFrame = VGroup({ align: "left top", gap: 0 });
+
+            createTopBar();
+
+            // SCROLL AREA: The components
+            scrollArea = ScrollArea({ styleName: theme.styleName });
+                HGroup({ width: "100%", height: "auto", align: "center top", gap: 24, padding: [PAGE_SIDE_SPACE, 24], wrap: 1, clipContent: 0 });
+                    createColumn([createColorCard, createButtonCard, createChoiceCard, createProgressCard]);
+                    createColumn([createFieldCard, createListCard, createRowButtonCard, createMessageCard]);
+                    createColumn([createTableCard, createCodeCard, createChartCard]);
+                endGroup();
+            endGroup();
+
+            StatusBar({ styleName: theme.styleName, messageText: theme.labelText, items: [{ key: "style", text: theme.styleName }] });
+
+        endGroup();
+
+    };
+
+    const createTopBar = function () {
+
+        // GROUP: The bar with the four themes
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 16, padding: [PAGE_SIDE_SPACE, 8], wrap: 1, shrink: 0, color: theme.colors.barGround, clipContent: 0 });
+        that.css = { borderBottom: "1px solid " + theme.colors.line };
+
+            Label({ text: "Minimal themes", fontSize: 14, bold: 1, textColor: theme.colors.text });
+            themeTabs = Tabs({ styleName: theme.styleName, tabs: THEME_TABS, value: theme.name, ariaLabel: "Theme", onChange: onThemeChosen, css: { maxWidth: "100%" } });
+
+        endGroup();
+
+    };
+
+    const createColumn = function (createCards) {
+
+        // GROUP: A column of cards
+        VGroup({ width: "100%", height: "auto", align: "left top", gap: 24, clipContent: 0 });
+        that.css = { maxWidth: COLUMN_WIDTH + "px" }; // WHY: on a phone the column is as wide as the screen
+            createCards.forEach(function (createCard) {
+                createCard();
+            });
+        endGroup();
+
+    };
+
+    // A card with a title. It stays open for its objects: endGroup() closes it.
+    const startCard = function (titleText, color = "transparent") {
+        VGroup({ width: "100%", height: "auto", align: "left top", gap: 14, padding: 20, color: color, border: 1, borderColor: theme.colors.line, round: 8, clipContent: 0 });
+        Label({ text: titleText, fontSize: 11, bold: 1, textColor: theme.colors.softText });
+    };
+
+    // *** THE CARDS
+
+    // The colors of the theme for your own objects (theme.colors)
+    const createColorCard = function () {
+        startCard("COLORS OF THE THEME");
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, wrap: 1, clipContent: 0 });
+                createSwatch("ground");
+                createSwatch("sideGround");
+                createSwatch("barGround");
+                createSwatch("accent");
+            endGroup();
+        endGroup();
+    };
+
+    const createSwatch = function (colorName) {
+        HGroup({ width: 145, height: "auto", align: "left center", gap: 10, clipContent: 0 });
+            Box({ width: 32, height: 32, round: 6, color: theme.colors[colorName], border: 1, borderColor: theme.colors.line });
+            VGroup({ hug: 1, align: "left top", gap: 0 });
+                Label({ text: colorName, fontSize: 13, textColor: theme.colors.text });
+                Label({ text: theme.colors[colorName], fontSize: 11, textColor: theme.colors.softText });
+            endGroup();
+        endGroup();
+    };
+
+    const createButtonCard = function () {
+        startCard("BUTTONS");
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1, clipContent: 0 });
+                SmartButton({ styleName: theme.styleName, tone: theme.styleName, labelText: "Save" }); // the main action
+                SmartButton({ styleName: theme.styleName, labelText: "Cancel" });
+                SmartButton({ styleName: theme.dangerStyleName, labelText: "Delete", ask: "Click again to delete." });
+                SmartButton({ styleName: theme.styleName, labelText: "Disabled", enabled: 0 });
+            endGroup();
+        endGroup();
+    };
+
+    const createChoiceCard = function () {
+        startCard("CHOICES");
+            HGroup({ hug: 1, align: "left center", gap: 20, clipContent: 0 });
+                CheckBox({ styleName: theme.styleName, labelText: "Remember me", checked: 1 });
+                CheckBox({ styleName: theme.styleName, labelText: "Send the news" });
+            endGroup();
+            HGroup({ hug: 1, align: "left center", gap: 20, clipContent: 0 });
+                RadioButton({ styleName: theme.styleName, group: "plan", labelText: "Monthly", checked: 1 });
+                RadioButton({ styleName: theme.styleName, group: "plan", labelText: "Yearly" });
+            endGroup();
+            HGroup({ hug: 1, align: "left center", gap: 10, clipContent: 0 });
+                Toggle({ styleName: theme.styleName, value: 1 });
+                Label({ text: "Sounds", fontSize: 13, textColor: theme.colors.text });
+            endGroup();
+        endGroup();
+    };
+
+    const createProgressCard = function () {
+        startCard("SLIDER, PROGRESS, STEPS");
+            Slider({ styleName: theme.styleName, width: "100%", value: 40 });
+            ProgressBar({ styleName: theme.styleName, width: "100%", titleText: "Uploading files", value: 62 });
+            StepBar({ styleName: theme.styleName, width: "100%", steps: ["Cart", "Address", "Payment", "Done"], currentStep: 2 });
+            Tabs({ styleName: theme.styleName, tabs: ["General", "Sound", "Advanced"] });
+        endGroup();
+    };
+
+    const createFieldCard = function () {
+        startCard("FIELDS");
+            TextField({ styleName: theme.styleName, width: "100%", titleText: "Name", placeholder: "Your name" });
+            SearchInput({ styleName: theme.styleName, width: "100%" });
+            SelectBox({ styleName: theme.styleName, width: "100%", options: FRUITS, value: "Cherry" });
+            HGroup({ hug: 1, align: "left center", gap: 12, clipContent: 0 });
+                DatePicker({ styleName: theme.styleName, width: 140, date: new Date() });
+                Stepper({ styleName: theme.styleName, value: 3 });
+            endGroup();
+            TagInput({ styleName: theme.styleName, width: "100%", tags: ["audio", "guide"], suggestions: TAGS });
+        endGroup();
+    };
+
+    // A side panel of an app stands on sideGround, a tone darker than the page
+    const createListCard = function () {
+        startCard("LIST, TREE (ON sideGround)", theme.colors.sideGround);
+            ItemList({ styleName: theme.styleName, width: "100%", height: "auto", items: FOLDERS, selectedKeys: ["1"] });
+            TreeView({ styleName: theme.styleName, width: "100%", height: "auto", items: FILES, value: "app" });
+        endGroup();
+    };
+
+    // LightButton: the button that is repeated many times (two in every row of a long list)
+    const createRowButtonCard = function () {
+        startCard("BUTTONS IN EVERY ROW");
+            PEOPLE.forEach(function (person) {
+                HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, clipContent: 0 });
+                    Label({ plainText: person.name, fontSize: 13, textColor: theme.colors.text });
+                    that.css = { flexGrow: 1 };
+                    LightButton({ styleName: theme.styleName, labelText: "Edit", ariaLabel: "Edit " + person.name });
+                    LightButton({ styleName: theme.dangerStyleName, labelText: "Delete", ariaLabel: "Delete " + person.name });
+                endGroup();
+            });
+        endGroup();
+    };
+
+    const createMessageCard = function () {
+        startCard("OVER THE PAGE");
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1, clipContent: 0 });
+                const btnHint = SmartButton({ styleName: theme.styleName, labelText: "A hint" });
+                Tooltip({ target: btnHint, hintText: "Save the file (Ctrl+S)", styleName: theme.styleName });
+                SmartButton({ styleName: theme.styleName, labelText: "A dialog", onClick: askToDelete });
+                SmartButton({ styleName: theme.styleName, labelText: "A toast", onClick: showSavedToast });
+            endGroup();
+        endGroup();
+    };
+
+    const askToDelete = function () {
+        Dialog.confirm({ styleName: theme.styleName, titleText: "Delete the file?", messageText: "report.pdf goes to the trash.", confirmText: "Delete", danger: 1 });
+    };
+
+    const showSavedToast = function () {
+        Toast.show({ theme: theme.styleName, type: "success", titleText: "Saved", messageText: "report.pdf is saved.", action: { text: "Undo", onClick: function () { } } });
+    };
+
+    const createTableCard = function () {
+        startCard("TABLE");
+            DataTable({ styleName: theme.styleName, width: "100%", height: 119, columns: PEOPLE_COLUMNS, rows: PEOPLE });
+        endGroup();
+    };
+
+    const createCodeCard = function () {
+        startCard("CODE");
+            CodeEditor({ styleName: theme.styleName, width: "100%", height: 150, language: "sql", value: SQL_QUERY });
+        endGroup();
+    };
+
+    // A GraphBox takes the theme with "theme"; a series is in the accent when its color says so
+    const createChartCard = function () {
+        startCard("CHART");
+            GraphBox({ theme: theme.styleName, width: "100%", height: 220, type: "line", titleText: "Visits", labels: MONTHS, datasets: [
+                { label: "2026", data: VISITS, color: theme.colors.accent },
+                { label: "2025", data: VISITS_BEFORE, color: theme.colors.faintText },
+            ] });
+        endGroup();
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

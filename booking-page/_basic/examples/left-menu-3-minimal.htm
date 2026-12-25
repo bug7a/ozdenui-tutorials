@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>LeftMenu: minimal side bar with favorites</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/context-menu.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/left-menu.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // LeftMenu in the minimal theme: a side bar that stays open (pinned: 1), with favorites.
+    // Drag a folder of the list onto the menu: it becomes a favorite where the line shows.
+    // Drag a favorite up or down to change the order. Right click a favorite to remove it.
+
+    const MENU_WIDTH = 200;
+    const MIN_PAGE_WIDTH = 520; // (a side bar and a list: smaller on a phone)
+    const ROW_HEIGHT = 34;
+    const DRAG_THRESHOLD = 6;
+
+    const PLACES = [
+        { key: "home", type: "button", text: "Home", iconFile: "_basic/comp/left-menu/home.png" },
+        { key: "reports", type: "button", text: "Reports", iconFile: "_basic/comp/left-menu/reports.png" },
+    ];
+    const FOLDERS = ["Projects", "Music", "Photos 2026", "Invoices", "A folder with a long name for the side bar"];
+
+    let favorites = ["Projects", "Music"];
+    let isDark = 0;
+    let menu, favoriteMenu, lblTitle;
+    let drag = null; // { name, x, y, isMoving }: a folder of the list pressed
+
+    const folderIcon = function (color) {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z" fill="' + color + '"/><\/svg>';
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    };
+
+    const menuItems = function () {
+        const items = [{ key: "places", type: "header", text: "Places" }, ...PLACES];
+        items.push({ key: "favorites", type: "header", text: "Favorites" });
+        favorites.forEach(function (name) {
+            // WHY invertIconColor stays: a black icon file, inverted by minimalDark like the icons of the places
+            items.push({ key: "fav-" + name, type: "button", text: name, name: name, reorderable: 1, iconFile: folderIcon("#202020") });
+        });
+        return items;
+    };
+
+    // A new place for a favorite (or a new favorite): before beforeItem, or at the end
+    const placeFavorite = function (name, beforeItem) {
+        const list = favorites.filter(function (other) { return other !== name; });
+        const index = (beforeItem && beforeItem.reorderable) ? list.indexOf(beforeItem.name) : -1;
+        list.splice(index < 0 ? list.length : index, 0, name);
+        favorites = list;
+        menu.setItems(menuItems());
+    };
+
+    const createFolderRow = function (name, colors) {
+        HGroup({ width: "100%", height: ROW_HEIGHT, gap: 10, padding: [12, 0], align: "left center", color: "transparent", clickable: 1 });
+            const row = that;
+            row.cursor = "grab";
+            Icon({ width: 17, height: 17, shrink: 0 }).load(folderIcon(colors.folder));
+            Label({ text: name, fontSize: 13, textColor: colors.text, width: 1, grow: 1, ellipsis: 1 });
+            row.on("pointerdown", function (self, event) {
+                if (event.button === 0) drag = { name: name, x: event.clientX, y: event.clientY, isMoving: 0 };
+            });
+        endGroup();
+    };
+
+    const draw = function () {
+        const colors = isDark
+            ? { ground: "#1A1A19", text: White(0.88), soft: White(0.55), line: White(0.18), folder: "#EFBA62" }
+            : { ground: "#FFFFFF", text: Black(0.85), soft: Black(0.55), line: Black(0.2), folder: "#C48726" };
+        const styleName = isDark ? "minimalDark" : "minimal";
+        page.color = colors.ground;
+
+        const root = startBox(0, 0, "100%", "100%", { color: colors.ground });
+
+            menu = LeftMenu({
+                styleName: styleName,
+                pinned: 1,
+                expandedWidth: MENU_WIDTH,
+                items: menuItems(),
+                onItemClick: function (self, item) {
+                    lblTitle.text = item.text;
+                },
+                onItemContext: function (self, item, event) {
+                    if (!item.reorderable) return;
+                    favoriteMenu.setItems([{ text: "Remove from favorites", onClick: function () {
+                        favorites = favorites.filter(function (name) { return name !== item.name; });
+                        menu.setItems(menuItems());
+                    } }]);
+                    favoriteMenu.openAt(event.clientX, event.clientY);
+                },
+                onReorder: function (self, item, beforeItem) {
+                    placeFavorite(item.name, beforeItem);
+                },
+                onDrop: function (self, paths, target, beforeItem) {
+                    paths.forEach(function (name) { placeFavorite(name, beforeItem); });
+                },
+            });
+            menu.setSelectedItem("home");
+
+            favoriteMenu = ContextMenu({ styleName: styleName, items: [] });
+            root.own(favoriteMenu);
+
+            VGroup({
+                left: MENU_WIDTH,
+                top: 0,
+                width: "calc(100% - " + MENU_WIDTH + "px)",
+                height: "100%",
+                align: "left top",
+                gap: 6,
+                padding: [24, 20],
+                color: colors.ground,
+            });
+                lblTitle = Label({ text: "Home", fontSize: 20, bold: 1, textColor: colors.text });
+                Label({ text: "Drag a folder onto the menu.", fontSize: 13, textColor: colors.soft, width: "100%" });
+                Box({ width: 1, height: 10, color: "transparent" });
+                FOLDERS.forEach(function (name) { createFolderRow(name, colors); });
+                Box({ width: 1, height: 10, color: "transparent" });
+                SmartButton({
+                    styleName: styleName,
+                    width: 140,
+                    height: 28,
+                    labelText: isDark ? "Light window" : "Dark window",
+                    onClick: function () {
+                        isDark = isDark ? 0 : 1;
+                        root.remove();
+                        draw();
+                    },
+                });
+            endGroup();
+
+            // The drag of a folder of the list: the menu marks where it goes and takes it at the release
+            root.listenTo(window, "pointermove", function (self, event) {
+                if (!drag) return;
+                if (event.buttons === 0) {
+                    drag = null;
+                    menu.clearDrop();
+                    return;
+                }
+                const distance = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+                if (distance > DRAG_THRESHOLD) drag.isMoving = 1;
+                if (drag.isMoving) menu.markDrop(event.clientX, event.clientY);
+            });
+            root.listenTo(window, "pointerup", function (self, event) {
+                if (drag && drag.isMoving) menu.dropPaths([drag.name], event.clientX, event.clientY);
+                drag = null;
+            });
+
+        endBox();
+    };
+
+    const start = function () {
+        page.fit(MIN_PAGE_WIDTH);
+        draw();
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

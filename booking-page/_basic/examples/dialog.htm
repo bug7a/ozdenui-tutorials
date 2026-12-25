@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>Dialog</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/check-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/file-picker.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/sortable-list.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/dialog.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // Dialog: a dialog over the page with fields and buttons.
+    // The button types primary, danger, warning, success, info take the tones of SmartButton
+    // (cyan, orange, yellow, green, blue).
+    // - Dialog({ buttons: [{ text, type: "primary" | "secondary" | "danger" | "warning" | "success" | "info" | "icon" }] })
+    // - Dialog.confirm({ ..., danger: 1 }) / Dialog.confirm({ ..., confirmType: "warning" })
+    // - Dialog.alert({ ..., buttonType: "success" })
+    // Dialogs with content: a file to upload (FilePicker), choices (CheckBox), a text to edit (a TextField field: Save is
+    // on only when it is changed, it waits, then the dialog says that it is saved) and an order to change (SortableList).
+    // TRY: open each dialog; on Delete click twice (the first click asks); in Publish leave the title empty.
+
+    const WORK_TIME = 1200; // ms: a job that takes time (the sample)
+
+    // The icons of the buttons
+    const svgIcon = function (body) {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + body + "<\/svg>";
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    };
+    const PEN_ICON = svgIcon(
+        '<path d="M3.5 6h7M3.5 10h4" stroke="black" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<path d="M16.6 5.2a2.3 2.3 0 0 1 3.3 3.3l-9.6 9.6-4.8 1.5 1.5-4.8z" fill="black" stroke="black" stroke-width="1.6" stroke-linejoin="round"/>'
+    );
+    const TRASH_ICON = "../04-templates/todo-app-example/images/trash.svg";
+    const UPLOAD_ICON = svgIcon(
+        '<path d="M12 15V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+    );
+
+    const UPLOAD_MAX_SIZE = 10 * 1024 * 1024; // bytes (10 MB)
+    const CONTACT_WAYS = ["E-mail", "SMS", "Push notifications", "Phone call"];
+
+    // What the dialogs with content change (they open with it the next time)
+    let chosenWays = ["E-mail"];
+    let articleTitle = "How I started to garden";
+    let menuOrder = ["Home", "Products", "Blog", "Contact"];
+
+    const LAUNCH_BUTTON_HEIGHT = 40;
+
+    let lblResult;
+
+    const showResult = function (text) {
+        lblResult.plainText = text;
+    };
+
+    // The page tells how a dialog was closed (a button says it itself)
+    const showClose = function (dialog, reason, buttonKey) {
+        if (reason != "button") showResult("Closed: " + reason);
+        else if (buttonKey == "cancel") showResult("Canceled.");
+    };
+
+    // The dialog of the design: a field, the trash (asks again), Cancel and Publish (it waits)
+    const openPublishDialog = function () {
+        Dialog({
+            titleText: "Publish the article?",
+            messageText: "Your article will be seen by everyone on the blog. You can still change it after it is published.",
+            fields: [{ key: "title", titleText: "ARTICLE TITLE", placeholder: "How I started to garden", required: 1 }],
+            buttons: [
+                {
+                    key: "delete", type: "icon", align: "left", iconFile: TRASH_ICON, ariaLabel: "Delete the draft",
+                    ask: "Click again to delete the draft.",
+                    onClick: function () { showResult("The draft is deleted."); },
+                },
+                { key: "cancel", text: "Cancel", type: "secondary" },
+                {
+                    key: "publish", text: "Publish", type: "primary", iconFile: PEN_ICON,
+                    onClick: async function (dialog) {
+                        const values = dialog.getValues();
+                        await basic.sleep(WORK_TIME);
+                        showResult("Published: " + values.title);
+                    },
+                },
+            ],
+            onClose: showClose,
+        });
+    };
+
+    // *** THE DIALOGS WITH CONTENT
+
+    // UPLOAD: files are dropped into the zone (or chosen with a click); Upload is on when there is a file, and it waits
+    // while they go (the sample does not send them)
+    const openUploadDialog = function () {
+        let selectFile;
+        const dialog = Dialog({
+            titleText: "Upload the files",
+            messageText: "Add the files of the report. You can drop more than one file.",
+            content: function (dialog) {
+                selectFile = FilePicker({
+                    width: "100%",
+                    zoneHeight: 150,
+                    multiple: 1,
+                    titleText: "Drag and drop the files here",
+                    maxSize: UPLOAD_MAX_SIZE,
+                    onChange: function (self) {
+                        dialog.getButton("upload").setEnabled(self.getFiles().length ? 1 : 0);
+                    },
+                });
+            },
+            buttons: [
+                { key: "cancel", text: "Cancel", type: "secondary" },
+                {
+                    key: "upload", text: "Upload", type: "primary", iconFile: UPLOAD_ICON,
+                    onClick: async function (dialog) {
+                        const names = selectFile.getFiles().map(function (file) { return file.name; });
+                        selectFile.setEnabled(0); // WHY: no new file while these go
+                        dialog.setStatus("Uploading " + names.length + " file(s)...");
+                        await basic.sleep(WORK_TIME);
+                        showResult("Uploaded: " + names.join(", "));
+                    },
+                },
+            ],
+            onClose: showClose,
+        });
+        dialog.getButton("upload").setEnabled(0); // (no file yet)
+    };
+
+    // CHOICES: check boxes in the dialog; Confirm is off while none is checked
+    const openChoicesDialog = function () {
+        const checkBoxes = [];
+        const getChosen = function () {
+            return checkBoxes
+                .filter(function (chk) { return chk.checked == 1; })
+                .map(function (chk) { return chk.labelText; });
+        };
+        Dialog({
+            titleText: "How can we reach you?",
+            messageText: "Choose one or more ways. You can change them later in the settings.",
+            content: function (dialog) {
+                CONTACT_WAYS.forEach(function (name) {
+                    const chkWay = CheckBox({
+                        labelText: name,
+                        checked: chosenWays.includes(name) ? 1 : 0,
+                        onChange: function () {
+                            dialog.getButton("confirm").setEnabled(getChosen().length ? 1 : 0);
+                        },
+                    });
+                    checkBoxes.push(chkWay);
+                });
+            },
+            buttons: [
+                { key: "cancel", text: "Cancel", type: "secondary" },
+                {
+                    key: "confirm", text: "Confirm", type: "primary",
+                    onClick: function () {
+                        chosenWays = getChosen();
+                        showResult("Confirmed: " + chosenWays.join(", "));
+                    },
+                },
+            ],
+            onClose: showClose,
+        });
+    };
+
+    // EDIT: the title comes ready in a TextField field; Save is off until it is changed. Save waits (its clock), then the
+    // dialog stays open and says under the field that it is saved.
+    const openEditDialog = function () {
+        const dialog = Dialog({
+            titleText: "Edit the title",
+            messageText: "The title of the article. Save is on when you change it.",
+            fields: [{ key: "title", titleText: "ARTICLE TITLE", value: articleTitle, required: 1 }],
+            buttons: [
+                {
+                    key: "delete", type: "icon", align: "left", iconFile: TRASH_ICON, ariaLabel: "Delete the article",
+                    ask: "Click again to delete the article.",
+                    onClick: function () { showResult("The article is deleted."); },
+                },
+                { key: "cancel", text: "Cancel", type: "secondary" },
+                {
+                    key: "save", text: "Save", type: "primary",
+                    onClick: function (dialog) {
+                        saveTitle(dialog);
+                        return false; // WHY: the dialog stays open: it shows that the title is saved
+                    },
+                },
+            ],
+            onClose: showClose,
+        });
+        // WHY on the TextField: the input event of its field goes up to it (TextField has no event of its own for it)
+        dialog.fieldList[0].input.on("input", function () {
+            dialog.setStatus("");
+            refreshSaveButton(dialog);
+        });
+        refreshSaveButton(dialog);
+    };
+
+    const getTypedTitle = function (dialog) {
+        return dialog.getValues().title.trim();
+    };
+
+    const refreshSaveButton = function (dialog) {
+        const isChanged = (getTypedTitle(dialog) !== articleTitle);
+        dialog.getButton("save").setEnabled(isChanged ? 1 : 0);
+    };
+
+    // WHY setBusy here, not a Promise from onClick: a Promise closes the dialog when it ends, and setBusy(0) turns
+    //     Save on again; here the title is saved first, then Save is off (the title is not changed any more)
+    const saveTitle = async function (dialog) {
+        const title = getTypedTitle(dialog);
+        dialog.setStatus("");
+        dialog.setBusy(1, "save"); // its clock; the other buttons wait
+        await basic.sleep(WORK_TIME);
+        if (!dialog.isOpen()) return;
+        dialog.setBusy(0);
+        articleTitle = title;
+        refreshSaveButton(dialog);
+        dialog.setStatus("The title is saved.", "success");
+        showResult("Saved: " + title);
+    };
+
+    // REORDER: the rows are dragged by their handle (or moved with Space and the arrow keys); Save is on when the order
+    // is changed
+    const openReorderDialog = function () {
+        let list;
+        const dialog = Dialog({
+            titleText: "Order the menu",
+            messageText: "Drag a row by its handle, or use Space and the arrow keys.",
+            content: function (dialog) {
+                list = SortableList({
+                    width: "100%",
+                    height: "auto",
+                    items: menuOrder.slice(),
+                    onChange: function () {
+                        const isChanged = (list.getKeys().join() !== menuOrder.join());
+                        dialog.getButton("save").setEnabled(isChanged ? 1 : 0);
+                    },
+                });
+            },
+            buttons: [
+                { key: "cancel", text: "Cancel", type: "secondary" },
+                {
+                    key: "save", text: "Save", type: "primary",
+                    onClick: function () {
+                        menuOrder = list.getKeys();
+                        showResult("The new order: " + menuOrder.join(", "));
+                    },
+                },
+            ],
+            onClose: showClose,
+        });
+        dialog.getButton("save").setEnabled(0); // (the order is not changed yet)
+    };
+
+    // DANGER: a delete, it asks again (two clicks)
+    const openDeleteConfirm = async function () {
+        const isSure = await Dialog.confirm({
+            titleText: "Delete the file?",
+            messageText: "report.pdf will be deleted. It can not be undone.",
+            confirmText: "Delete",
+            danger: 1,
+            ask: "Click again to delete the file.",
+        });
+        showResult("danger confirm: " + isSure);
+    };
+
+    // WARNING: it can go on, but look first
+    const openWarningConfirm = async function () {
+        const isSure = await Dialog.confirm({
+            titleText: "Leave without saving?",
+            messageText: "Your last changes are not saved. They will be lost if you leave now.",
+            confirmText: "Leave",
+            cancelText: "Stay",
+            confirmType: "warning",
+        });
+        showResult("warning confirm: " + isSure);
+    };
+
+    // SUCCESS: after a good result
+    const openSuccessAlert = async function () {
+        await Dialog.alert({
+            titleText: "Uploaded",
+            messageText: "All the 12 files are uploaded.",
+            buttonText: "Done",
+            buttonType: "success",
+        });
+        showResult("success alert: closed");
+    };
+
+    // INFO: nothing changes
+    const openInfoAlert = async function () {
+        await Dialog.alert({
+            titleText: "What is new",
+            messageText: "The buttons of the dialogs take the color of their situation now.",
+            buttonText: "Got it",
+            buttonType: "info",
+        });
+        showResult("info alert: closed");
+    };
+
+    // Every button type side by side in one dialog
+    const openAllTypes = function () {
+        Dialog({
+            titleText: "Every button type",
+            messageText: "The tones of SmartButton, as the Dialog uses them.",
+            width: 680, // the card (a number)
+            buttons: [
+                { key: "secondary", text: "Cancel", type: "secondary" },
+                { key: "info", text: "Info", type: "info" },
+                { key: "success", text: "Done", type: "success" },
+                { key: "warning", text: "Leave", type: "warning" },
+                { key: "danger", text: "Delete", type: "danger" },
+                { key: "primary", text: "Save", type: "primary" },
+            ],
+            onClose: function (dialog, reason, buttonKey) { showResult("every type: " + (buttonKey || reason)); },
+        });
+    };
+
+    const openPrompt = async function () {
+        const name = await Dialog.prompt({
+            titleText: "Rename the file",
+            fieldText: "FILE NAME",
+            value: "report.pdf",
+            validate: function (text) {
+                if (text.trim().endsWith(".pdf")) return "";
+                return "The name must end with .pdf";
+            },
+        });
+        showResult("prompt: " + name);
+    };
+
+    // styleName: "ozdenDark": the card, the field and the buttons of a dialog on a dark page
+    const openDarkDialog = async function () {
+        const name = await Dialog.prompt({
+            styleName: "ozdenDark",
+            titleText: "New folder",
+            messageText: "A name for the new folder:",
+            placeholder: "Photos",
+            required: 1,
+        });
+        showResult("Dark dialog: " + name);
+    };
+
+    const createButton = function (text, onClick) {
+        return SmartButton({
+            styleName: "ozden",
+            labelText: text,
+            height: LAUNCH_BUTTON_HEIGHT,
+            style: { box: { color: "white" } }, // white inside (its hover stays gray)
+            onClick: onClick,
+        });
+    };
+
+    // The situations: the button type of a dialog, the SmartButton tone of its color, the dialog it opens
+    const SITUATIONS = [
+        { type: "primary", text: "Publish", open: openPublishDialog },
+        { type: "danger", text: "Delete", open: openDeleteConfirm },
+        { type: "warning", text: "Leave", open: openWarningConfirm },
+        { type: "success", text: "Done", open: openSuccessAlert },
+        { type: "info", text: "Details", open: openInfoAlert },
+    ];
+
+    // A button in the color of a situation: it opens the dialog of that situation
+    const createSituationButton = function (situation) {
+        const look = DialogDefaults.style.buttons[situation.type];
+        VGroup({ hug: 1, align: "center top", gap: 6, clipContent: 0 });
+            SmartButton({
+                styleName: look.styleName,
+                tone: look.tone,
+                labelText: situation.text,
+                height: LAUNCH_BUTTON_HEIGHT,
+                onClick: situation.open,
+            });
+            Label({ text: situation.type + " · " + look.tone, fontSize: 11, textColor: Black(0.45) });
+        endGroup();
+    };
+
+    const start = function () {
+
+        page.color = "#F0F1EE";
+
+        VGroup({ align: "center", gap: 14 });
+
+            Label({ text: "Dialog", fontSize: 26, bold: 1, textColor: Black(0.8) });
+
+            Label({ text: "A dialog for every situation (the button type of the dialog · the SmartButton tone)", fontSize: 13, textColor: Black(0.5) });
+
+            HGroup({ hug: 1, gap: 12, wrap: 1, align: "center top", clipContent: 0 });
+                SITUATIONS.forEach(createSituationButton);
+            endGroup();
+
+            HGroup({ hug: 1, gap: 10, wrap: 1, clipContent: 0 });
+                createButton("Every button type", openAllTypes);
+                createButton("Dialog.prompt", openPrompt);
+                createButton("A dark dialog", openDarkDialog);
+            endGroup();
+
+            Label({ text: "Dialogs with content", fontSize: 13, textColor: Black(0.5) });
+
+            HGroup({ hug: 1, gap: 10, wrap: 1, align: "center top", clipContent: 0 });
+                createButton("Upload files", openUploadDialog);
+                createButton("Choose", openChoicesDialog);
+                createButton("Edit a text", openEditDialog);
+                createButton("Reorder", openReorderDialog);
+            endGroup();
+
+            lblResult = Label({ plainText: "-", fontSize: 14, textColor: Black(0.5) });
+
+        endGroup();
+
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>
