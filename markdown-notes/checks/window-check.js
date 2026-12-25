@@ -371,6 +371,9 @@ WindowCheck.runRefusedSaves = async function () {
     const mineText = await WindowCheck.fileText("a-note (mine).md");
     WindowCheck.expect(suggested == "a-note (mine)" && mineText == "# A note\n\nMine, second.", "Refused, Keep mine as a new note: my text is in the new file a-note (mine).md");
     WindowCheck.expect(await WindowCheck.fileText("a-note.MD") == againText && !aNote.isChanged && !WindowCheck.hasDot("a-note.MD"), "Refused, Keep mine: the old note keeps the text of the other program");
+    const fileNameShown = function (key) { return noteList.getRow(key).lblFile.elem.textContent; };
+    const bothNamed = fileNameShown("a-note.MD") == "a-note.MD" && fileNameShown("a-note (mine).md") == "a-note (mine).md";
+    WindowCheck.expect(bothNamed && fileNameShown("long.md") == "", "two notes with the same title show their file names in the list (the others do not)");
 
     // The file is gone (another program deleted it): keep mine as a new note, under its old name
     await WindowCheck.open("b-note.md");

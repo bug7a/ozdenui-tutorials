@@ -172,7 +172,13 @@ const createNoteRow = function (item, row) {
             row.dot = Box({ width: DOT_SIZE, height: DOT_SIZE, round: DOT_SIZE / 2, color: UNSAVED_COLOR });
             row.dot.shrink = 0;
             row.dot.elem.title = "Not saved";
-            row.lblTitle = Label({ fontSize: 13, bold: 1, textColor: TITLE_COLOR, ellipsis: 1, grow: 1, css: { minWidth: "0px" } });
+            row.lblTitle = Label({ fontSize: 13, bold: 1, textColor: TITLE_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
+            row.lblTitle.shrink = 1;
+            // LABEL: The file name, only when another note has the same title (two "Groceries")
+            row.lblFile = Label({ fontSize: 11, textColor: FAINT_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
+            row.lblFile.shrink = 2;
+            // BOX: The free room (pushes the time to the right)
+            Box({ width: 1, height: 1, color: "transparent", grow: 1 });
             row.lblTime = Label({ fontSize: 11, textColor: FAINT_TEXT_COLOR });
             row.lblTime.shrink = 0;
         endGroup();
@@ -191,6 +197,28 @@ const fillNoteRow = function (row, note) {
     row.lblTitle.plainText = titleOf(note);
     row.lblTime.plainText = formatTime(note.modified);
     row.lblSnippet.plainText = snippetOf(note.text) || "No text";
+    showFileName(row, note);
+};
+
+const showFileName = function (row, note) {
+    row.lblFile.plainText = note.isTitleShared ? note.name : "";
+    row.lblFile.css = { display: note.isTitleShared ? "block" : "none" };
+};
+
+// Two notes with the same title show their file names in the list. Only the rows whose state changes are drawn again.
+const refreshSharedTitles = function () {
+    const counts = new Map();
+    notes.forEach(function (note) {
+        const title = titleOf(note).toLowerCase();
+        counts.set(title, (counts.get(title) || 0) + 1);
+    });
+    notes.forEach(function (note) {
+        const isShared = counts.get(titleOf(note).toLowerCase()) > 1;
+        if (isShared === Boolean(note.isTitleShared)) return;
+        note.isTitleShared = isShared;
+        const row = noteList.getRow(note.key);
+        if (row) showFileName(row, note);
+    });
 };
 
 const createWritingArea = function () {
@@ -334,6 +362,7 @@ const showNotes = function (folderNotes, openKey = "") {
     notes = folderNotes;
     notes.sort(function (a, b) { return b.modified - a.modified; });
     noteList.setItems(notes.map(toListItem));
+    refreshSharedTitles();
 
     const firstNote = notes.find(function (note) { return note.key == openKey; }) || notes[0];
     if (firstNote) noteList.select(firstNote.key);
@@ -444,6 +473,8 @@ const refreshNoteRow = function (note) {
     if (row) fillNoteRow(row, note);
     const item = noteList.getItem(note.key);
     if (item) item.searchText = note.text;
+    // (its title may be the one of another note now, or not any more)
+    refreshSharedTitles();
     reportUnsaved();
 };
 
@@ -537,6 +568,7 @@ const showNewNote = function (saved, text) {
     // WHY: a search that hides the new note would open a note the person does not see
     noteList.search("");
     noteList.addItem(toListItem(note), 0);
+    refreshSharedTitles();
     noteList.select(note.key);
     showNoteCount();
     editor.focusEditor();
@@ -759,6 +791,7 @@ const reloadNote = function (note) {
 const removeNoteFromList = function (note) {
     notes.splice(notes.indexOf(note), 1);
     noteList.removeItem(note.key, 1);
+    refreshSharedTitles();
     showNoteCount();
     reportUnsaved();
 };
@@ -845,10 +878,13 @@ const showError = function (error, titleText = "The notes could not be opened") 
 // *** TEXTS:
 
 // The first heading of the text ("# Lentil soup" -> "Lentil soup"), else the name of the file without ".md"
+// WHY kept on the note: the list asks the title of every note at each change (refreshSharedTitles)
 const titleOf = function (note) {
+    if (note.titleOfText === note.text) return note.title;
     const heading = note.text.split("\n").find(function (line) { return /^#{1,6}\s+\S/.test(line); });
-    if (heading) return heading.replace(/^#{1,6}\s+/, "").trim();
-    return note.name.replace(/\.md$/i, "");
+    note.title = heading ? heading.replace(/^#{1,6}\s+/, "").trim() : note.name.replace(/\.md$/i, "");
+    note.titleOfText = note.text;
+    return note.title;
 };
 
 // The first line that is not a heading, a row of a table, a fence of code or a line, without the marks of Markdown
@@ -939,6 +975,14 @@ window.checkViews = {
         await basic.sleep(EDIT_DELAY * 3);
         Backend.changeSampleFile("groceries.md", "# Groceries\n\nWritten by another program.");
         saveOpenNote();
+        await basic.sleep(EDIT_DELAY * 3);
+    },
+    // Keep mine after a refused save: two notes called Groceries, told apart by their file names
+    keptMine: async function () {
+        await window.checkViews.refused();
+        askDialog.getButton("keepMine").elem.click();
+        await basic.sleep(EDIT_DELAY * 3);
+        newNoteDialog.getButton("create").elem.click();
         await basic.sleep(EDIT_DELAY * 3);
     },
     // A name that a note has already: the dialog says so and stays open
