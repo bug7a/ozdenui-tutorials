@@ -29,6 +29,12 @@ App.timeText = function (minuteOfDay) {
     return basic.twoDigitFormat(Math.floor(minuteOfDay / 60)) + ":" + basic.twoDigitFormat(minuteOfDay % 60);
 };
 
+// "09:15" -> 555
+App.minuteOf = function (timeText) {
+    const parts = timeText.split(":");
+    return Number(parts[0]) * 60 + Number(parts[1]);
+};
+
 App.longDayText = function (date) {
     return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 };
@@ -50,30 +56,27 @@ App.isClosedDay = function (date) {
     return Shop.closedWeekDays.indexOf(date.getDay()) !== -1;
 };
 
-// A service that starts at this minute would still run during the lunch break.
-App.isInLunch = function (startMinute, serviceMinutes) {
-    const lunchStart = Shop.lunchStartHour * 60;
-    const lunchEnd = Shop.lunchEndHour * 60;
-    return startMinute < lunchEnd && startMinute + serviceMinutes > lunchStart;
-};
-
-// The start times (minutes of the day) a service of this length can still take on that day.
+// The start times (minutes of the day) where the whole service fits on that day: a start every 15 minutes, and the
+// service ends before the next customer, before lunch and before closing (Bookings.isStartFree).
 App.getFreeTimes = function (date, serviceMinutes) {
     if (App.isClosedDay(date)) return [];
 
+    const dayKey = App.dayKeyOf(date);
     const now = new Date();
-    const isToday = App.dayKeyOf(date) === App.dayKeyOf(now);
+    const isToday = dayKey === App.dayKeyOf(now);
     const earliest = now.getHours() * 60 + now.getMinutes() + Shop.minimumNoticeMinutes;
-    const lastStart = Shop.closeHour * 60 - serviceMinutes;
 
     const times = [];
-    for (let minute = Shop.openHour * 60; minute <= lastStart; minute += Shop.slotMinutes) {
+    for (let minute = Shop.openHour * 60; minute < Shop.closeHour * 60; minute += Shop.slotMinutes) {
         if (isToday && minute < earliest) continue;
-        if (App.isInLunch(minute, serviceMinutes)) continue;
-        if (Shop.isSampleSlotTaken(date, minute)) continue;
+        if (!Bookings.isStartFree(dayKey, minute, serviceMinutes)) continue;
         times.push(minute);
     }
     return times;
+};
+
+App.isMorning = function (minute) {
+    return minute < Shop.lunchStartHour * 60;
 };
 
 // *** THE BOOKING:
@@ -135,6 +138,12 @@ App.confirmName = function () {
 App.confirmBooking = function () {
     if (!App.phoneField.isValid()) return;
     App.booking.phone = App.phoneField.getValue();
+    Bookings.saveOwnBooking({
+        dayKey: App.booking.dayKey,
+        start: App.minuteOf(App.booking.timeKey),
+        minutes: App.getService().minutes,
+        serviceKey: App.booking.serviceKey,
+    });
     App.goToStep("done");
 };
 
@@ -143,7 +152,8 @@ App.isNameReady = function () {
 };
 
 App.startAgain = function () {
-    App.booking = { serviceKey: "", dayKey: "", timeKey: "", name: "", phone: "" };
+    Bookings.forgetOwnBooking();
+    App.booking ={ serviceKey: "", dayKey: "", timeKey: "", name: "", phone: "" };
     App.serviceList.clearSelection(1);
     App.dayList.clearSelection(1);
     App.nameField.setValue("");
@@ -218,16 +228,37 @@ App.dayDescription = function (date, freeCount) {
 // WHY setItems here: the free times change with the day and the service (made again at every open).
 App.refreshTimes = function () {
     const date = App.dateOf(App.booking.dayKey);
-    const items = App.getFreeTimes(date, App.getService().minutes).map(function (minute) {
-        const text = App.timeText(minute);
-        return { key: text, text: text };
-    });
+    const freeTimes = App.getFreeTimes(date, App.getService().minutes);
+    const items = [{ type: "section", text: "MORNING" }]
+        .concat(App.timeItems(freeTimes.filter(App.isMorning)))
+        .concat([{ type: "section", text: "AFTERNOON" }])
+        .concat(App.timeItems(freeTimes.filter(function (minute) { return !App.isMorning(minute); })));
     const isChosenTimeFree = items.some(function (item) { return item.key === App.booking.timeKey; });
     if (!isChosenTimeFree) App.booking.timeKey = "";
 
     App.timeList.setItems(items);
     App.timeList.setSelected(App.booking.timeKey ? [App.booking.timeKey] : [], 1);
+    App.paintFullParts(freeTimes);
     App.lblTimeChosen.plainText = App.chosenSoFarText();
+};
+
+// WHY: a part of the day with no free time has no title in the list (the list hides an empty section), so
+//     a line under it says so: else the customer may think the shop is closed then.
+App.paintFullParts = function (freeTimes) {
+    const hasMorning = freeTimes.some(App.isMorning);
+    const hasAfternoon = freeTimes.some(function (minute) { return !App.isMorning(minute); });
+    let text = "";
+    if (hasMorning && !hasAfternoon) text = "The afternoon is fully booked.";
+    if (!hasMorning && hasAfternoon) text = "The morning is fully booked.";
+    App.lblFullParts.text = text;
+    App.lblFullParts.visible = (text !== "") ? 1 : 0;
+};
+
+App.timeItems = function (minutes) {
+    return minutes.map(function (minute) {
+        const text = App.timeText(minute);
+        return { key: text, text: text };
+    });
 };
 
 App.refreshNameStep = function () {
@@ -319,6 +350,11 @@ App.createDayRow = function (item) {
     endGroup();
 };
 
+// MORNING / AFTERNOON over the times: gold spaced capitals, as "BARBER SHOP" on the board
+App.createTimeSection = function (item) {
+    Look.serifText({ plainText: item.text, width: "100%", fontSize: 13, textColor: Look.GOLD, padding: [4, 14, 0, 6], css: { letterSpacing: "0.3em" } });
+};
+
 App.createHoursNote = function () {
     // GROUP: the hours at the foot of the board
     VGroup({ width: "100%", height: "auto", align: "center top", gap: 6, padding: [0, 4] });
@@ -382,9 +418,11 @@ App.createTimeScreen = function () {
             createItemView: function (item) {
                 Look.serifText({ plainText: item.text, width: "100%", textAlign: "center", fontSize: 19, bold: 1 });
             },
+            createSectionView: App.createTimeSection,
             onItemClick: function (self, item) { App.chooseTime(item.key); },
         });
         Look.goldLine();
+        App.lblFullParts = Look.serifText({ text: "", width: "100%", fontSize: 16, italic: 1, textColor: Look.GOLD });
     endGroup();
 };
 
@@ -468,6 +506,9 @@ const start = function () {
     page.color = Look.WALL;
     page.title = Shop.name + " · Book a time";
 
+    const openDays = App.getUpcomingDays().filter(function (date) { return !App.isClosedDay(date); });
+    Bookings.makeSamples(openDays, App.dayKeyOf);
+
     // GROUP: the board on the wall: a gold frame and a thin cream line inside it
     App.root = VGroup({ align: "center top", padding: 6 });
         VGroup({ width: "100%", align: "center top", padding: Look.FRAME_GAP, color: Look.GROUND, border: 2, borderColor: Look.GOLD, round: 12, css: { maxWidth: MAX_BOARD_WIDTH } });
@@ -514,7 +555,84 @@ App.firstOpenDayKey = function () {
     return App.dayKeyOf(date);
 };
 
+App.firstTimeKey = function () {
+    return App.timeList.getItems().find(function (item) { return item.type !== "section"; }).key;
+};
+
+App.firstSaturdayKey = function () {
+    return App.dayKeyOf(App.getUpcomingDays().find(function (date) { return date.getDay() === SATURDAY; }));
+};
+
+// Every rule of the times, on every open day and for every service: the result is written on the time screen.
+App.testTimeRules = function () {
+    const problems = [];
+    const countByWeekDay = {};
+    App.getUpcomingDays().forEach(function (date) {
+        if (App.isClosedDay(date)) return;
+        const dayKey = App.dayKeyOf(date);
+        const bookings = Bookings.forDay(dayKey);
+        countByWeekDay[date.getDay()] = (countByWeekDay[date.getDay()] || 0) + bookings.length;
+        App.testSampleBookings(dayKey, bookings, problems);
+        Shop.services.forEach(function (service) {
+            App.testFreeTimes(date, service, bookings, problems);
+        });
+    });
+    const saturdays = countByWeekDay[SATURDAY] / 2;
+    const otherDays = (countByWeekDay[2] + countByWeekDay[3] + countByWeekDay[4] + countByWeekDay[5]) / 8;
+    if (!(saturdays > otherDays)) problems.push("Saturday is not busier");
+    return { problems: problems, saturdayAverage: saturdays, otherAverage: otherDays };
+};
+
+App.testSampleBookings = function (dayKey, bookings, problems) {
+    bookings.forEach(function (booking, index) {
+        if (!Shop.services.some(function (service) { return service.key === booking.serviceKey; })) problems.push(dayKey + " unknown service");
+        if (!Bookings.fitsInOpenHours(booking.start, booking.minutes)) problems.push(dayKey + " " + App.timeText(booking.start) + " outside the hours");
+        bookings.slice(index + 1).forEach(function (other) {
+            if (Bookings.overlaps(booking.start, booking.minutes, other.start, other.minutes)) problems.push(dayKey + " two bookings at " + App.timeText(other.start));
+        });
+    });
+};
+
+// Each quarter of the day is offered exactly when the whole service fits there.
+App.testFreeTimes = function (date, service, bookings, problems) {
+    const dayKey = App.dayKeyOf(date);
+    const offered = App.getFreeTimes(date, service.minutes);
+    const isToday = dayKey === App.dayKeyOf(new Date());
+    for (let minute = 0; minute < 24 * 60; minute += 5) {
+        const end = minute + service.minutes;
+        const isQuarter = minute % 15 === 0;
+        const inHours = minute >= Shop.openHour * 60 && end <= Shop.closeHour * 60;
+        const beforeOrAfterLunch = end <= Shop.lunchStartHour * 60 || minute >= Shop.lunchEndHour * 60;
+        const meetsNobody = bookings.every(function (b) { return end <= b.start || minute >= b.start + b.minutes; });
+        const shouldOffer = isQuarter && inHours && beforeOrAfterLunch && meetsNobody;
+        const isOffered = offered.indexOf(minute) !== -1;
+        if (isOffered && !shouldOffer) problems.push(dayKey + " " + service.key + " offers " + App.timeText(minute));
+        if (!isToday && shouldOffer && !isOffered) problems.push(dayKey + " " + service.key + " misses " + App.timeText(minute));
+    }
+};
+
 window.checkViews = {
+    rules: function () {
+        window.checkViews.time();
+        const result = App.testTimeRules();
+        const head = result.problems.length ? "FAIL " + result.problems.length + ": " + result.problems.slice(0, 4).join("; ") : "PASS";
+        App.lblTimeChosen.plainText = head + " · bookings a day: Saturday " + result.saturdayAverage + ", other days " + result.otherAverage.toFixed(1);
+    },
+    saturday: function () {
+        window.checkViews.day();
+        App.clickRow(App.dayList, App.firstSaturdayKey());
+    },
+    // After a booking, the next customer can not take that time any more.
+    bookAgain: function () {
+        window.checkViews.done();
+        const bookedTime = App.booking.timeKey;
+        const bookedDay = App.booking.dayKey;
+        App.startAgain();
+        App.clickRow(App.serviceList, "haircut-beard");
+        App.clickRow(App.dayList, bookedDay);
+        const isStillOffered = App.timeList.getItems().some(function (item) { return item.key === bookedTime; });
+        App.lblTimeChosen.plainText = (isStillOffered ? "FAIL: " : "PASS: ") + bookedTime + (isStillOffered ? " is still offered" : " is taken now");
+    },
     day: function () {
         App.startAgain();
         App.clickRow(App.serviceList, "haircut-beard");
@@ -525,7 +643,7 @@ window.checkViews = {
     },
     name: function () {
         window.checkViews.time();
-        App.clickRow(App.timeList, App.timeList.getItems()[0].key);
+        App.clickRow(App.timeList, App.firstTimeKey());
     },
     phone: function () {
         window.checkViews.name();

@@ -23,15 +23,13 @@ const Shop = {
     lunchStartHour: 13,
     lunchEndHour: 14,
     closedWeekDays: [0, 1], // Sunday, Monday
-    slotMinutes: 30,
+    slotMinutes: 15, // a start is offered every 15 minutes
     daysAhead: 14,
     // A time that starts sooner than this from now can not be booked today.
     minimumNoticeMinutes: 30,
-};
 
-// WHY: with no server yet, some times are shown as taken. The same day and time is always taken, so the list
-//      does not change when the customer goes back and forth.
-Shop.isSampleSlotTaken = function (date, minuteOfDay) {
-    const seed = date.getFullYear() * 400 + date.getMonth() * 31 + date.getDate() + minuteOfDay * 7;
-    return (seed * 2654435761) % 100 < 30;
+    // SAMPLE BOOKINGS (until there is a server): at every free quarter of an hour, the chance that a customer
+    // starts a service there. Saturday is the busy day.
+    sampleBusyChance: 0.22,
+    sampleSaturdayBusyChance: 0.6,
 };
