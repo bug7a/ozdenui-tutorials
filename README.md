@@ -8,6 +8,7 @@ requested, what came back, what was wrong, and what to say next.
 | :--- | :--- | :--- | ---: | :--- |
 | [A dashboard for a flower shop](orders-dashboard) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/orders-dashboard/) | 8 | "Why does your AI app fall apart after the first prompt?", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A desktop app for Markdown notes](markdown-notes) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/markdown-notes/) | 7 | "Would you let an AI app write to your real files?", soon on [@js-components](https://www.youtube.com/@js-components) |
+| [A booking page for a barber shop](booking-page) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/booking-page/) | 6 | "I gave an AI one photo. Six requests later: a booking page", soon on [@js-components](https://www.youtube.com/@js-components) |
 
 ## How to read a project
 
