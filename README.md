@@ -12,6 +12,7 @@ requested, what came back, what was wrong, and what to say next.
 | [A desktop app that shows what fills a disk, and makes room](folder-sizes) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/folder-sizes/) | 6 | "An AI built an app that can remove my files. Why I trust it", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A habit tracker for my phone](habit-tracker) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/habit-tracker/) | 10 | "Build a habit tracker with AI, and undo any step in 24 seconds", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A desktop app that makes photos small enough for an email](image-resizer) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/image-resizer/) | 5 | "Which photo is 19x smaller? I let AI choose, then used my eyes", soon on [@js-components](https://www.youtube.com/@js-components) |
+| [A drag-and-drop board for a small band](kanban-board) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/kanban-board/) | 8 | "Build a drag-and-drop board with AI: first ask how a drag can end", soon on [@js-components](https://www.youtube.com/@js-components) |
 
 ## How to read a project
 
