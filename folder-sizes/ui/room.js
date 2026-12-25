@@ -277,7 +277,7 @@ Room.showReport = function (report, marks) {
         lblScan.plainText = "Moved to the " + Room.BIN_NAME + ": " + countText(report.moved.length, "item") + ", " + formatSize(report.bytes);
     }
     if (report.failed.length) {
-        const lines = report.failed.map(function (failed) { return failed.path + ": " + failed.error; });
+        const lines = report.failed.map(function (failed) { return Room.failureInWords(failed, marks); });
         Dialog.alert({ titleText: countText(report.failed.length, "item") + " could not be moved", messageText: "They are still where they were, and still marked.\n\n" + lines.join("\n"), styleName: IS_DARK ? "ozdenDark" : "ozden" });
     }
 
@@ -285,6 +285,23 @@ Room.showReport = function (report, marks) {
     const crumbs = currentView ? currentView.crumbs : [];
     const firstGone = crumbs.findIndex(function (crumb) { return movedFolders.includes(crumb.id); });
     openFolder(firstGone > 0 ? crumbs[firstGone - 1].id : wantedId);
+};
+
+// Why an entry could not be moved, in the words of the person: what happened, and what they can do now.
+// WHY the code 0x80270037 too: the text of Windows is in the language of Windows, its code is the same in every one
+Room.TOO_LARGE = ["0x80270037", "too large for the Recycle Bin"];
+
+Room.failureInWords = function (failed, marks) {
+    const isTooLarge = Room.TOO_LARGE.some(function (sign) { return failed.error.includes(sign); });
+    if (!isTooLarge) return failed.path + ": " + failed.error;
+    const mark = marks.find(function (one) { return one.shown == failed.path; });
+    const size = mark ? " (" + formatSize(mark.bytes) + ")" : "";
+    return failed.path + size + " is larger than the Recycle Bin can hold, so Windows did not take it. " +
+        "It is still where it was: nothing was deleted.\n" +
+        "What you can do:\n" +
+        "• Make the Recycle Bin larger: right-click the Recycle Bin on the desktop, choose Properties, pick the drive " +
+        "of this folder, and set a larger Custom size. Then press Move again.\n" +
+        "• Or move it in smaller parts: open it here, and mark what is inside it.";
 };
 
 // *** A PAGE DRAWN AGAIN (a new theme): the marks are kept, for the same measure
