@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Side Panel</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/side-panel.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // SidePanel (comp/side-panel.js): a panel from each of the four sides, a body that scrolls, onBeforeClose that keeps it open.
+
+        const CARD_MAX_WIDTH = 600;
+
+        // *** VARIABLES:
+        let rightPanel, leftPanel, bottomPanel, topPanel, longPanel, vetoPanel;
+        let lblInfo;
+        let isDirty = 1;   // For the onBeforeClose sample.
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({ text: "Side Panel", fontSize: 26, fontFamily: "opensans-bold" });
+
+                // SAMPLE 1: The four sides
+                startCard("1. side: right / left / bottom / top", "The panel slides in from the side you ask for. ESC or a click on the backdrop closes it.");
+
+                    startButtonRow();
+                        SmartButton({ labelText: "Right", onClick: function () { rightPanel.open(); } });
+                        SmartButton({ tone: "white", labelText: "Left", onClick: function () { leftPanel.open(); } });
+                        SmartButton({ tone: "white", labelText: "Bottom", onClick: function () { bottomPanel.open(); } });
+                        SmartButton({ tone: "white", labelText: "Top", onClick: function () { topPanel.open(); } });
+                    endGroup();
+
+                    lblInfo = addInfoLabel("No panel was opened yet.");
+
+                endCard();
+
+                // SAMPLE 2: A long body scrolls
+                startCard("2. The body scrolls", "startBody() ... endBody() fills the panel. A tall content scrolls, the header stays.");
+
+                    startButtonRow();
+                        SmartButton({ labelText: "Open list", onClick: function () { longPanel.open(); } });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: onBeforeClose
+                startCard("3. onBeforeClose", "Return false to keep the panel open. Here the first close is stopped, like an unsaved form.");
+
+                    startButtonRow();
+                        SmartButton({
+                            labelText: "Open form",
+                            onClick: function () {
+                                isDirty = 1;
+                                vetoPanel.open();
+                            },
+                        });
+                    endGroup();
+
+                endCard();
+
+            endGroup();
+
+            // *** PANELS:
+            // NOTE: They are created here, inside the scrolling Box, but a SidePanel always puts
+            //       itself on the page, so it is not clipped by the Box or by the group.
+
+            rightPanel = SidePanel({
+                side: "right",
+                titleText: "Right Panel",
+                onOpen: showOpened,
+                onClose: showClosed,
+            });
+            rightPanel.startBody();
+                Label({ text: "side: \"right\"", fontSize: 15, fontFamily: "opensans-bold" });
+                Label({
+                    text: "The panel is as tall as the screen and slides in from the right edge. On a narrow screen it gets smaller by itself.",
+                    fontSize: 15,
+                    textColor: Black(0.6),
+                });
+            rightPanel.endBody();
+
+            leftPanel = SidePanel({
+                side: "left",
+                panelSize: 320,
+                styleName: "modern",
+                titleText: "Left Panel",
+                onOpen: showOpened,
+                onClose: showClosed,
+            });
+            leftPanel.startBody();
+                Label({ text: "styleName: \"modern\"", fontSize: 15, fontFamily: "opensans-bold" });
+                Label({ text: "A narrower panel on the other side, with the modern style package.", fontSize: 15, textColor: Black(0.6) });
+            leftPanel.endBody();
+
+            bottomPanel = SidePanel({
+                side: "bottom",
+                panelSize: 300,
+                styleName: "dark",
+                titleText: "Bottom Sheet",
+                onOpen: showOpened,
+                onClose: showClosed,
+            });
+            bottomPanel.startBody();
+                Label({ text: "side: \"bottom\", styleName: \"dark\"", fontSize: 15, fontFamily: "opensans-bold", textColor: White(0.9) });
+                Label({ text: "A sheet that slides up from the bottom edge.", fontSize: 15, textColor: White(0.55) });
+            bottomPanel.endBody();
+
+            topPanel = SidePanel({
+                side: "top",
+                panelSize: 220,
+                titleText: "Top Panel",
+                onOpen: showOpened,
+                onClose: showClosed,
+            });
+            topPanel.startBody();
+                Label({ text: "side: \"top\"", fontSize: 15, fontFamily: "opensans-bold" });
+                Label({ text: "Good for a notification bar or a search area.", fontSize: 15, textColor: Black(0.6) });
+            topPanel.endBody();
+
+            longPanel = SidePanel({ side: "right", panelSize: 380, titleText: "40 rows" });
+            longPanel.startBody();
+                for (let i = 1; i <= 40; i++) {
+                    Label({ text: "Row " + i, fontSize: 15, textColor: Black(0.7) });
+                }
+            longPanel.endBody();
+
+            vetoPanel = SidePanel({
+                side: "right",
+                panelSize: 360,
+                titleText: "Unsaved form",
+                onBeforeClose: function (self) {
+                    if (isDirty === 1) {
+                        isDirty = 0;
+                        self.setTitleText("Close again to leave");
+                        return false;   // Keeps the panel open.
+                    }
+                    self.setTitleText("Unsaved form");
+                },
+            });
+            vetoPanel.startBody();
+                Label({ text: "onBeforeClose", fontSize: 15, fontFamily: "opensans-bold" });
+                Label({
+                    text: "The first close is stopped and the title changes. The second one really closes the panel.",
+                    fontSize: 15,
+                    textColor: Black(0.6),
+                });
+            vetoPanel.endBody();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const showOpened = function (panel) {
+            lblInfo.text = "Opened: " + panel.titleText;
+        };
+
+        const showClosed = function (panel) {
+            lblInfo.text = "Closed: " + panel.titleText;
+        };
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description) {
+            VGroup({
+                width: "100%",
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { alignItems: "stretch", maxWidth: CARD_MAX_WIDTH + "px" },
+            });
+            Label({ text: title, fontSize: 14, textColor: Black(0.45) });
+            Label({
+                width: "100%",
+                text: description,
+                fontSize: 13,
+                textColor: Black(0.35),
+                css: { whiteSpace: "normal", marginTop: "-10px" }, // WHY normal: a long line goes on the next line on a phone
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // GROUP: SmartButtons side by side (endGroup() closes it)
+        const startButtonRow = function () {
+            HGroup({ hug: 1, gap: 10, wrap: 1, clipContent: 0 }); // WHY clipContent 0: the focus ring of a SmartButton is not cut
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

@@ -1,0 +1,408 @@
+"use strict";
+
+// The task board of the band for its first show: four columns, cards with a title, a person and a day.
+// The cards are kept in the browser (localStorage).
+
+const LOOK = "minimal";
+
+const App = {
+    STORAGE_KEY: "firstShow.board",
+    DAYS_TO_SHOW: 21,
+    PEOPLE: ["Mia", "Leo", "Sam", "Ada"],
+    PERSON_COLORS: { Mia: "#C2417A", Leo: "#2F6FD0", Sam: "#2E8B57", Ada: "#B8741A" },
+    COLUMNS: [
+        { key: "todo", text: "To do" },
+        { key: "doing", text: "Doing" },
+        { key: "waiting", text: "Waiting" },
+        { key: "done", text: "Done" },
+    ],
+    TEXT_COLOR: Black(0.85),
+    SOFT_TEXT_COLOR: Black(0.55),
+    LINE_COLOR: Black(0.14),
+    LINE_HOVER_COLOR: Black(0.32),
+    CARD_COLOR: "#FFFFFF",
+    CARD_HOVER_COLOR: "#FAFAF8",
+    COLUMN_COLOR: "#F4F4F2",
+    LATE_COLOR: "#C2413B",
+    SOON_COLOR: "#B8741A",
+    COLUMN_GAP: 12,
+    PAGE_PADDING: 16,
+    HOVER_MOTION: "background-color 0.2s, border-color 0.2s, transform 0.2s",
+    TITLE_MAX_LENGTH: 80,
+
+    data: null,          // { showDate, nextId, cards: [{ id, title, person, due, column }] }
+    columnViews: {},     // key -> { group, list, lblCount, lblEmpty }
+    cardMenu: null,
+};
+
+// *** DATES:
+
+App.toDayText = function (date) {
+    return date.getFullYear() + "-" + basic.twoDigitFormat(date.getMonth() + 1) + "-" + basic.twoDigitFormat(date.getDate());
+};
+
+App.fromDayText = function (dayText) {
+    const parts = dayText.split("-").map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+};
+
+App.addDays = function (date, count) {
+    const next = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    next.setDate(next.getDate() + count);
+    return next;
+};
+
+App.today = function () {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+};
+
+App.daysUntil = function (dayText) {
+    const MS_IN_DAY = 24 * 60 * 60 * 1000;
+    return Math.round((App.fromDayText(dayText) - App.today()) / MS_IN_DAY);
+};
+
+App.formatDay = function (dayText) {
+    return App.fromDayText(dayText).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+};
+
+// *** DATA:
+
+App.makeSampleData = function () {
+    const today = App.today();
+    const SAMPLES = [
+        ["Book the rehearsal room for two evenings", "Leo", 2, "doing"],
+        ["Finish the set list", "Mia", 4, "todo"],
+        ["Ask the venue about the sound check time", "Ada", 3, "waiting"],
+        ["Replace the snare head", "Sam", 6, "todo"],
+        ["Design the poster", "Ada", 7, "doing"],
+        ["Print 50 posters and put them up", "Ada", 11, "todo"],
+        ["New strings for both guitars", "Leo", 15, "todo"],
+        ["Post the show on our page", "Mia", 9, "waiting"],
+        ["Borrow a second amp from Jonas", "Sam", 12, "waiting"],
+        ["Pick the band name for the flyer", "Mia", -2, "done"],
+        ["Confirm the date with the venue", "Ada", -4, "done"],
+        ["Run the whole set twice without stopping", "Sam", 18, "todo"],
+    ];
+    const cards = SAMPLES.map(function (sample, index) {
+        return { id: index + 1, title: sample[0], person: sample[1], due: App.toDayText(App.addDays(today, sample[2])), column: sample[3] };
+    });
+    return { showDate: App.toDayText(App.addDays(today, App.DAYS_TO_SHOW)), nextId: cards.length + 1, cards: cards };
+};
+
+App.loadData = function () {
+    const saved = basic.storage.load(App.STORAGE_KEY);
+    App.data = (saved && Array.isArray(saved.cards)) ? saved : App.makeSampleData();
+    App.saveData();
+};
+
+App.saveData = function () {
+    basic.storage.save(App.STORAGE_KEY, App.data);
+};
+
+App.findCard = function (id) {
+    return App.data.cards.find(function (card) { return card.id === id; });
+};
+
+App.cardsOfColumn = function (columnKey) {
+    return App.data.cards
+        .filter(function (card) { return card.column === columnKey; })
+        .sort(function (a, b) { return a.due.localeCompare(b.due) || a.id - b.id; });
+};
+
+App.columnText = function (columnKey) {
+    return App.COLUMNS.find(function (column) { return column.key === columnKey; }).text;
+};
+
+App.addCard = function (values) {
+    const card = { id: App.data.nextId, title: values.title, person: values.person, due: values.due, column: values.column };
+    App.data.nextId++;
+    App.data.cards.push(card);
+    App.saveData();
+    App.drawColumn(card.column);
+    App.refreshHeader();
+};
+
+App.updateCard = function (id, values) {
+    const card = App.findCard(id);
+    const oldColumn = card.column;
+    Object.assign(card, values);
+    App.saveData();
+    App.drawColumn(oldColumn);
+    if (card.column !== oldColumn) App.drawColumn(card.column);
+    App.refreshHeader();
+};
+
+App.moveCard = function (id, columnKey) {
+    App.updateCard(id, { column: columnKey });
+    Toast.show({ key: "move", theme: LOOK, type: "success", messageText: "Moved to " + App.columnText(columnKey) + "." });
+};
+
+App.deleteCard = function (id) {
+    const card = App.findCard(id);
+    const index = App.data.cards.indexOf(card);
+    App.data.cards.splice(index, 1);
+    App.saveData();
+    App.drawColumn(card.column);
+    App.refreshHeader();
+    Toast.show({
+        key: "delete", theme: LOOK, type: "info", titleText: "Card deleted", messageText: card.title,
+        action: { text: "Undo", onClick: function () { App.restoreCard(card, index); } },
+    });
+};
+
+App.restoreCard = function (card, index) {
+    App.data.cards.splice(index, 0, card);
+    App.saveData();
+    App.drawColumn(card.column);
+    App.refreshHeader();
+};
+
+// *** HEADER:
+
+App.createHeader = function () {
+    // GROUP: Title and the count of days, the New card button at the right
+    HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, padding: [App.PAGE_PADDING, 14], border: [0, 0, 0, 1], borderColor: App.LINE_COLOR, clipContent: 0 });
+        VGroup({ width: 0, height: "auto", grow: 1, align: "left top", gap: 2, css: { minWidth: "0px" } });
+            Label({ text: "First show", fontSize: 18, bold: 1, textColor: App.TEXT_COLOR });
+            App.lblShow = Label({ text: "", fontSize: 13, textColor: App.SOFT_TEXT_COLOR, width: "100%" });
+        endGroup();
+        App.btnNew = SmartButton({ styleName: LOOK, tone: "ink", labelText: "New card", iconFile: "assets/plus.svg", onClick: function () { App.openCardDialog(null); } });
+    endGroup();
+};
+
+App.refreshHeader = function () {
+    const daysLeft = App.daysUntil(App.data.showDate);
+    const openCount = App.data.cards.filter(function (card) { return card.column !== "done"; }).length;
+    let whenText = daysLeft + " days to go";
+    if (daysLeft === 1) whenText = "tomorrow";
+    if (daysLeft === 0) whenText = "today";
+    if (daysLeft < 0) whenText = "played";
+    App.lblShow.text = App.formatDay(App.data.showDate) + " · " + whenText + " · " + openCount + " cards open";
+};
+
+// *** BOARD:
+
+App.createBoard = function () {
+    App.pageArea = ScrollArea({ styleName: LOOK, padding: App.PAGE_PADDING });
+        App.board = HGroup({ width: "100%", height: "auto", align: "left top", gap: App.COLUMN_GAP, wrap: 1, clipContent: 0 });
+            App.COLUMNS.forEach(App.createColumn);
+        endGroup();
+    endGroup();
+    App.board.onPageResize(App.refreshLayout);
+    App.refreshLayout();
+};
+
+App.createColumn = function (column) {
+    const view = {};
+    // GROUP: Column: its name and count, then its cards
+    view.group = VGroup({ width: 260, height: "auto", align: "left top", gap: 8, padding: 8, color: App.COLUMN_COLOR, round: 8, clipContent: 0 });
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 6, padding: [4, 2] });
+            Label({ text: column.text, fontSize: 13, bold: 1, textColor: App.TEXT_COLOR });
+            view.lblCount = Label({ text: "0", fontSize: 13, textColor: App.SOFT_TEXT_COLOR });
+        endGroup();
+        view.list = VGroup({ width: "100%", height: "auto", align: "left top", gap: 8, clipContent: 0 });
+        endGroup();
+        view.lblEmpty = Label({ text: "No cards", fontSize: 13, textColor: App.SOFT_TEXT_COLOR, padding: [4, 6] });
+    endGroup();
+    App.columnViews[column.key] = view;
+};
+
+App.refreshLayout = function () {
+    const innerWidth = page.width - App.PAGE_PADDING * 2;
+    let perRow = 1;
+    if (innerWidth >= 560) perRow = 2;
+    if (innerWidth >= 960) perRow = 4;
+    const columnWidth = Math.floor((innerWidth - App.COLUMN_GAP * (perRow - 1)) / perRow);
+    App.COLUMNS.forEach(function (column) {
+        App.columnViews[column.key].group.width = columnWidth;
+    });
+};
+
+App.drawColumn = function (columnKey) {
+    const view = App.columnViews[columnKey];
+    const cards = App.cardsOfColumn(columnKey);
+    view.list.cards = view.list.cards || [];
+    view.list.cards.forEach(function (cardView) { cardView.remove(); });
+    view.list.cards = createIn(view.list, function () {
+        return cards.map(App.createCard);
+    });
+    view.lblCount.text = String(cards.length);
+    view.lblEmpty.visible = cards.length ? 0 : 1;
+};
+
+App.drawAllColumns = function () {
+    App.COLUMNS.forEach(function (column) { App.drawColumn(column.key); });
+};
+
+// *** CARD:
+
+App.dueLook = function (card) {
+    const days = App.daysUntil(card.due);
+    const dayText = App.formatDay(card.due);
+    if (card.column === "done") return { text: dayText, color: App.SOFT_TEXT_COLOR };
+    if (days < 0) return { text: dayText + " · late", color: App.LATE_COLOR };
+    if (days === 0) return { text: "Today", color: App.SOON_COLOR };
+    if (days === 1) return { text: "Tomorrow", color: App.SOON_COLOR };
+    if (days <= 3) return { text: dayText + " · in " + days + " days", color: App.SOON_COLOR };
+    return { text: dayText, color: App.SOFT_TEXT_COLOR };
+};
+
+App.createCard = function (card) {
+    const due = App.dueLook(card);
+    const isDone = card.column === "done";
+    // GROUP: Card: the title and its menu, the person and the day
+    const cardView = VGroup({
+        width: "100%", height: "auto", align: "left top", gap: 8, padding: [10, 8, 6, 10],
+        color: App.CARD_COLOR, border: 1, borderColor: App.LINE_COLOR, round: 6, clipContent: 0,
+        cursor: "pointer", role: "button", tabIndex: 0, aria: { label: "Open " + card.title },
+    });
+        HGroup({ width: "100%", height: "auto", align: "left top", gap: 4, clipContent: 0 });
+            Label({
+                plainText: card.title, width: 0, grow: 1, fontSize: 13, lineHeight: "1.4", textColor: isDone ? App.SOFT_TEXT_COLOR : App.TEXT_COLOR,
+                css: { minWidth: "0px", paddingTop: "4px", textDecoration: isDone ? "line-through" : "none" },
+            });
+            cardView.btnMenu = LightButton({ styleName: LOOK, labelText: "", iconFile: "assets/more.svg", ariaLabel: "Card menu: move, open, delete", onClick: function (self) { App.openCardMenu(card, self); } });
+        endGroup();
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 6, padding: [0, 0, 4, 0] });
+            Label({ plainText: card.person.charAt(0), width: 20, height: 20, round: 10, fontSize: 11, bold: 1, textAlign: "center", lineHeight: 20, textColor: "#FFFFFF", color: App.PERSON_COLORS[card.person] || App.SOFT_TEXT_COLOR });
+            Label({ plainText: card.person, fontSize: 13, textColor: App.TEXT_COLOR });
+            Box({ width: 0, height: 1, grow: 1, color: "transparent" });
+            Label({ text: due.text, fontSize: 12, textColor: due.color });
+        endGroup();
+    endGroup();
+
+    cardView.setMotion(App.HOVER_MOTION);
+    cardView.onHoverChange(function (self, isOver) {
+        self.color = isOver ? App.CARD_HOVER_COLOR : App.CARD_COLOR;
+        self.borderColor = isOver ? App.LINE_HOVER_COLOR : App.LINE_COLOR;
+    });
+    cardView.on("click", function (self, event) {
+        // WHY: the click of the menu button comes up to the card too; it must not open the card
+        if (self.btnMenu.elem.contains(event.target)) return;
+        App.openCardDialog(card.id);
+    });
+    cardView.on("keydown", function (self, event) {
+        if (event.target !== self.elem) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        App.openCardDialog(card.id);
+    });
+    return cardView;
+};
+
+App.openCardMenu = function (card, button) {
+    const moveItems = App.COLUMNS.map(function (column) {
+        return { text: "Move to " + column.text, key: "move:" + column.key, enabled: column.key === card.column ? 0 : 1 };
+    });
+    App.cardMenu.cardId = card.id;
+    App.cardMenu.setItems(moveItems.concat(["-",
+        { text: "Open", key: "open" },
+        { text: "Delete", key: "delete", confirmText: "Delete this card?" },
+    ]));
+    App.cardMenu.openBelow(button);
+};
+
+App.createCardMenu = function () {
+    App.cardMenu = ContextMenu({
+        styleName: LOOK,
+        ariaLabel: "Card menu",
+        items: [],
+        onClick: function (self, item) {
+            const id = self.cardId;
+            if (item.key === "open") App.openCardDialog(id);
+            if (item.key === "delete") App.deleteCard(id);
+            if (item.key.indexOf("move:") === 0) App.moveCard(id, item.key.slice(5));
+        },
+    });
+};
+
+// *** DIALOG: a new card, or the card that is open
+
+App.openCardDialog = function (id) {
+    const card = id ? App.findCard(id) : null;
+    const today = App.today();
+    const values = card || { title: "", person: App.PEOPLE[0], due: App.toDayText(App.addDays(today, 7)), column: "todo" };
+    let selPerson = null;
+    let selColumn = null;
+    let datDue = null;
+
+    const buttons = [
+        { key: "cancel", text: "Cancel", type: "secondary" },
+        {
+            key: "save", text: card ? "Save" : "Add card", type: "primary",
+            onClick: function (dialog) {
+                if (!datDue.value) {
+                    dialog.setStatus("Pick the day it must be ready.", "error");
+                    return false;
+                }
+                const newValues = { title: dialog.getValues().title.trim(), person: selPerson.value, due: datDue.value, column: selColumn.value };
+                if (card) App.updateCard(card.id, newValues);
+                else App.addCard(newValues);
+            },
+        },
+    ];
+    if (card) {
+        buttons.unshift({
+            key: "delete", text: "Delete", type: "danger", align: "left", ask: "Click again to delete the card.",
+            onClick: function () { App.deleteCard(card.id); },
+        });
+    }
+
+    App.cardDialog = Dialog({
+        styleName: LOOK,
+        width: 420,
+        titleText: card ? "Card" : "New card",
+        fields: [{
+            key: "title", titleText: "Title", placeholder: "What must be done?", value: values.title, required: 1, maxLength: App.TITLE_MAX_LENGTH,
+            validate: function (text) { return text.trim() ? "" : "A title is needed."; },
+        }],
+        content: function (dialog) {
+            App.createFieldTitle("Person");
+            selPerson = SelectBox({ styleName: LOOK, width: "100%", options: App.PEOPLE, value: values.person, ariaLabel: "Person" });
+            App.createFieldTitle("Ready by");
+            datDue = DatePicker({ styleName: LOOK, width: "100%", date: values.due, format: "ddd D MMM YYYY", showClearButton: 0, placeholder: "Pick a day" });
+            App.createFieldTitle("Column");
+            selColumn = SelectBox({
+                styleName: LOOK, width: "100%", ariaLabel: "Column", value: values.column,
+                options: App.COLUMNS.map(function (column) { return { value: column.key, label: column.text }; }),
+            });
+            dialog.fields = { selPerson: selPerson, datDue: datDue, selColumn: selColumn };
+        },
+        buttons: buttons,
+    });
+};
+
+App.createFieldTitle = function (text) {
+    Label({ text: text, fontSize: 12, textColor: App.SOFT_TEXT_COLOR, css: { marginBottom: "-6px" } });
+};
+
+// *** START:
+
+const start = function () {
+    page.color = "#FFFFFF";
+    page.title = "First show · band board";
+    App.loadData();
+
+    VGroup({ width: "100%", height: "100%", align: "left top", gap: 0 });
+        App.createHeader();
+        App.createBoard();
+    endGroup();
+
+    App.createCardMenu();
+    App.drawAllColumns();
+    App.refreshHeader();
+};
+
+// The views of node _basic/tools/check.js: every verb of the board, pressed as the user presses it.
+window.checkViews = {
+    newCard: function () {
+        App.btnNew.elem.click();
+    },
+    openCard: function () {
+        App.columnViews.doing.list.cards[0].elem.click();
+    },
+    cardMenu: function () {
+        App.columnViews.todo.list.cards[0].btnMenu.elem.click();
+    },
+};

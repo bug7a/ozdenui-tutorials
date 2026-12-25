@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>TinySelect</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/tiny-select.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // TinySelect (comp/tiny-select.js): a small choice in a line of text, a title and a list; the chosen one is
+        // written under them (onChange). Other functions: setList(list, selectedIndex), setSelectedIndex(),
+        // setTitleText(), setEnabled(), setColor().
+
+        // *** THE COLORS AND SIZES OF THE PAGE
+        const PAGE_COLOR = "#F4F5F2";
+        const CARD_WIDTH = 420;
+
+        let lblChosen;
+
+        const start = function () {
+
+            page.color = PAGE_COLOR;
+
+            // SCROLL AREA: The page (comp/scroll-area.js)
+            ScrollArea({ align: "center top", gap: 20, padding: [16, 40] });
+
+                Label({ text: "TinySelect", fontSize: 24, bold: 1, textColor: Black(0.8) });
+
+                // CARD: Two choices and what to try
+                startCard("Click a choice: its list opens under it. The chosen one is written under them.");
+
+                    // TINY SELECT: Theme
+                    TinySelect({
+                        titleText: "Theme",
+                        list: [
+                            { value: "1", label: "(none)" },
+                            { value: "2", label: "Star Wars" },
+                            { value: "3", label: "Supernova" },
+                            { value: "4", label: "Metro" },
+                            { value: "5", label: "1990s" },
+                        ],
+                        selectedIndex: 2,
+                        onChange: showSelected,
+                    });
+
+                    // TINY SELECT: Language
+                    TinySelect({
+                        titleText: "Language",
+                        list: [
+                            { value: "1", label: "English" },
+                            { value: "2", label: "Spanish" },
+                            { value: "3", label: "French" },
+                            { value: "4", label: "Turkish" },
+                        ],
+                        selectedIndex: 3,
+                        onChange: showSelected,
+                    });
+
+                    // LABEL: The chosen one (onChange)
+                    lblChosen = Label({ text: "Chosen: -", fontSize: 13, textColor: Black(0.5) });
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const showSelected = function (self) {
+            const item = self.getSelectedItem();
+            lblChosen.plainText = "Chosen: " + self.titleText + ": " + item.label + " (" + item.value + ")";
+        };
+
+        // GROUP: A white card with a line that says what to try
+        const startCard = function (text) {
+            VGroup({
+                width: CARD_WIDTH,
+                height: "auto",
+                align: "left top",
+                gap: 14,
+                padding: 24,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.08),
+                css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({ text: text, fontSize: 13, textColor: Black(0.55) });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+    </script>
+
+</head>
+
+<body>
+</body>
+
+</html>
