@@ -1,6 +1,6 @@
 "use strict";
 
-// One screen: this week, the habits under each other, a tap marks a day.
+// One screen: this month, a calendar for every habit under each other, a tap marks a day.
 // The saved data is in HabitStore (app/habit-store.js), the counts in HabitCounts (app/habit-counts.js);
 // this file only shows them and changes the days.
 
@@ -14,13 +14,13 @@ const FAINT_TEXT_COLOR = White(0.35);
 const DONE_TEXT_COLOR = "#141414";
 const RING_COLOR = White(0.8);
 const SAMPLE_COLOR = "#2A2619";
-const WEEK_COLOR = "#A9C7BC";
+const PROGRESS_COLOR = "#A9C7BC";
 // The colors of the habits: soft on the dark cards, a dark text reads on each of them.
 const HABIT_COLORS = ["#7FB8A4", "#8FA8D6", "#C9A66B", "#C88E9E", "#9F95CF", "#7DB5C6", "#B9B97A", "#D49A7E"];
 
 const COLUMN_MAX_WIDTH = "480px";
 const NAME_MAX_LENGTH = 60;
-const DAY_HEIGHT = 64; // WHY: the width of a mark is what the phone leaves for 7 of them (41 px at 360, 45 at 390): the height makes it a thumb
+const DAY_HEIGHT = 46; // WHY: a month has 5 or 6 rows: a mark is as wide as the phone leaves for 7 (41 px at 360, 45 at 390), and about as high
 const DAY_GAP = 5;
 const PROGRESS_BAR_HEIGHT = 6;
 const MARK_POP_SCALE = 1.08;
@@ -104,19 +104,41 @@ const App = {
             endGroup();
             App.showStreak(card);
 
-            card.dayRow = HGroup({ width: "100%", height: DAY_HEIGHT, gap: DAY_GAP, clipContent: 0 });
-                card.dayCells = App.days.map(function (day) { return App.createDayCell(card, day); });
+            card.dayCells = [];
+            VGroup({ width: "100%", height: "auto", align: "left top", gap: DAY_GAP, clipContent: 0 });
+                HGroup({ width: "100%", height: "auto", gap: DAY_GAP });
+                    WEEKDAY_NAMES.forEach(function (name) {
+                        Label({ text: name, fontSize: 11, width: 0, grow: 1, textAlign: "center", textColor: FAINT_TEXT_COLOR });
+                    });
+                endGroup();
+                App.weeksOfMonth().forEach(function (week) {
+                    HGroup({ width: "100%", height: DAY_HEIGHT, gap: DAY_GAP, clipContent: 0 });
+                        week.forEach(function (day) {
+                            if (!day) return Box({ width: 0, grow: 1, height: DAY_HEIGHT, color: "transparent" });
+                            card.dayCells.push(App.createDayCell(card, day));
+                        });
+                    endGroup();
+                });
             endGroup();
 
         endGroup();
         return card;
     },
 
+    // The month in rows of a week, Monday first; null where the row has no day of this month.
+    weeksOfMonth: function () {
+        const leadingCount = WEEKDAY_NAMES.indexOf(App.days[0].weekdayName);
+        const slots = new Array(leadingCount).fill(null).concat(App.days);
+        while (slots.length % 7 !== 0) slots.push(null);
+        const weeks = [];
+        for (let i = 0; i < slots.length; i += 7) weeks.push(slots.slice(i, i + 7));
+        return weeks;
+    },
+
     createDayCell: function (card, day) {
-        const cell = VGroup({ width: 0, grow: 1, height: DAY_HEIGHT, align: "center center", gap: 2, round: 14, border: 2 });
+        const cell = VGroup({ width: 0, grow: 1, height: DAY_HEIGHT, align: "center center", gap: 0, round: 12, border: 2 });
         cell.day = day;
-            cell.lblWeekday = Label({ text: day.weekdayName, fontSize: 12, width: "100%", textAlign: "center" });
-            cell.lblNumber = Label({ text: String(day.dayNumber), fontSize: 17, bold: 1, width: "100%", textAlign: "center" });
+            cell.lblNumber = Label({ text: String(day.dayNumber), fontSize: 16, bold: 1, width: "100%", textAlign: "center" });
         endGroup();
         App.makePressable(cell, day.weekdayName + " " + day.dayNumber, function () { App.toggleDay(card, cell); });
         App.paintDayCell(card, cell);
@@ -129,7 +151,6 @@ const App = {
         const isFuture = cell.day.key > App.todayKey;
         cell.color = isDone ? card.habitColor : OPEN_DAY_COLOR;
         cell.borderColor = isToday ? card.habitColor : "transparent";
-        cell.lblWeekday.textColor = isDone ? Alpha(DONE_TEXT_COLOR, 0.7) : SOFT_TEXT_COLOR;
         cell.lblNumber.textColor = isDone ? DONE_TEXT_COLOR : TEXT_COLOR;
         cell.opacity = isFuture ? 0.35 : 1;
         cell.clickable = isFuture ? 0 : 1;
@@ -145,7 +166,7 @@ const App = {
         App.paintDayCell(card, cell);
         App.popMark(cell);
         App.showStreak(card);
-        App.showWeekProgress();
+        App.showMonthProgress();
     },
 
     // *** THE COUNTS: counted from the days at every change, never saved.
@@ -159,20 +180,21 @@ const App = {
         card.lblToday.text = isTodayDone ? "Done today" : "Today is still open";
     },
 
-    showWeekProgress: function () {
-        const week = HabitCounts.week(HabitStore.habits, App.days, App.todayKey);
-        App.weekBox.visible = HabitStore.habits.length > 0 ? 1 : 0;
-        if (week.totalCount === 0) {
-            // WHY: Monday before the first mark, no day has come to count yet
-            App.lblWeek.text = "Nothing to count yet this week";
-            App.lblWeekPercent.text = "–";
-            App.weekBar.width = "0%";
+    showMonthProgress: function () {
+        // WHY HabitCounts.week: it counts any list of days by the rule of the days so far; here, the month
+        const month = HabitCounts.week(HabitStore.habits, App.days, App.todayKey);
+        App.progressBox.visible = HabitStore.habits.length > 0 ? 1 : 0;
+        if (month.totalCount === 0) {
+            // WHY: the 1st before the first mark, no day has come to count yet
+            App.lblProgress.text = "Nothing to count yet this month";
+            App.lblProgressPercent.text = "–";
+            App.progressBar.width = "0%";
             return;
         }
-        const percent = Math.round(week.doneCount / week.totalCount * 100);
-        App.lblWeek.text = week.doneCount + " of " + week.totalCount + " done this week";
-        App.lblWeekPercent.text = percent + "%";
-        App.weekBar.width = percent + "%";
+        const percent = Math.round(month.doneCount / month.totalCount * 100);
+        App.lblProgress.text = month.doneCount + " of " + month.totalCount + " done this month";
+        App.lblProgressPercent.text = percent + "%";
+        App.progressBar.width = percent + "%";
     },
 
     // *** ADD, RENAME, REMOVE:
@@ -236,28 +258,28 @@ const App = {
 
     showSamples: function () {
         HabitStore.showSamples(SampleHabits.make(App.todayKey));
-        App.showThisWeek();
+        App.showThisMonth();
     },
 
     dropSamples: function () {
         HabitStore.dropSamples();
-        App.showThisWeek();
+        App.showThisMonth();
     },
 
-    // The parts around the list: the empty text, the sample band, the week.
+    // The parts around the list: the empty text, the sample band, the month.
     showListState: function () {
         const isEmpty = HabitStore.habits.length === 0;
         App.emptyBox.visible = isEmpty ? 1 : 0;
         App.sampleBox.visible = HabitStore.isSample ? 1 : 0;
-        App.showWeekProgress();
+        App.showMonthProgress();
     },
 
-    // *** THE WEEK: made again when a new day begins (the page may stay open over midnight).
+    // *** THE MONTH: made again when a new day begins (the page may stay open over midnight).
 
-    showThisWeek: function () {
+    showThisMonth: function () {
         App.todayKey = CalendarWeek.todayKey();
-        App.days = CalendarWeek.daysOfThisWeek();
-        App.lblRange.text = CalendarWeek.rangeText(App.days);
+        App.days = CalendarWeek.daysOfThisMonth();
+        App.lblRange.text = CalendarWeek.monthText(App.days[0].date);
         App.cards.forEach(function (card) { card.remove(); });
         createIn(App.list, function () {
             App.cards = HabitStore.habits.map(App.createCard);
@@ -276,7 +298,7 @@ const start = function () {
     App.pageArea = ScrollArea({ styleName: "dark", align: "center top", gap: 14, padding: [12, 24, 12, 40] });
 
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 2, padding: [4, 0], css: { maxWidth: COLUMN_MAX_WIDTH } });
-            Label({ text: "This week", fontSize: 28, bold: 1, textColor: TEXT_COLOR });
+            Label({ text: "This month", fontSize: 28, bold: 1, textColor: TEXT_COLOR });
             App.lblRange = Label({ text: "", fontSize: 15, textColor: SOFT_TEXT_COLOR });
         endGroup();
 
@@ -285,14 +307,14 @@ const start = function () {
             SmartButton({ styleName: "ozdenDark", tone: "orangeDark", labelText: "Throw away", onClick: App.dropSamples });
         endGroup();
 
-        App.weekBox = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, padding: 14, color: CARD_COLOR, round: 16, css: { maxWidth: COLUMN_MAX_WIDTH } });
+        App.progressBox = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, padding: 14, color: CARD_COLOR, round: 16, css: { maxWidth: COLUMN_MAX_WIDTH } });
             HGroup({ width: "100%", height: "auto", align: "left center", gap: 8 });
-                App.lblWeek = Label({ text: "", fontSize: 15, textColor: SOFT_TEXT_COLOR, width: 0, grow: 1, css: { minWidth: "0px" } });
-                App.lblWeekPercent = Label({ text: "", fontSize: 18, bold: 1, textColor: WEEK_COLOR });
+                App.lblProgress= Label({ text: "", fontSize: 15, textColor: SOFT_TEXT_COLOR, width: 0, grow: 1, css: { minWidth: "0px" } });
+                App.lblProgressPercent = Label({ text: "", fontSize: 18, bold: 1, textColor: PROGRESS_COLOR });
             endGroup();
             startBox({ width: "100%", height: PROGRESS_BAR_HEIGHT, color: OPEN_DAY_COLOR, round: PROGRESS_BAR_HEIGHT / 2 });
-                App.weekBar = Box(0, 0, "0%", "100%", { color: WEEK_COLOR, round: PROGRESS_BAR_HEIGHT / 2 });
-                App.weekBar.setMotion("width 0.3s");
+                App.progressBar = Box(0, 0, "0%", "100%", { color: PROGRESS_COLOR, round: PROGRESS_BAR_HEIGHT / 2 });
+                App.progressBar.setMotion("width 0.3s");
             endBox();
         endGroup();
 
@@ -308,13 +330,13 @@ const start = function () {
 
     endGroup();
 
-    App.showThisWeek();
+    App.showThisMonth();
 
 };
 
-// A new day: the marks of today move on, and on Monday a new week begins.
+// A new day: the marks of today move on, and on the 1st a new month begins.
 const loop = function () {
-    if (CalendarWeek.todayKey() !== App.todayKey) App.showThisWeek();
+    if (CalendarWeek.todayKey() !== App.todayKey) App.showThisMonth();
 };
 
 // For node _basic/tools/check.js: the screen with habits and marked days, the edit dialog, the samples.
