@@ -1,74 +1,56 @@
-# small-steps
+# A habit tracker for my phone
 
-A web app made with [basic.js](https://bug7a.github.io/basic.js/) and OzdenUI. The whole interface is written in plain JavaScript.
+A habit tracker for my phone, made with ten requests and no line of code by hand. One of them was a bad idea, and it was gone in 24 seconds. Four rules: say what it saves first, say what must not change, save every step, and don't wait for tomorrow.
+
+- **Try it:** https://bug7a.github.io/ozdenui-tutorials/habit-tracker/
+- **The video:** "Build a habit tracker with AI, and undo any step in 24 seconds", soon on [@js-components](https://www.youtube.com/@js-components)
+
+An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 10 requests, 60 minutes of its work. The code is as the tool left it; only this README and the license were added.
+
+## The requests
+
+Each request is one commit, so you can see what it changed.
+
+**1.** Build a habit tracker for my phone, with OzdenUI. Begin with what it saves, because everything else comes from it: my habits, and the days I did each of them. Nothing else: what can be counted from those days is never saved. On top of it, one plain screen: this week, my habits under each other, a tap marks a day, and I can add, rename and remove a habit. No questions: choose what is open, and tell me. When it works, commit it with one sentence that says what I can do now, and do that after every request.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/1ae13206648374c2b9a39664b3c8a1a60920e337) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/1ae13206648374c2b9a39664b3c8a1a60920e337/habit-tracker)
+
+**2.** Now count. A streak is how many days in a row I did a habit. Not done yet today? The streak still stands, because today is not over. But a day I forgot ends it. Show the streak next to every habit, and above the list how much of this week is done. When the app is empty, let me look around with sample habits, and throw them away with one tap. Don't change what is saved.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/7320617840d3f1a1dd95ee2fb81f0822e827044e) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/7320617840d3f1a1dd95ee2fb81f0822e827044e/habit-tracker)
+
+**3.** One number is not fair. It is Thursday, I did everything, and it says 57 percent, because it counts days that did not come yet. Count only the days so far, and today only when I did it, like the streak. Change nothing else: not the screen, not what is saved.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/53696d43ae7e759100c1ec7a5fa545024b4b15fd) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/53696d43ae7e759100c1ec7a5fa545024b4b15fd/habit-tracker)
+
+**4.** Now the look: dark and calm, every habit in its own color, marks as large as my thumb, and the streak as the largest number in its row. When I mark a day I want to feel it: one small motion, nothing loud. Don't touch what it saves or how it counts, and show me that you didn't.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/c0c53007db9eefcc23f2e9c512efe5a9a6915ba6) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/c0c53007db9eefcc23f2e9c512efe5a9a6915ba6/habit-tracker)
+
+**5.** I want to try an idea: the whole month instead of the week. Every habit gets a calendar of this month, one calendar under the other, and the week is gone. I am not sure that it is better, so keep it in one commit that I can take back.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/f2dbdb10ad5b93257ed69f1e1724a02407c35575) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/f2dbdb10ad5b93257ed69f1e1724a02407c35575/habit-tracker)
+
+**6.** I tried it. The month is nice to look back on, but a phone shows one habit at a time, and to mark today I scroll through four calendars. Bring the week back, exactly as it was. And don't erase the try: I want to find it in the history.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/f5b1d01f1f8663c65f36cda37eed737331d3ae94) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/f5b1d01f1f8663c65f36cda37eed737331d3ae94/habit-tracker)
+
+**7.** One part of that try was good, so take it from the history. When I tap the streak of a habit, its month opens, as it looked in the try, and under it stands the longest streak I ever had. I can go back a month at a time. Nothing else on the week changes.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/7e5a29734b0c38ef8db21f28b3eea39bf69b87fe) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/7e5a29734b0c38ef8db21f28b3eea39bf69b87fe/habit-tracker)
+
+**8.** I can't wait until tomorrow to see if this works, so bring tomorrow here. Give me a test day in the address, like ?now=2027-01-04T08:00, and nothing I do on a test day may touch my real days. Then live through the nights that could break a streak: midnight while the app is open, Sunday to Monday, New Year, a flight to another time zone. Each time, write down what I should see before you look. Tell me what surprised you, and repair it.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/57522d09b2e05a4d72daabec321d8a3bb63fbb72) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/57522d09b2e05a4d72daabec321d8a3bb63fbb72/habit-tracker)
+
+**9.** With your test day I found one more. It is Monday morning. Last night I read my ten pages, but I went to bed without marking them. Now my streak of 26 says 0, and Sunday is not on the screen any more. Give me a way to say that I did it. Don't change how the streak counts.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/cc2e0a27b8766e51af011292c51d88fdc052d2d0) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/cc2e0a27b8766e51af011292c51d88fdc052d2d0/habit-tracker)
+
+**10.** Last one: I want it on my home screen like an app, with its own icon, no browser around it, and it must open with no internet. It will live in a folder of my site, next to other apps of mine, so its saved days and its offline files must never touch theirs. When I publish a new version, nobody may be stuck on the old one, and nobody may lose a day. Don't change what I see. Then build the site, and tell me what you could not try.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/bdf60393acf3ed71bb9da30b4fdd8838b761ceed) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/bdf60393acf3ed71bb9da30b4fdd8838b761ceed/habit-tracker)
 
 ## Run it
 
-Serve this folder with a local web server, then open the address it shows:
+It needs Node.js and nothing else.
 
 ```sh
+npx degit bug7a/ozdenui-tutorials/habit-tracker habit-tracker
+cd habit-tracker
 node _basic/tools/serve.js
 ```
 
-It needs Node.js and nothing else. The VS Code **Live Server** extension works too. Some components read files, so opening `index.htm` by double click is not enough.
+To go on with it, open the folder in your AI coding tool and ask for the next thing. The tool reads `AGENTS.md`; the library, the components and their documents are in `_basic/`.
 
-## Build with AI
-
-Open this folder in Claude Code, Codex or another AI coding tool and describe your app. The tool reads `AGENTS.md` for the rules of the project.
-
-## Try another day
-
-Add a test day to the address: `index.htm?now=2027-01-04T08:00` (the local time; seconds may follow, `T23:59:56`).
-The clock of the app starts there and runs on, so midnight can come while the app is open. A blue band says it is a
-test day. Marks go to a test copy of your habits (made from your real days the first time); your real days are never
-written. **Start over** makes the copy again from your real days; **Back to the real day** leaves the test day.
-
-`node --experimental-websocket tests/nights.js` (Node 22 and newer: `node tests/nights.js`) lives through the nights
-that could break a streak in Chrome: midnight with the app open and with a dialog open, Sunday to Monday, New Year, a
-flight west and a flight east, a summer time night, a Sunday forgotten until Monday morning. Each step says what should be seen, then what was seen. Pictures:
-`.check/nights/`.
-
-## Publish it
-
-```sh
-node tools/publish.js
-```
-
-This makes the ready site in `dist/`: the build of the kit, then `sw.js`, the worker that keeps the app on the phone
-for use with no internet. Upload **all** the files inside `dist/`, `sw.js` too, into the folder of the app on your
-site (Ex: `/apps/small-steps/`). Any folder works: every path is relative.
-
-- **Always publish with `tools/publish.js`, never with `_basic/tools/build.js` alone.** That one makes no `sw.js`, and
-  the phones that have the app would keep their old version: they look for a new one in `sw.js`.
-- **A new version:** publish again. Every change of a file gives a new version (made from the content of the files).
-  A phone that opens the app, or comes back to it, finds it in a moment and loads it by itself (after the dialog that
-  is open, if there is one). The days stay: they are saved at every tap, in the same form.
-- **Next to your other apps:** its offline files are in caches named `small-steps <its folder> <version>`, and it
-  deletes only its own old ones. Its saved days are under the keys `small-steps` and `small-steps-test-copy` of the
-  site; another app of the site must not use these two keys. A copy of this app in a second folder of the same site
-  shares these days with it.
-- `node --experimental-websocket tests/offline.js` (Node 22 and newer: `node tests/offline.js`) tries it in Chrome:
-  in a folder next to another app, with no internet, through new versions (one published with a file missing), and a
-  phone that refuses to save. Pictures: `.check/offline/`.
-- The icons: `assets/icons/icon.svg` and `icon-maskable.svg` (full square: Android cuts its own shape). After a change
-  to them: `node --experimental-websocket tools/make-icons.js` draws the PNGs again.
-
-## Update
-
-```sh
-npx create-basicjs@latest update
-```
-
-This replaces `_basic/`, and `AGENTS.md` when you have not changed it (when you have, the new one is written as `AGENTS.new.md`). Your own files stay as they are.
-
-## Where things are
-
-| Path | What it holds |
-| :--- | :--- |
-| `index.htm` | The page: it loads the library, the components and your code |
-| `app/` | Your code |
-| `assets/` | Your pictures and files |
-| `dist/` | The ready site. It is made by the command above: do not change it |
-| `_basic/` | The library, the components, examples and documents. Do not change it: an update replaces this folder |
-
-Documents: [Handbook](https://bug7a.github.io/basic.js-handbook/) · [Components](https://bug7a.github.io/js-components/)
+[PROJECT.md](PROJECT.md) is the README the project had. License: [Apache 2.0](LICENSE).
