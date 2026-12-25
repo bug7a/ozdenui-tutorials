@@ -1,18 +1,18 @@
 "use strict";
 
 // The app on a site, in Chrome: in its folder next to another app, with no internet, and through new versions.
-// It works on copies of dist/ (run node tools/publish.js first). Every step says what should be seen, then what was.
+// It builds the versions itself, in a temporary folder (node _basic/tools/build.js makes the offline files). Every step
+// says what should be seen, then what was.
 //
 // RUN (in the project folder): node --experimental-websocket tests/offline.js   (Node 22 and newer: node tests/offline.js)
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { wait, findChrome, startServer, startChrome, stopChrome, send, navigate, evaluate, screenshot } = require("../tools/chrome.js");
-const { writeServiceWorker } = require("../tools/publish.js");
+const { execFileSync } = require("child_process");
+const { wait, findChrome, startServer, startChrome, stopChrome, send, navigate, evaluate, screenshot } = require("./chrome.js");
 
 const PROJECT = path.join(__dirname, "..");
-const DIST = path.join(PROJECT, "dist");
 const PICTURES = path.join(PROJECT, ".check", "offline");
 const PHONE = { width: 390, height: 844 };
 const SETTLE_MS = 900;
@@ -20,6 +20,9 @@ const APP_PATH = "/apps/small-steps/";
 const OTHER_PATH = "/apps/other/";
 const OTHER_KEY = "other-app-days";
 const OTHER_CACHE = "other-app v1";
+const HOST = "small-steps.localhost"; // WHY: on 127.0.0.1 the kit keeps no offline files; Chrome opens this name on this computer too
+const OWN_CACHE = "basicjs-offline "; // the caches the worker of the kit makes begin so
+const FIRST_CACHE = "small-steps "; // those of the first versions
 const OWN_KEYS = ["small-steps", "small-steps-test-copy"];
 
 // *** RESULTS
@@ -47,14 +50,28 @@ const see = function (what, expected, actual) {
 
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), "small-steps-site-"));
 
-// A new version: a copy of dist/ with one line more in app.js, and its own sw.js. "missing" leaves one file out.
+// A new version: the project built with one line more in app.js. "missing" leaves one file out after the build.
+const SOURCE = path.join(WORK, "project");
+
+const copyProject = function () {
+    const NOT_NEEDED = new Set(["dist", ".check", ".git", "node_modules"]);
+    fs.cpSync(PROJECT, SOURCE, { recursive: true, filter: (file) => !NOT_NEEDED.has(path.basename(file)) });
+};
+
 const makeVersion = function (name, options = {}) {
+    const code = fs.readFileSync(path.join(PROJECT, "app", "app.js"), "utf8");
+    const mark = (name === "v1") ? "" : "\nwindow.SMALL_STEPS_TEST_BUILD = " + JSON.stringify(name) + ";\n";
+    fs.writeFileSync(path.join(SOURCE, "app", "app.js"), code + mark);
+    execFileSync(process.execPath, [path.join(SOURCE, "_basic", "tools", "build.js"), "--no-check"]);
     const folder = path.join(WORK, name);
-    fs.cpSync(DIST, folder, { recursive: true });
-    if (name !== "v1") fs.appendFileSync(path.join(folder, "app", "app.js"), "\nwindow.SMALL_STEPS_TEST_BUILD = " + JSON.stringify(name) + ";\n");
-    const worker = writeServiceWorker(folder);
+    fs.cpSync(path.join(SOURCE, "dist"), folder, { recursive: true });
     if (options.missing) fs.rmSync(path.join(folder, options.missing));
-    return Object.assign({ folder }, worker);
+    const worker = fs.readFileSync(path.join(folder, "sw.js"), "utf8");
+    return {
+        folder: folder,
+        version: worker.match(/const VERSION = "(.+)"/)[1],
+        files: JSON.parse(worker.match(/const FILES = (\[[^\]]*\])/)[1]),
+    };
 };
 
 const makeOtherApp = function () {
@@ -78,7 +95,7 @@ let server = null;
 let port = 0;
 const mounts = {};
 
-const origin = () => "http://127.0.0.1:" + port;
+const origin = () => "http://" + HOST + ":" + port;
 const run = (code) => evaluate(chrome, code);
 const open = (address) => navigate(chrome, origin() + address, SETTLE_MS);
 const picture = (name) => screenshot(chrome, path.join(PICTURES, name + ".png"));
@@ -108,7 +125,7 @@ const waitFor = async function (code, ms = 8000) {
     return false;
 };
 
-const ourCaches = () => run(`return (await caches.keys()).filter((name) => name.startsWith("small-steps "));`);
+const ourCaches = () => run(`return (await caches.keys()).filter((name) => name.startsWith(${JSON.stringify(OWN_CACHE)}));`);
 const buildOfPage = () => run(`return window.SMALL_STEPS_TEST_BUILD || "v1";`);
 const savedDays = () => run(`const saved = JSON.parse(localStorage.getItem("small-steps") || '{"habits":[]}'); return saved.habits.map((h) => h.name + ": " + h.days.join(","));`);
 const tapToday = (name) => run(`
@@ -136,12 +153,14 @@ const sceneInstall = async function (v1) {
     await waitFor(`return (await caches.keys()).includes(${JSON.stringify(OTHER_CACHE)});`);
     see("the other app has its days and its offline file", ["keep me", "other data"], await otherAppIsWhole());
 
+    await run(`await caches.open(${JSON.stringify(FIRST_CACHE + origin() + APP_PATH)} + " 61625c70cb43");`);
     await open(APP_PATH);
     const isControlled = await waitFor(`return Boolean(navigator.serviceWorker.controller);`);
     see("the worker of the app runs the page", true, isControlled);
     see("its scope is only the folder of the app", origin() + APP_PATH, await run(`return (await navigator.serviceWorker.getRegistration()).scope;`));
-    see("one cache of its own, named with its folder and version", ["small-steps " + origin() + APP_PATH + " " + v1.version], await ourCaches());
-    see("every file of the version is in it", v1.files.length, await run(`return (await (await caches.open((await caches.keys()).find((n) => n.startsWith("small-steps ")))).keys()).length;`));
+    see("one cache of its own, named with its folder and version", [OWN_CACHE + origin() + APP_PATH + " " + v1.version], await ourCaches());
+    see("the offline files a first version left on the phone are gone", true, await waitFor(`return !(await caches.keys()).some((n) => n.startsWith(${JSON.stringify(FIRST_CACHE)}));`));
+    see("every file of the version is in it", v1.files.length, await run(`return (await (await caches.open((await caches.keys()).find((n) => n.startsWith(${JSON.stringify(OWN_CACHE)})))).keys()).length;`));
 
     const manifest = await send(chrome, "Page.getAppManifest");
     const parsed = JSON.parse(manifest.data || "{}");
@@ -186,25 +205,25 @@ const sceneUpdateWhileOpen = async function (v2) {
     startScene("3. A new version while the app is open, with a dialog in the middle of a rename");
     await open(APP_PATH);
     // WHY right after scene 2: an open soon after one with no internet is where register() did not answer in time
-    see("opened right after an open with no internet: it can look for a new version", true, await waitFor(`return AppInstall.registration !== null;`, 1000));
+    see("opened right after an open with no internet: it can look for a new version", true, await waitFor(`return Boolean(await navigator.serviceWorker.ready);`, 1000));
     const daysBefore = await savedDays();
     await run(`window.stillThisLoad = 1; App.cards[0].nameRow.elem.click();`);
     await wait(400);
     await run(`const input = document.activeElement; input.value = "Read 20 pages"; input.dispatchEvent(new Event("input", { bubbles: true }));`);
     publishVersion(v2);
-    await run(`await AppInstall.registration.update();`);
+    await run(`await (await navigator.serviceWorker.ready).update();`);
     const isNewWorkerIn = await waitFor(`return (await caches.keys()).some((n) => n.endsWith(${JSON.stringify(v2.version)}));`);
     see("the new version is fetched and kept", true, isNewWorkerIn);
     await wait(3000);
     see("but the page does not load again while the dialog is open: the typed name stays", [1, "Read 20 pages"], await run(`return [window.stillThisLoad, document.activeElement.value];`));
     await run(`[...document.querySelectorAll("[role=button]")].reverse().find((b) => b.textContent.trim() === "Save").click();`);
-    const isNewLoad = await waitFor(`return !window.stillThisLoad && typeof App !== "undefined" && App.cards.length > 0;`);
-    see("after Save the page loads again by itself", true, isNewLoad);
     await wait(SETTLE_MS);
-    see("and it is the new version", "v2", await buildOfPage());
-    see("the rename was saved before the load", ["Read 20 pages"], await run(`return App.cards.map((c) => c.lblName.elem.textContent);`));
+    see("after Save it is still the page of the same open: it does not load again under the finger", 1, await run(`return window.stillThisLoad;`));
+    await open(APP_PATH);
+    see("the next open is the new version", "v2", await buildOfPage());
+    see("the rename was saved", ["Read 20 pages"], await run(`return App.cards.map((c) => c.lblName.elem.textContent);`));
     see("no day was lost", daysBefore.map((line) => line.replace(/^Read:/, "Read 20 pages:")), await savedDays());
-    see("only the new cache of the app is left", ["small-steps " + origin() + APP_PATH + " " + v2.version], await ourCaches());
+    see("only the new cache of the app is left", [OWN_CACHE + origin() + APP_PATH + " " + v2.version], await ourCaches());
     see("the other app is still whole", ["keep me", "other data"], await otherAppIsWhole());
 };
 
@@ -219,18 +238,18 @@ const sceneUpdateWhileClosed = async function (v3) {
     const isNew = await waitFor(`return window.SMALL_STEPS_TEST_BUILD === "v3";`, 10000);
     see("the old version opens first (" + firstLoad + "), then in a moment the new one, by itself", true, isNew);
     see("no day was lost", daysBefore, await savedDays());
-    see("only the cache of v3 is left", ["small-steps " + origin() + APP_PATH + " " + v3.version], await ourCaches());
+    see("only the cache of v3 is left", [OWN_CACHE + origin() + APP_PATH + " " + v3.version], await ourCaches());
 };
 
-const sceneBrokenPublish = async function (v4) {
+const sceneBrokenPublish = async function (v3, v4) {
     startScene("5. A version published with a file missing on the server");
     publishVersion(v4);
-    await run(`await AppInstall.registration.update().catch(() => {});`);
+    await run(`await (await navigator.serviceWorker.ready).update().catch(() => {});`);
     await wait(3000);
     await open(APP_PATH);
     await wait(2000);
     see("the app stays on the last whole version, v3", "v3", await buildOfPage());
-    see("its cache is still whole", ["small-steps " + origin() + APP_PATH + " " + (await run(`return (await caches.keys()).find((n) => n.startsWith("small-steps ")).split(" ").pop();`))], await ourCaches());
+    see("its cache is still the only one", [OWN_CACHE + origin() + APP_PATH + " " + v3.version], await ourCaches());
     await goOffline();
     await open(APP_PATH);
     see("and it still opens with no internet", [true, "v3"], [await run(`return typeof App !== "undefined" && App.cards.length > 0;`), await buildOfPage()]);
@@ -243,7 +262,11 @@ const sceneNeighbours = async function (lastWholeVersion) {
     see("its days and its offline file are whole", ["keep me", "other data"], await otherAppIsWhole());
     see("its page is not run by the worker of this app", true, await run(`const c = navigator.serviceWorker.controller; return !c || !c.scriptURL.includes(${JSON.stringify(APP_PATH)});`));
     see("in the storage the site shares, this app wrote no key but its own (" + OWN_KEYS.join(", ") + ")", [], (await keysOfOurApp()).filter((k) => !OWN_KEYS.includes(k)));
-    see("the cache names: the other app's and the last whole version of this one", [OTHER_CACHE, "small-steps " + origin() + APP_PATH + " " + lastWholeVersion].sort(), (await run(`return await caches.keys();`)).sort());
+    // WHY the wait: every open tries the broken version again, and its half cache stands for a moment until it is deleted
+    const wantedNames = [OTHER_CACHE, OWN_CACHE + origin() + APP_PATH + " " + lastWholeVersion].sort();
+    await wait(1000);
+    await waitFor(`return (await caches.keys()).length === ${wantedNames.length};`, 5000);
+    see("the cache names: the other app's and the last whole version of this one", wantedNames, (await run(`return await caches.keys();`)).sort());
 };
 
 const sceneStorageFull = async function () {
@@ -266,16 +289,13 @@ const main = async function () {
         console.log("This Node.js has no WebSocket: run node --experimental-websocket tests/offline.js");
         return 2;
     }
-    if (!fs.existsSync(path.join(DIST, "sw.js"))) {
-        console.log("dist/sw.js is not there: run node tools/publish.js first.");
-        return 2;
-    }
     const program = findChrome();
     if (!program) {
         console.log("Chrome or Edge was not found. Set CHROME_PATH to its file.");
         return 2;
     }
     fs.mkdirSync(PICTURES, { recursive: true });
+    copyProject();
     const v1 = makeVersion("v1");
     const v2 = makeVersion("v2");
     const v3 = makeVersion("v3");
@@ -289,7 +309,7 @@ const main = async function () {
     port = server.address().port;
     chrome = await startChrome(program, PHONE);
     try {
-        for (const runScene of [() => sceneInstall(v1), sceneOffline, () => sceneUpdateWhileOpen(v2), () => sceneUpdateWhileClosed(v3), () => sceneBrokenPublish(v4), () => sceneNeighbours(v3.version), sceneStorageFull]) {
+        for (const runScene of [() => sceneInstall(v1), sceneOffline, () => sceneUpdateWhileOpen(v2), () => sceneUpdateWhileClosed(v3), () => sceneBrokenPublish(v3, v4), () => sceneNeighbours(v3.version), sceneStorageFull]) {
             try {
                 await runScene();
             } catch (error) {

@@ -314,8 +314,7 @@ const DatePicker = function (params = {}) {
 
         endGroup();
 
-        btn.on("mouseover", function () { btn.color = _s.arrow.hoverColor; });
-        btn.on("mouseout", function () { btn.color = "transparent"; });
+        btn.onHoverChange(function (self, isOver) { btn.color = (isOver) ? _s.arrow.hoverColor : "transparent"; });
         btn.on("click", function () { moveView(direction); });
 
         return btn;
@@ -374,9 +373,8 @@ const DatePicker = function (params = {}) {
         cell.cursor = "pointer";
         cell.on("click", function () { selectDate(date); });
         if (!selected) {
-            cell.on("mouseover", function () { cell.color = _s.day.hoverColor; });
-            cell.on("mouseout", function () {
-                cell.color = (isSameDay(date, focusDate)) ? _s.day.hoverColor : "transparent";
+            cell.onHoverChange(function (self, isOver) {
+                cell.color = (isOver || isSameDay(date, focusDate)) ? _s.day.hoverColor : "transparent";
             });
         }
 
@@ -445,8 +443,7 @@ const DatePicker = function (params = {}) {
             renderPanel();
         });
         if (!selected) {
-            cell.on("mouseover", function () { cell.color = _s.day.hoverColor; });
-            cell.on("mouseout", function () { cell.color = "transparent"; });
+            cell.onHoverChange(function (self, isOver) { cell.color = (isOver) ? _s.day.hoverColor : "transparent"; });
         }
 
         return cell;
@@ -789,8 +786,7 @@ const DatePicker = function (params = {}) {
                 view = (view == "days") ? "months" : "days";
                 renderPanel();
             });
-            box.title.on("mouseover", function () { box.title.color = _s.arrow.hoverColor; });
-            box.title.on("mouseout", function () { box.title.color = "transparent"; });
+            box.title.onHoverChange(function (self, isOver) { box.title.color = (isOver) ? _s.arrow.hoverColor : "transparent"; });
 
             box.nextButton = createArrowButton(1);
 
@@ -886,13 +882,8 @@ const DatePicker = function (params = {}) {
         box.on("click", function () { box.toggle(); });
         box.on("keydown", onKeyDown);
 
-        box.on("mouseover", function () {
-            isMouseOver = 1;
-            updateField();
-        });
-
-        box.on("mouseout", function () {
-            isMouseOver = 0;
+        box.onHoverChange(function (self, isOver) {
+            isMouseOver = isOver;
             updateField();
         });
 

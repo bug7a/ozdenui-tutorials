@@ -1465,7 +1465,9 @@ const JsonEditor = function (params = {}) {
         if (hit.part !== "cell") content.elem.focus({ preventScroll: true });
     };
 
+    // WHY pointermove: a finger is not a mouse (after a tap a phone sends mousemove too, and the row stayed colored)
     const onContentMove = function (self, event) {
+        if (event.pointerType === "touch") return;
         const hit = hitOf(event);
         const nextId = (hit.row) ? hit.row.id : null;
         let cursor = "pointer";
@@ -2442,7 +2444,7 @@ const JsonEditor = function (params = {}) {
     Object.keys(barVariables).forEach(function (name) { box.elem.style.setProperty(name, barVariables[name]); });
 
     content.on("click", onContentClick);
-    content.on("mousemove", onContentMove);
+    content.on("pointermove", onContentMove);
     content.on("mouseleave", function () {
         const previousId = hoveredRowId;
         hoveredRowId = null;

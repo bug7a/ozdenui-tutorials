@@ -433,11 +433,9 @@ const BottomBar = function (params = {}) {
 
             // Hover effect for icons (for desktop usage)
             if (box.hoverEffect) {
-                itemView.icon.on("mouseover", function () {
-                    itemView.icon.i2.opacity = HOVER_ICON_OPACITY;
-                });
-                itemView.icon.on("mouseout", function () {
-                    if (box.selectedIndex != index) itemView.icon.i2.opacity = 0;
+                itemView.icon.onHoverChange(function (self, isOver) {
+                    if (isOver) itemView.icon.i2.opacity = HOVER_ICON_OPACITY;
+                    else if (box.selectedIndex != index) itemView.icon.i2.opacity = 0;
                 });
             }
 

@@ -444,13 +444,9 @@ const Toggle = function(params = {}) {
     });
     // WHY the disabled check: a toggle disabled under the mouse (in its own onChange, while saving) was enabled again
     //     by the next mouseout (clickable 0 itself fires one; on a phone: the next tap anywhere)
-    box.on("mouseover", function(self, event) {
+    box.onHoverChange(function(self, isOver) {
         if (box.secondState === "disabled") return;
-        box.setSecondState("mouseover");
-    });
-    box.on("mouseout", function(self, event) {
-        if (box.secondState === "disabled") return;
-        box.setSecondState("normal");
+        box.setSecondState((isOver) ? "mouseover" : "normal");
     });
     box.onResize(function(self) {
         box.refresh();

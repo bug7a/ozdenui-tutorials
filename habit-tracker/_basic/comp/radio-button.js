@@ -367,13 +367,8 @@ const RadioButton = function (params = {}) {
         }
     });
 
-    box.on("mouseover", function () {
-        isMouseOver = 1;
-        paint();
-    });
-
-    box.on("mouseout", function () {
-        isMouseOver = 0;
+    box.onHoverChange(function (self, isOver) {
+        isMouseOver = isOver;
         paint();
     });
 

@@ -670,12 +670,9 @@ const RichTextEditor = function (params = {}) {
         btn.aria = { label: toolText };
         btn.elem.setAttribute("title", toolText + getShortcutText(name));
         btn.isActive = 0;
-        btn.on("mouseenter", function () {
-            if (btn.isActive) return;
-            btn.color = _s.button.hoverColor;
-        });
-        btn.on("mouseleave", function () {
-            btn.color = btn.isActive ? _s.button.activeColor : "transparent";
+        btn.onHoverChange(function (self, isOver) {
+            const color = (isOver) ? _s.button.hoverColor : "transparent";
+            btn.color = (btn.isActive) ? _s.button.activeColor : color;
         });
         btn.on("mousedown", keepEditorFocus);
         btn.on("click", function () { box.runTool(name); });

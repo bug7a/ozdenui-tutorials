@@ -589,12 +589,9 @@ const SmartTable = function (params = {}) {
 
         });
 
-        titleCell.on("mouseover", function (self, event) {
-            box.applyColumnHighlight(self);
-        });
-
-        titleCell.on("mouseout", function (self, event) {
-            box.clearColumnHighlight(self);
+        titleCell.onHoverChange(function (self, isOver) {
+            if (isOver) box.applyColumnHighlight(self);
+            else box.clearColumnHighlight(self);
         });
 
         return titleCell;
@@ -832,20 +829,15 @@ const SmartTable = function (params = {}) {
 
         endAutoLayout();
 
-        itemCell.on("mouseover", function (self, event) {
-            itemLine.isHover = 1;
-            paintItemLine(itemLine);
-        });
-
-        itemCell.on("mouseout", function (self, event) {
-            itemLine.isHover = 0;
+        itemCell.onHoverChange(function (self, isOver) {
+            itemLine.isHover = isOver;
             paintItemLine(itemLine);
         });
 
         itemCell.itemLine = itemLine; // (a row with no record shows no bubble)
-        itemCell.onHoverChange(function (self, isOver) {
-            onCellHoverChange(itemCell, isOver);
-        });
+        // WHY not onHoverChange(): on a phone a tap shows the whole text of a cut cell too
+        itemCell.on("mouseenter", function () { onCellHoverChange(itemCell, 1); });
+        itemCell.on("mouseleave", function () { onCellHoverChange(itemCell, 0); });
 
         if (box.createCellView) {
             createIn(itemCell, function () {

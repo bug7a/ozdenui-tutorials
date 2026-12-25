@@ -821,11 +821,8 @@ const PageControl = function (params = {}) {
             } else {
                 btn.css = { left: "auto", right: _s.arrows.side + "px" };
             }
-            btn.on("mouseenter", function () {
-                btn.color = _s.arrows.hoverColor;
-            });
-            btn.on("mouseleave", function () {
-                btn.color = _s.arrows.color;
+            btn.onHoverChange(function (self, isOver) {
+                btn.color = (isOver) ? _s.arrows.hoverColor : _s.arrows.color;
             });
             btn.on("pointerdown", function (self, event) {
                 event.stopPropagation(); // WHY: No swipe from the buttons.
@@ -856,8 +853,7 @@ const PageControl = function (params = {}) {
     box.on("pointerup", onPointerUp);
     box.on("pointercancel", onPointerUp);
     box.on("keydown", onKeyDown);
-    box.on("mouseenter", function () { isHover = 1; });
-    box.on("mouseleave", function () { isHover = 0; });
+    box.onHoverChange(function (self, isOver) { isHover = isOver; });
     // WHY :focus-visible: the ring is for the keyboard (a click focused the box and showed it too)
     box.on("focus", function () { box.focusLine.visible = box.elem.matches(":focus-visible") ? 1 : 0; });
     box.on("blur", function () { box.focusLine.visible = 0; });

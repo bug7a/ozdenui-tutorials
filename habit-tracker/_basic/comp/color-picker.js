@@ -534,13 +534,8 @@ const ColorPicker = function (params = {}) {
         box.on("click", function () { box.toggle(); });
         box.on("keydown", onKeyDown);
 
-        box.on("mouseover", function () {
-            isMouseOver = 1;
-            updateField();
-        });
-
-        box.on("mouseout", function () {
-            isMouseOver = 0;
+        box.onHoverChange(function (self, isOver) {
+            isMouseOver = isOver;
             updateField();
         });
 

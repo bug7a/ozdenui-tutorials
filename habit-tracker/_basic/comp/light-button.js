@@ -224,10 +224,11 @@ const LightButton = function (params = {}) {
 
 // The states of every light button, once for the page: under the mouse, pressed, the ring of the keyboard.
 // WHY !important on the colors: basic.js writes the colors of a button in its own style, and the state must win over it.
+// WHY (hover: hover): on a phone the tapped button stayed in its look of the mouse until the next tap somewhere else.
 LightButton.addCss = function () {
     basic.addCss("light-button-css",
         ".light-button { transition: background-color 0.15s, border-color 0.15s, transform 0.15s, filter 0.15s; }" +
-        ".light-button:hover { background-color: var(--light-button-hover) !important; border-color: var(--light-button-hover-edge) !important; }" +
+        "@media (hover: hover) { .light-button:hover { background-color: var(--light-button-hover) !important; border-color: var(--light-button-hover-edge) !important; } }" +
         ".light-button:active { transform: scale(var(--light-button-press-scale)); filter: var(--light-button-press); }" +
         ".light-button.light-button-still { transition: background-color 0.15s, border-color 0.15s; }" +
         ".light-button.light-button-still:active { transform: none; }" +

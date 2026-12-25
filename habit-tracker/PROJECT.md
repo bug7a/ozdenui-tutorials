@@ -31,27 +31,28 @@ flight west and a flight east, a summer time night, a Sunday forgotten until Mon
 ## Publish it
 
 ```sh
-node tools/publish.js
+node _basic/tools/build.js
 ```
 
-This makes the ready site in `dist/`: the build of the kit, then `sw.js`, the worker that keeps the app on the phone
-for use with no internet. Upload **all** the files inside `dist/`, `sw.js` too, into the folder of the app on your
-site (Ex: `/apps/small-steps/`). Any folder works: every path is relative.
+This makes the ready site in `dist/`, with `sw.js`, the worker that keeps the app on the phone for use with no
+internet. Upload **all** the files inside `dist/`, `sw.js` too, into the folder of the app on your site
+(Ex: `/apps/small-steps/`). Any folder works: every path is relative.
 
-- **Always publish with `tools/publish.js`, never with `_basic/tools/build.js` alone.** That one makes no `sw.js`, and
-  the phones that have the app would keep their old version: they look for a new one in `sw.js`.
-- **A new version:** publish again. Every change of a file gives a new version (made from the content of the files).
-  A phone that opens the app, or comes back to it, finds it in a moment and loads it by itself (after the dialog that
-  is open, if there is one). The days stay: they are saved at every tap, in the same form.
-- **Next to your other apps:** its offline files are in caches named `small-steps <its folder> <version>`, and it
+- **A new version:** build and upload again. Every change of a file gives a new version (made from the content of the
+  files). A phone finds it when the app is opened or comes back to the screen, and loads it when nothing is lost by it:
+  not under the finger, not while something is typed or a dialog is open. The days stay: they are saved at every tap,
+  in the same form.
+- **Next to your other apps:** its offline files are in caches named `basicjs-offline <its folder> <version>`, and it
   deletes only its own old ones. Its saved days are under the keys `small-steps` and `small-steps-test-copy` of the
   site; another app of the site must not use these two keys. A copy of this app in a second folder of the same site
   shares these days with it.
 - `node --experimental-websocket tests/offline.js` (Node 22 and newer: `node tests/offline.js`) tries it in Chrome:
   in a folder next to another app, with no internet, through new versions (one published with a file missing), and a
-  phone that refuses to save. Pictures: `.check/offline/`.
-- The icons: `assets/icons/icon.svg` and `icon-maskable.svg` (full square: Android cuts its own shape). After a change
-  to them: `node --experimental-websocket tools/make-icons.js` draws the PNGs again.
+  phone that refuses to save. It builds its own versions, in a copy of the project. Pictures: `.check/offline/`.
+- **The icon:** `assets/icon.svg`. After a change to it: `node _basic/tools/build.js --installable` draws the pictures
+  in `assets/icons/` again.
+- `"basicjs_offline": true` in `manifest.webmanifest` is what makes `sw.js`. Do not take it out: the phones that have the
+  app would stay on their old version.
 
 ## Update
 
@@ -67,7 +68,8 @@ This replaces `_basic/`, and `AGENTS.md` when you have not changed it (when you 
 | :--- | :--- |
 | `index.htm` | The page: it loads the library, the components and your code |
 | `app/` | Your code |
-| `assets/` | Your pictures and files |
+| `assets/` | Your pictures and files; the icon of the app |
+| `tests/` | The two tests above. `.distignore` keeps them out of `dist/` |
 | `dist/` | The ready site. It is made by the command above: do not change it |
 | `_basic/` | The library, the components, examples and documents. Do not change it: an update replaces this folder |
 

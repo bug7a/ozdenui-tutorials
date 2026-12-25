@@ -321,10 +321,9 @@ const PropertyPanel = function (params = {}) {
         obj.boxShadow = (color) ? "inset 0 0 0 1px " + color : "none";
     };
 
-    // fn(1) on mouseenter, fn(0) on mouseleave.
+    // fn(1): the mouse comes, fn(0): it leaves.
     const onHover = function (obj, fn) {
-        obj.on("mouseenter", function () { fn(1); });
-        obj.on("mouseleave", function () { fn(0); });
+        obj.onHoverChange(function (self, isOver) { fn(isOver); });
     };
 
     // Enter and Space (and extraKeys) run fn, like a click.

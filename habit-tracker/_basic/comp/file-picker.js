@@ -403,11 +403,8 @@ const FilePicker = function (params = {}) {
         btnRemove.shrink = 0;
         btnRemove.elem.title = "Remove";
 
-        btnRemove.on("mouseover", function () {
-            btnRemove.textColor = _s.removeButton.hoverColor;
-        });
-        btnRemove.on("mouseout", function () {
-            btnRemove.textColor = _s.removeButton.textColor;
+        btnRemove.onHoverChange(function (self, isOver) {
+            btnRemove.textColor = (isOver) ? _s.removeButton.hoverColor : _s.removeButton.textColor;
         });
         btnRemove.on("click", function () {
             if (box.enabled != 1) return;
@@ -784,15 +781,10 @@ const FilePicker = function (params = {}) {
         box.open();
     });
 
-    box.zone.on("mouseover", function () {
-        isMouseOver = 1;
-        if (box.enabled != 1 || box.state == "dragover") return;
-        setState("hover");
-    });
-
-    box.zone.on("mouseout", function () {
-        isMouseOver = 0;
-        if (box.state != "dragover") setState("normal");
+    box.zone.onHoverChange(function (self, isOver) {
+        isMouseOver = isOver;
+        if (box.state == "dragover" || (isOver && box.enabled != 1)) return;
+        setState((isOver) ? "hover" : "normal");
     });
 
     box.zone.on("dragenter", function (self, event) {

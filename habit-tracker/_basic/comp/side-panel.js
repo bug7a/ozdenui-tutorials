@@ -548,8 +548,7 @@ const SidePanel = function (params = {}) {
 
     if (box.btnClose) {
         box.btnClose.on("click", function () { box.close(); });
-        box.btnClose.on("mouseenter", function (self) { self.color = _s.closeButton.hoverColor; });
-        box.btnClose.on("mouseleave", function (self) { self.color = _s.closeButton.color; });
+        box.btnClose.onHoverChange(function (self, isOver) { self.color = (isOver) ? _s.closeButton.hoverColor : _s.closeButton.color; });
     }
 
     if (backdrop) {

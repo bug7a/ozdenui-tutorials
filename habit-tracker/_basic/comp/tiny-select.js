@@ -271,11 +271,8 @@ TinySelect.createList = function(connectedUI) {
                     that.on("click", function() {
                         connectedUI.setSelectedIndex(lbl.index);
                     });
-                    that.on("mouseover", function() {
-                        lbl.textColor = connectedUI.listOverTextColor;
-                    });
-                    that.on("mouseout", function() {
-                        lbl.textColor = connectedUI.listTextColor;
+                    that.onHoverChange(function(self, isOver) {
+                        lbl.textColor = (isOver) ? connectedUI.listOverTextColor : connectedUI.listTextColor;
                     });
 
                 } else {

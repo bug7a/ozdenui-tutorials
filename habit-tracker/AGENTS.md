@@ -60,6 +60,8 @@ Never change the file in `_basic/`: an update replaces it. Your copy keeps worki
 - **Change a component with its setter, not with its property:** `button.setTone("cyan")`, `button.setLabelText("Save")`. `button.tone = "cyan"` keeps the value but the screen stays the same. The setters are in the "Functions" line of `_basic/docs/api/name.md`. The basic objects are the other way: `label.text = "Saved"`, `box.color = "white"`.
 - **`text` is HTML.** What a person typed or a server sent (a name, a message, a task) goes in with `plainText`: `Label({ plainText: task.text })`, `label.plainText = task.text`. In `text`, a typed `<b>` changes the page, and an `<img onerror=...>` runs as code. The text params of the components are plain text already.
 - Bold text is `bold: 1`. A prop basic.js does not know (`fontWeight: "bold"`) changes nothing and gives no error.
+  `lineHeight` is px (`22`); a ratio is a text (`"1.45"`): `1.45` puts the lines on each other.
+- **A mouse or a pointer event of a Box is `box.on("pointerdown", fn)`**, not `box.elem.addEventListener(...)`: a Box lets the mouse through until it is `clickable: 1` (`on()` does it), and the event never comes. The keyboard works, so a check with keys does not find it: try a drag with a mouse.
 - Do not name your helpers like basic.js globals (`Box`, `Label`, `random`...). Keep them on an object: `App.createRow()`.
 - Do not write a closing script tag as plain text inside an inline script.
 
@@ -78,6 +80,7 @@ Making objects is the slow part of a page; showing and hiding them is fast.
 
 ## The page answers the mouse
 
+- **A look under the mouse is `box.onHoverChange(function (self, isOver) { ... })`**, never `mouseover` / `mouseout`, and in CSS `@media (hover: hover) { .row:hover { ... } }`: a phone sends the events of a mouse after a tap too, and the object stays in that look until the next tap somewhere else.
 - Tiles and cards that open something show it under the mouse and while pressed, small and short (about 0.2 s, a few percent of their size). `ItemList` tiles: `style.tile.hoverIconScale: 1.08`, `tile.pressedIconScale: 0.92`, a color in `tile.hover` (a tile takes `style.tile.hover`, not `style.hover`) and `style.row.round` for its corners. `LightButton` has it already.
 
 ## Default components
@@ -151,6 +154,10 @@ CheckBox({ styleName: "brand", labelText: "Remember me" });
 ## Publish
 
 `node _basic/tools/build.js` makes the ready site in `dist/`. It needs only Node.js. Publish the files inside `dist/`, and never change them by hand: the folder is made again at every run. Run it after the last change: it also checks `dist/` in Chrome.
+
+- **What must not be published** (tests, tools, a sample photo) is named in `.distignore` at the root of the project, one name or path on a line: `tests/`, `*.psd`, `assets/board.jpg`. Hidden files (`.env`) are never copied.
+- **An app for the home screen of a phone, or one that opens with no internet:** `node _basic/tools/build.js --installable`, once. It makes `manifest.webmanifest` (the name, the colors), `assets/icon.svg` (a letter: draw a real icon there, then run it again) and the pictures in `assets/icons/`; look at them. From then on every build keeps the files of the app on the phone and brings a new version by itself. Do not write a service worker or a manifest by hand. It works on the published address (https), not on 127.0.0.1. What the app gets from a service still needs the internet: say so on the page when it fails.
+- A new version loads the page again when it is opened, or comes back to the screen, not while something is typed or a dialog is open. An app that would lose more than that (a game in the middle) takes the moment itself: `window.addEventListener("newversion", (event) => { event.preventDefault(); App.showUpdateButton(); })`, and its button calls `location.reload()`.
 
 ## Run and check
 

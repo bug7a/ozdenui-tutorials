@@ -422,20 +422,20 @@ const TagInput = function (params = {}) {
     };
 
     const bindChipEvents = function (item, index) {
-        item.chip.on("mouseenter", function () {
-            if (index !== selectedIndex) item.chip.color = _s.tagHover.color;
+        item.chip.onHoverChange(function (self, isOver) {
+            if (!isOver) paintChip(item, index);
+            else if (index !== selectedIndex) item.chip.color = _s.tagHover.color;
         });
-        item.chip.on("mouseleave", function () { paintChip(item, index); });
         item.chip.on("click", function (self, event) {
             event.stopPropagation();
             selectedIndex = index;
             paintChips();
             box.input.inputElement.focus({ preventScroll: true });
         });
-        item.remove.on("mouseenter", function () {
-            item.remove.text = TagInput.getCloseSvg(_s.tagRemove.hoverColor);
+        item.remove.onHoverChange(function (self, isOver) {
+            if (isOver) item.remove.text = TagInput.getCloseSvg(_s.tagRemove.hoverColor);
+            else paintChip(item, index);
         });
-        item.remove.on("mouseleave", function () { paintChip(item, index); });
         item.remove.on("click", function (self, event) {
             event.stopPropagation();
             if (box.enabled != 1) return;
@@ -1021,11 +1021,10 @@ const TagInput = function (params = {}) {
         paintChips();
         box.input.inputElement.focus({ preventScroll: true });
     });
-    box.field.on("mouseenter", function () {
-        if (isFocused || box.messageLabel.visible == 1) return;
-        box.field.borderColor = _s.fieldHover.borderColor;
+    box.field.onHoverChange(function (self, isOver) {
+        if (!isOver) updateFieldBorder();
+        else if (!isFocused && box.messageLabel.visible != 1) box.field.borderColor = _s.fieldHover.borderColor;
     });
-    box.field.on("mouseleave", function () { updateFieldBorder(); });
 
     if (box.arrowButton) {
         // WHY: the press must not take the focus from the input (the blur and the focus would open the list again)

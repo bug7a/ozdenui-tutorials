@@ -1,7 +1,7 @@
 "use strict";
 
 // A headless Chrome (or Edge), driven over its DevTools protocol, and a small file server.
-// Used by tests/nights.js, tests/offline.js and tools/make-icons.js. It needs a Node.js with WebSocket
+// Used by nights.js and offline.js. It needs a Node.js with WebSocket
 // (22 and newer, or 20 with --experimental-websocket).
 
 const fs = require("fs");
@@ -96,7 +96,9 @@ const stopChrome = async function (chrome) {
     chrome.socket.close();
     chrome.child.kill();
     await exited;
-    fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try {
+        fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) { } // On a busy computer a part of Chrome still writes there: it is a folder of temporary files
 };
 
 const navigate = async function (chrome, url, settleMs) {

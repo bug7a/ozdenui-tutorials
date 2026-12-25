@@ -366,14 +366,9 @@ const CheckBox = function (params = {}) {
         box.toggle();
     });
 
-    box.on("mouseover", function () {
-        isMouseOver = 1;
-        if (box.enabled == 1) paint();
-    });
-
-    box.on("mouseout", function () {
-        isMouseOver = 0;
-        paint();
+    box.onHoverChange(function (self, isOver) {
+        isMouseOver = isOver;
+        if (!isOver || box.enabled == 1) paint();
     });
 
     box.checked = basic.isOn(box.checked) ? 1 : 0;

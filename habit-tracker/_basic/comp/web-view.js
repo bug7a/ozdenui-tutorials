@@ -564,13 +564,9 @@ WebView.createIconButton = function (svg, ariaLabel, style) {
     btn.role = "button";
     btn.aria = { label: ariaLabel };
     btn.elem.title = ariaLabel;
-    btn.on("mouseenter", function () {
-        btn.color = style.buttonHoverColor;
-        btn.text = svg.replace(style.iconColor, style.iconHoverColor);
-    });
-    btn.on("mouseleave", function () {
-        btn.color = "transparent";
-        btn.text = svg;
+    btn.onHoverChange(function (self, isOver) {
+        btn.color = (isOver) ? style.buttonHoverColor : "transparent";
+        btn.text = (isOver) ? svg.replace(style.iconColor, style.iconHoverColor) : svg;
     });
     return btn;
 };

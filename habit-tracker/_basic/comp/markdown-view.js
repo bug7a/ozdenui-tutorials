@@ -596,7 +596,7 @@ MarkdownView.addCss = function () {
         ".markdown-view-text code { font-family: var(--markdown-view-mono); font-size: 0.87em; padding: 0.12em 0.36em; border-radius: 4px;" +
         " background: var(--markdown-view-inline-code); }" +
         ".markdown-view-text a { color: var(--markdown-view-link); text-decoration: none; border-bottom: 1px solid var(--markdown-view-link-line); }" +
-        ".markdown-view-text a:hover { border-bottom-color: var(--markdown-view-link); }" +
+        "@media (hover: hover) { .markdown-view-text a:hover { border-bottom-color: var(--markdown-view-link); } }" +
         ".markdown-view-text a:focus-visible { outline: 2px solid var(--markdown-view-ring); outline-offset: 2px; border-radius: 2px; }" +
         ".markdown-view-text img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: top; }" +
         ".markdown-view-text ul, .markdown-view-text ol { margin: 0; padding-left: 24px; }" +

@@ -355,12 +355,8 @@ const LabelEditor = function (params = {}) {
             event.stopPropagation();
             selectItem(item);
         });
-        item.label.on("mouseenter", function () {
-            item.isHover = 1;
-            paintSelection(item);
-        });
-        item.label.on("mouseleave", function () {
-            item.isHover = 0;
+        item.label.onHoverChange(function (self, isOver) {
+            item.isHover = isOver;
             paintSelection(item);
         });
         item.label.on("keydown", function (self, event) {
@@ -666,11 +662,8 @@ const LabelEditor = function (params = {}) {
             transition: BUTTON_MOTION,
         };
         btn.shrink = 0;
-        btn.on("mouseenter", function () {
-            btn.color = colors.hoverColor;
-        });
-        btn.on("mouseleave", function () {
-            btn.color = colors.color;
+        btn.onHoverChange(function (self, isOver) {
+            btn.color = (isOver) ? colors.hoverColor : colors.color;
         });
         btn.on("click", onClick);
         return btn;

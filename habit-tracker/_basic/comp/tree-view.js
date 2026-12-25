@@ -1078,8 +1078,9 @@ const TreeView = function (params = {}) {
         if (canExpand(rec) && box.toggleOnDoubleClick == 1) setExpanded(rec, !isOpen(rec), 1);
         activateRec(rec, event);
     });
-    box.listArea.on("mousemove", function (self, event) {
-        if (box.enabled != 1) return;
+    // WHY pointermove: a finger is not a mouse (after a tap a phone sends mousemove too, and the row stayed colored)
+    box.listArea.on("pointermove", function (self, event) {
+        if (box.enabled != 1 || event.pointerType === "touch") return;
         setHover(getRecOfEvent(event));
     });
     box.listArea.on("mouseleave", function () { setHover(null); });

@@ -2,22 +2,30 @@
 
 // Makes the ready copy of the project in dist/. It needs only Node.js: no install and no internet.
 //   node _basic/tools/build.js
+//   node _basic/tools/build.js --installable     once: the app can be put on the home screen of a phone and opens with no
+//                                                internet. Every build after it keeps it so (installable.js).
 //
 // - The pages load basic/basic.min.js and comp/components.min.js (only the components they use, in the same order).
 //   A kit without the minified files (no _basic/min/) gives its sources: basic/basic.js and comp/components.js.
 // - dist/ does not need _basic/: everything it uses is copied, and the paths are rewritten.
 // - The page index.htm becomes index.html: servers and app tools look for that name.
 // - dist/ is made from scratch every time, so do not change files in it.
+// - What must not be published (tests, a sample photo) is named in .distignore, at the root of the project: one name or
+//   path on a line. "tests/" or "*.psd": that name in any folder; "assets/board.jpg": that file; "#": a note.
+// - Hidden files (.env, .git) are never copied. (Only .well-known/ and .htaccess: a host reads them.)
 // - At the end it checks dist/ in Chrome, when there is one (check.js). --no-check: it does not.
 
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { makeInstallable, addOfflineFiles } = require("./installable.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const BASIC = path.join(ROOT, "_basic");
 const DIST = path.join(ROOT, "dist");
-const NOT_COPIED = new Set(["_basic", "dist", "node_modules", ".git", ".github", ".vscode", ".claude", ".check", ".gitignore", ".DS_Store", "_starter.txt"]);
+const NOT_COPIED = new Set(["_basic", "dist", "node_modules", "_starter.txt"]);
+const HIDDEN_BUT_COPIED = new Set([".well-known", ".htaccess"]);
+const IGNORE_FILE = ".distignore";
 const TEXT_FILE = /\.(js|mjs|css|htm|html|json|svg|webmanifest)$/i;
 const MARK_FILE = ".nojekyll"; // WHY: GitHub Pages does not publish some folders without it. It also marks a folder made here.
 const HAS_MINIFIED = fs.existsSync(path.join(BASIC, "min"));
@@ -35,9 +43,40 @@ const LIBRARY_FILES = HAS_MINIFIED ? {
 
 const toDiskPath = (publishedPath) => path.join(...publishedPath.split("/"));
 
+// A line of .distignore: a name without a folder is that name everywhere, a path is that one file or folder
+const toIgnoreRule = function (line) {
+    const wanted = line.replace(/\/$/, "").normalize("NFC");
+    const pattern = wanted.replace(/^\.?\//, "").replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/]*");
+    return { line: line, isPath: wanted.includes("/"), pattern: new RegExp("^" + pattern + "$"), isUsed: false };
+};
+
+const readIgnoreRules = function () {
+    const file = path.join(ROOT, IGNORE_FILE);
+    if (!fs.existsSync(file)) return [];
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/).map((line) => line.trim());
+    return lines.filter((line) => line && !line.startsWith("#")).map(toIgnoreRule);
+};
+
+const ignoreRules = readIgnoreRules();
+
+const isIgnored = function (file) {
+    const relativePath = path.relative(ROOT, file).split(path.sep).join("/").normalize("NFC");
+    const name = path.posix.basename(relativePath);
+    const rules = ignoreRules.filter((rule) => rule.pattern.test(rule.isPath ? relativePath : name));
+    rules.forEach((rule) => { rule.isUsed = true; });
+    return rules.length > 0;
+};
+
+const isCopied = function (file) {
+    const name = path.basename(file);
+    if (NOT_COPIED.has(name) || isIgnored(file)) return false;
+    // WHY: .env holds the passwords of a project, and dist/ is for everybody
+    return !name.startsWith(".") || HIDDEN_BUT_COPIED.has(name);
+};
+
 const copyInto = function (from, to) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.cpSync(from, to, { recursive: true, filter: (file) => !NOT_COPIED.has(path.basename(file)) });
+    fs.cpSync(from, to, { recursive: true, filter: isCopied });
 };
 
 const clearDist = function () {
@@ -126,7 +165,7 @@ const build = function () {
 
     // The files of the project
     fs.readdirSync(ROOT).forEach(function (name) {
-        if (NOT_COPIED.has(name) || /\.md$/i.test(name)) return;
+        if (/\.md$/i.test(name) || !isCopied(path.join(ROOT, name))) return;
         copyInto(path.join(ROOT, name), path.join(DIST, name));
     });
 
@@ -139,6 +178,7 @@ const build = function () {
         pages.push(file);
     });
     if (!pages.length) throw new Error("There is no .htm page in the project.");
+    ignoreRules.filter((rule) => !rule.isUsed).forEach((rule) => console.warn(IGNORE_FILE + ": nothing is named " + rule.line));
 
     // The library
     Object.values(LIBRARY_FILES).concat("basic/LICENSE", "basic/font").forEach(function (name) {
@@ -171,19 +211,21 @@ const build = function () {
     const indexPage = path.join(DIST, "index.htm");
     if (fs.existsSync(indexPage)) fs.renameSync(indexPage, path.join(DIST, "index.html"));
     fs.writeFileSync(path.join(DIST, MARK_FILE), "");
+    addOfflineFiles(DIST);
 
     console.log("dist/ is ready: " + pages.length + " page(s), " + components.length + " component(s).");
     console.log("Publish the files inside dist/. To see it: node _basic/tools/serve.js --dist");
 
 };
 
-try {
+const run = async function () {
+    if (process.argv.includes("--installable")) await makeInstallable(ROOT);
     build();
-} catch (error) {
+    if (process.argv.includes("--no-check")) return;
+    spawnSync(process.execPath, [path.join(__dirname, "check.js"), "--dist"], { stdio: "inherit" });
+};
+
+run().catch(function (error) {
     console.error(error.message);
     process.exit(1);
-}
-
-if (!process.argv.includes("--no-check")) {
-    spawnSync(process.execPath, [path.join(__dirname, "check.js"), "--dist"], { stdio: "inherit" });
-}
+});

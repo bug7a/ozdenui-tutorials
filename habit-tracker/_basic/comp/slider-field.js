@@ -827,12 +827,8 @@ const SliderField = function (params = {}) {
     box.on("pointerup", onPointerUp);
     box.on("pointercancel", onPointerCancel);
     box.on("lostpointercapture", onPointerCancel);
-    box.on("mouseenter", function () {
-        isHover = 1;
-        paintState();
-    });
-    box.on("mouseleave", function () {
-        isHover = 0;
+    box.onHoverChange(function (self, isOver) {
+        isHover = isOver;
         paintState();
     });
     box.on("keydown", function (self, event) {

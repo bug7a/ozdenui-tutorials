@@ -1539,12 +1539,8 @@ const SelectBox = function (params = {}) {
         isKeyFocused = 0;
         updateField();
     });
-    box.on("mouseover", function () {
-        isMouseOver = 1;
-        updateField();
-    });
-    box.on("mouseout", function () {
-        isMouseOver = 0;
+    box.onHoverChange(function (self, isOver) {
+        isMouseOver = isOver;
         updateField();
     });
 

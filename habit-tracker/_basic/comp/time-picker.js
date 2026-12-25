@@ -297,11 +297,9 @@ const TimePicker = function (params = {}) {
         cell.on("click", function () {
             if (box.enabled == 1 && cell.isEnabled) onClick();
         });
-        cell.on("mouseover", function () {
-            if (box.enabled == 1 && cell.isEnabled && !cell.isSelected) cell.color = _s.cell.hoverColor;
-        });
-        cell.on("mouseout", function () {
-            if (!cell.isSelected) cell.color = "transparent";
+        cell.onHoverChange(function (self, isOver) {
+            if (cell.isSelected || (isOver && (box.enabled != 1 || !cell.isEnabled))) return;
+            cell.color = (isOver) ? _s.cell.hoverColor : "transparent";
         });
 
         return cell;
@@ -875,13 +873,8 @@ const TimePicker = function (params = {}) {
         box.on("click", function () { box.toggle(); });
         box.on("keydown", onKeyDown);
 
-        box.on("mouseover", function () {
-            isMouseOver = 1;
-            updateField();
-        });
-
-        box.on("mouseout", function () {
-            isMouseOver = 0;
+        box.onHoverChange(function (self, isOver) {
+            isMouseOver = isOver;
             updateField();
         });
 

@@ -145,7 +145,7 @@ for 40 ms, `withMotion()` runs its function after 50 ms (`WITH_MOTION_TIME`, lon
   (`matchMedia("(prefers-reduced-motion: reduce)")`). `paintMotion()` does nothing when it is off.
 - `applyAnimated()` sets the transitions (`setMotion`) and paints; when off it writes the still look back only if
   the object was animated before (`wasAnimated`).
-- Events through basic.js so `remove()` cleans them: `onHoverChange()`, `listenTo(elem, "focus" / "blur" / "input")`,
+- Events through basic.js so `remove()` cleans them: `onHoverChange()` (never `mouseover` for a look: it stays after a tap), `listenTo(elem, "focus" / "blur" / "input")`,
   `after()` for a pulse.
 - **`on()` and `onHoverChange()` make an object `clickable = 1`.** Add them before a line that sets
   `clickable = 0` (a hidden icon must not catch clicks). For the box itself: keep its clickable before the

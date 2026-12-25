@@ -549,11 +549,8 @@ const Toast = function (params = {}) {
     box.btnClose.on("keydown", function (self, event) {
         pressKey(event, closeByButton);
     });
-    box.btnClose.on("mouseover", function () {
-        box.btnClose.color = getTheme().closeHover;
-    });
-    box.btnClose.on("mouseout", function () {
-        box.btnClose.color = "transparent";
+    box.btnClose.onHoverChange(function (self, isOver) {
+        box.btnClose.color = (isOver) ? getTheme().closeHover : "transparent";
     });
 
     box.card.on("click", function (self, event) {
@@ -567,12 +564,8 @@ const Toast = function (params = {}) {
     });
 
     // Pause the time
-    box.card.on("mouseenter", function () {
-        isHovered = 1;
-        updatePause();
-    });
-    box.card.on("mouseleave", function () {
-        isHovered = 0;
+    box.card.onHoverChange(function (self, isOver) {
+        isHovered = isOver;
         updatePause();
     });
     box.card.on("focusin", function () {

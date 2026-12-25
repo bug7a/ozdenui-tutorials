@@ -275,12 +275,15 @@ const ScrollingText = function (params = {}) {
 
     // *** OBJECT INIT CODE:
 
-    box.onHoverChange(function (self, isOver) {
+    const setHover = function (isOver) {
         if (box.mode != "hover") return;
-        isHover = isOver ? 1 : 0;
+        isHover = isOver;
         if (isHover) openOnHover();
         else closeOnHover();
-    });
+    };
+    // WHY not onHoverChange(): it leaves the finger out, and here a tap opens the text on a phone (it is read, not a look)
+    box.on("mouseenter", function () { setHover(1); });
+    box.on("mouseleave", function () { setHover(0); });
     if (box.mode == "hover") box.clickable = 1; // WHY: a basic.js box gets no mouse events by default
 
     box.onResize(refreshLayout);

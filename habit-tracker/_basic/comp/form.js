@@ -86,19 +86,21 @@ const Form = function(params = {}) {
 
         btn.setMotion("filter 0.2s, transform 0.2s");
 
-        btn.on("mouseover", function() {
-            btn.css.filter = "brightness(120%)";
-        });
+        let isMouseOver = 0;
+        const getFilter = function() {
+            return (isMouseOver) ? "brightness(120%)" : "brightness(100%)";
+        };
 
-        btn.on("mouseout", function() {
-            btn.css.filter = "brightness(100%)";
+        btn.onHoverChange(function(self, isOver) {
+            isMouseOver = isOver;
+            btn.css.filter = getFilter();
         });
 
         btn.on("mousedown", function() {
             btn.css = { transform: "scale(0.95)", filter: "brightness(80%)" };
 
             setTimeout(function(){
-                btn.css = { transform: "scale(1)", filter: "brightness(120%)" };
+                btn.css = { transform: "scale(1)", filter: getFilter() };
             }, PRESS_TIME);
         });
 

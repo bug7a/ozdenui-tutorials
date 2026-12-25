@@ -4,6 +4,12 @@ This document contains new features, updates, and changes added to the basic.js 
 
 ---
 
+## Version 26.12.25
+
+*   **Fix: a button tapped on a phone does not stay in its look of the mouse:** `onHoverChange()` is no longer called by the tap of a finger (a phone sends the events of a mouse after a tap, and says that the mouse left only at the next tap somewhere else). A mouse is as before. What a tap must show too listens itself: `on("mouseenter", ...)`. Write a hover with `onHoverChange()`, not with `mouseover` / `mouseout`. Reference: `basic/basic-what-is-new.md`.
+
+---
+
 ## Version 26.12.17
 
 *   **A `Button` shows the focus of the keyboard:** a button reached with the Tab key has a 2px line inside it, in the color of its text (it showed nothing). After a click there is no line. A button with its own ring (`setFocusRing(color)`) keeps it. Reference: `basic/basic-what-is-new.md`.

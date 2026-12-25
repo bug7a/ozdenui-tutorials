@@ -40,7 +40,7 @@ obj.props({ color: "white" });                             // props after creati
 - `basic.applyStylePackage(params, Comp.styles, CompDefaults)`: the style packages of a component (see `_basic/docs/basic-js-components.md`).
 
 ### Common props
-`left`, `top`, `right`, `bottom`, `width`, `height` (a number is px; `"100%"`, `"auto"`, `"calc(...)"`), `color` (background), `textColor`, `fontSize`, `fontFamily`, `bold`, `italic`, `lineHeight`, `textAlign`, `opacity`, `visible`, `padding` (a number, `[x, y]` or `[left, top, right, bottom]`), `border` (a number, or an array like `padding`: `[0, 0, 0, 1]` is a line at the bottom), `borderColor`, `round` (a number, `[top, bottom]` or `[topLeft, topRight, bottomRight, bottomLeft]`; v26.11.07), `position`, `zIndex`, `clickable`, `cursor`, `boxShadow`, `rotate`, `scrollX` / `scrollY`, `clipContent`, `grow` / `shrink`, `css` (`{ ... }` or a CSS string), `role`, `aria` (`{ label: "Close" }`), `tabIndex`.
+`left`, `top`, `right`, `bottom`, `width`, `height` (a number is px; `"100%"`, `"auto"`, `"calc(...)"`), `color` (background), `textColor`, `fontSize`, `fontFamily`, `bold`, `italic`, `lineHeight` (a number is px: `22`; a ratio is a text: `"1.45"`), `textAlign`, `opacity`, `visible`, `padding` (a number, `[x, y]` or `[left, top, right, bottom]`), `border` (a number, or an array like `padding`: `[0, 0, 0, 1]` is a line at the bottom), `borderColor`, `round` (a number, `[top, bottom]` or `[topLeft, topRight, bottomRight, bottomLeft]`; v26.11.07), `position`, `zIndex`, `clickable`, `cursor`, `boxShadow`, `rotate`, `scrollX` / `scrollY`, `clipContent`, `grow` / `shrink`, `css` (`{ ... }` or a CSS string), `role`, `aria` (`{ label: "Close" }`), `tabIndex`.
 
 - **`text` is HTML.** Every text from a user or a server goes in with `plainText`.
 - Label: `ellipsis: 1` (one line, "..."), `selectable: 1`, `clipContent: 0` (the text may go out of the label).
@@ -93,6 +93,10 @@ obj.onHoverChange(function (self, isOver) { ... });
 ```
 
 `obj.off(event, fn)`, or the remover returned by `on()`.
+
+**A look of the mouse is `onHoverChange()`**, never `mouseover` / `mouseout`: a phone sends those after a tap too, and the object stays in that look until the next tap somewhere else. `onHoverChange()` leaves the finger out (v26.12.25). In CSS: `@media (hover: hover) { .row:hover { ... } }`. What a tap must show too (a bubble, a long text) listens to `on("mouseenter")` / `on("mouseleave")`.
+
+**`obj.on()` for a mouse or a pointer event too** (`"pointerdown"`, `"dblclick"`, `"wheel"`): it makes the object take the mouse (`clickable: 1`). `obj.elem.addEventListener()` does not: a Box lets the mouse through (`pointer-events: none`), so the event never comes. A check that calls the handler itself, or uses the keyboard, does not find it: try it with a real mouse.
 
 ## Removing
 

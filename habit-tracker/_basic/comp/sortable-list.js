@@ -734,11 +734,10 @@ const SortableList = function (params = {}) {
         btn.role = "button";
         btn.aria = { label: ariaLabel };
         btn.elem.setAttribute("title", ariaLabel);
-        btn.on("mouseenter", function () {
-            if (btn.aria.disabled === "true") return;
-            btn.color = _s.button.hoverColor;
+        btn.onHoverChange(function (self, isOver) {
+            if (isOver && btn.aria.disabled === "true") return;
+            btn.color = (isOver) ? _s.button.hoverColor : "transparent";
         });
-        btn.on("mouseleave", function () { btn.color = "transparent"; });
         // WHY: A press on a button must not start a drag of the row (dragBy: "row").
         btn.on("pointerdown", function (self, event) {
             event.stopPropagation();
@@ -777,11 +776,9 @@ const SortableList = function (params = {}) {
         if (entry.locked) return handle;
         handle.cursor = "grab";
         handle.css.touchAction = "none";
-        handle.on("mouseenter", function () {
-            if (box.enabled == 1) handle.text = getHandleSvg(entry, _s.handle.hoverColor);
-        });
-        handle.on("mouseleave", function () {
-            handle.text = getHandleSvg(entry, _s.handle.iconColor);
+        handle.onHoverChange(function (self, isOver) {
+            if (isOver && box.enabled != 1) return;
+            handle.text = getHandleSvg(entry, (isOver) ? _s.handle.hoverColor : _s.handle.iconColor);
         });
         return handle;
     };
@@ -822,12 +819,8 @@ const SortableList = function (params = {}) {
             if (grab && grab.entry === entry) endGrab(1);
             paintRow(entry);
         });
-        row.on("mouseenter", function () {
-            entry.isHover = 1;
-            if (!drag) paintRow(entry);
-        });
-        row.on("mouseleave", function () {
-            entry.isHover = 0;
+        row.onHoverChange(function (self, isOver) {
+            entry.isHover = isOver;
             if (!drag) paintRow(entry);
         });
         row.on("click", function () {

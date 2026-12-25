@@ -261,14 +261,11 @@ const Breadcrumbs = function (params = {}) {
             box.expand();
         });
 
-        btn.on("mouseenter", function () {
-            if (box.enabled != 1) return;
-            btn.color = _s.itemHover.color;
-            btn.textColor = _s.itemHover.textColor;
-        });
-        btn.on("mouseleave", function () {
-            btn.color = _s.item.color;
-            btn.textColor = _s.item.textColor;
+        btn.onHoverChange(function (self, isOver) {
+            if (isOver && box.enabled != 1) return;
+            const look = (isOver) ? _s.itemHover : _s.item;
+            btn.color = look.color;
+            btn.textColor = look.textColor;
         });
 
         return btn;
@@ -329,12 +326,10 @@ const Breadcrumbs = function (params = {}) {
                 box.clickItem(index, event);
             });
 
-            itemBox.on("mouseenter", function () {
-                if (box.enabled == 1) setItemHover(itemBox, 1);
-            });
-            itemBox.on("mouseleave", function () {
-                setItemHover(itemBox, 0);
-                if (isCurrent) itemBox.label.textColor = _s.current.textColor;
+            itemBox.onHoverChange(function (self, isOver) {
+                if (isOver && box.enabled != 1) return;
+                setItemHover(itemBox, isOver);
+                if (!isOver && isCurrent) itemBox.label.textColor = _s.current.textColor;
             });
 
         }

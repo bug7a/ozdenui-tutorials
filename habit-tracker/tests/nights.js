@@ -9,7 +9,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { wait, findChrome, startServer, startChrome, stopChrome, send, navigate, evaluate, screenshot } = require("../tools/chrome.js");
+const { wait, findChrome, startServer, startChrome, stopChrome, send, navigate, evaluate, screenshot } = require("./chrome.js");
 
 const PROJECT = path.join(__dirname, "..");
 const PICTURES = path.join(PROJECT, ".check", "nights");

@@ -251,12 +251,9 @@ const TimeLine = function (params = {}) {
             if (box.enabled != 1) return;
             box.onClick(box, item, index, event);
         });
-        row.on("mouseover", function () {
-            if (box.enabled != 1) return;
-            row.opacity = _s.hover.opacity;
-        });
-        row.on("mouseout", function () {
-            row.opacity = 1;
+        row.onHoverChange(function (self, isOver) {
+            if (isOver && box.enabled != 1) return;
+            row.opacity = (isOver) ? _s.hover.opacity : 1;
         });
 
     };
