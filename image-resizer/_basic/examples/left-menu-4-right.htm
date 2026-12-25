@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>LeftMenu: a menu at each side that opens under the mouse</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/left-menu.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // Two closed menus of the minimal theme: folders at the left, files at the right (side: "right").
+    // Move the mouse over a menu: it opens over the page. While it is closed, a short line stands for each title.
+
+    const MENU_WIDTH = 200;
+    const CLOSED_WIDTH = 40; // (the closed menu: only its icons)
+    const MIN_PAGE_WIDTH = 420;
+
+    let isDark = 0;
+    let lblTitle;
+
+    const lineIcon = function (path) {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#202020" stroke-width="1.8" stroke-linejoin="round"><path d="' + path + '"/><\/svg>';
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    };
+    const HOME = lineIcon("M3 10l9-7 9 7v11h-6v-7H9v7H3z");
+    const FOLDER = lineIcon("M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z");
+    const FILE = lineIcon("M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4");
+
+    const FOLDER_ITEMS = [
+        { key: "places", type: "header", text: "Places" },
+        { key: "home", type: "button", text: "Home", iconFile: HOME },
+        { key: "documents", type: "button", text: "Documents", iconFile: FOLDER },
+        { key: "favorites", type: "header", text: "Favorites" },
+        { key: "projects", type: "button", text: "Projects", iconFile: FOLDER },
+        { key: "photos", type: "button", text: "Photos 2026", iconFile: FOLDER },
+    ];
+    const FILE_ITEMS = [
+        { key: "files", type: "header", text: "Favorite files" },
+        { key: "notes", type: "button", text: "notes.txt", iconFile: FILE },
+        { key: "budget", type: "button", text: "budget.csv", iconFile: FILE },
+        { key: "readme", type: "button", text: "A file with a long name.md", iconFile: FILE },
+    ];
+
+    const draw = function () {
+        const colors = isDark
+            ? { ground: "#1A1A19", text: White(0.88), soft: White(0.55), shadow: Black(0.5) }
+            : { ground: "#FFFFFF", text: Black(0.85), soft: Black(0.55), shadow: Black(0.12) };
+        const styleName = isDark ? "minimalDark" : "minimal";
+        const showItem = function (self, item) { lblTitle.text = item.text; };
+        page.color = colors.ground;
+
+        const root = startBox(0, 0, "100%", "100%", { color: colors.ground });
+
+            VGroup({
+                left: CLOSED_WIDTH,
+                top: 0,
+                width: "calc(100% - " + (CLOSED_WIDTH * 2) + "px)",
+                height: "100%",
+                align: "left top",
+                gap: 6,
+                padding: [24, 20],
+                color: colors.ground,
+            });
+                lblTitle = Label({ text: "Home", fontSize: 20, bold: 1, textColor: colors.text });
+                Label({ text: "Move the mouse over a menu: it opens over the page.", fontSize: 13, textColor: colors.soft, width: "100%" });
+                Box({ width: 1, height: 10, color: "transparent" });
+                SmartButton({
+                    styleName: styleName,
+                    width: 140,
+                    height: 28,
+                    labelText: isDark ? "Light window" : "Dark window",
+                    onClick: function () {
+                        isDark = isDark ? 0 : 1;
+                        root.remove();
+                        draw();
+                    },
+                });
+            endGroup();
+
+            // The menus are made after the page, so they open over it
+            LeftMenu({
+                styleName: styleName,
+                expandedWidth: MENU_WIDTH,
+                expandedShadow: "6px 0 18px " + colors.shadow,
+                items: FOLDER_ITEMS,
+                onItemClick: showItem,
+            });
+            that.setSelectedItem("home");
+
+            LeftMenu({
+                styleName: styleName,
+                side: "right",
+                expandedWidth: MENU_WIDTH,
+                expandedShadow: "-6px 0 18px " + colors.shadow,
+                items: FILE_ITEMS,
+                onItemClick: showItem,
+            });
+
+        endBox();
+    };
+
+    const start = function () {
+        page.fit(MIN_PAGE_WIDTH);
+        draw();
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

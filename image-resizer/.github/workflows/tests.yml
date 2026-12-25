@@ -1,0 +1,94 @@
+# Bismillah
+#
+# tests.yml - Tauri Starter v0.1 (OzdenUI for Tauri)
+# At every push and pull request, on Linux, macOS and Windows: the code is formatted (cargo fmt), clippy finds no
+# mistake, the tests pass (cargo test) and the page works in its real window (cargo run --features window-check).
+#
+# Started Date: November 2026
+# Webpage: https://bug7a.github.io/ozdenui-tauri-template/
+#
+# Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
+# Licensed under the Apache License, Version 2.0
+# SPDX-License-Identifier: Apache-2.0
+
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    # WHY: a change of the texts or of the site (docs/) can not break the app
+    paths-ignore: ["docs/**", "handbook/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+# WHY: a newer push of a branch stops the run of the older one
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest }
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      # What Tauri needs on Linux (https://tauri.app/start/prerequisites/), and xvfb: a screen for the window check
+      - name: The packages of the system (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # WHY: the compiled crates are kept, so the next run takes a few minutes less
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: The code is formatted
+        run: cargo fmt --check
+
+      # A mistake that clippy is sure of stops the run; its warnings are only printed.
+      # To stop at a warning too: cargo clippy --all-targets --features window-check -- -D warnings
+      - name: Clippy
+        run: cargo clippy --all-targets --features window-check
+
+      - name: The tests
+        run: cargo test
+
+      # WHY: macOS puts the timers of a program together, and on the macOS machines of GitHub a wait of 8 ms takes 30.
+      # WebKit waits so in every frame it draws: the waits queue up, and the answers of the commands come too late (the
+      # window check of a larger app made from this template hung in most of its runs, in none with this setting)
+      - name: Timers that come when they are asked for (macOS)
+        if: runner.os == 'macOS'
+        run: sudo sysctl -w kern.timer.coalescing_enabled=0
+
+      - name: The window check
+        if: runner.os != 'Linux'
+        run: cargo run --features window-check
+
+      - name: The window check (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum cargo run --features window-check
+        env:
+          # WHY: the runner has no graphics card; WebKitGTK draws the page without it
+          WEBKIT_DISABLE_DMABUF_RENDERER: 1
+          LIBGL_ALWAYS_SOFTWARE: 1

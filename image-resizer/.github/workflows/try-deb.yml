@@ -1,0 +1,86 @@
+# Bismillah
+#
+# try-deb.yml - Tauri Starter v0.1 (OzdenUI for Tauri)
+# THE .deb OF A RELEASE, INSTALLED AND STARTED on a clean Ubuntu (24.04 and 22.04, x86_64), before the release is
+# published: apt brings every library it needs, nothing is missing for the app, and the app starts on a virtual screen
+# and is still running after 15 s (its log is kept with the run). The page in a real WebKitGTK window is checked by the
+# window check of tests.yml (Linux, built from the code). Run it by hand, on the Actions page ("Run workflow") or:
+#     gh workflow run try-deb.yml -f from=v0.1.0         (a release, a draft too)
+#     gh workflow run try-deb.yml -f from=47559666788    (the files of a run of build.yml without a tag)
+#
+# Started Date: December 2026
+# Webpage: https://bug7a.github.io/ozdenui-tauri-template/
+#
+# Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
+# Licensed under the Apache License, Version 2.0
+# SPDX-License-Identifier: Apache-2.0
+
+name: Try the .deb
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "The tag of a release (Ex: v0.1.0), or the number of a run of build.yml"
+        required: true
+
+# WHY write: a draft release is seen only with it (nothing is written); actions: the files of a run
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  try:
+    name: Ubuntu ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+    steps:
+      - name: The .deb of the release or of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p deb
+          if [[ "$FROM" =~ ^[0-9]+$ ]]; then
+            gh run download "$FROM" --repo "$REPO" --dir files
+            find files -name "*_amd64.deb" -exec cp {} deb/ \;
+          else
+            gh release download "$FROM" --repo "$REPO" --pattern "*_amd64.deb" --dir deb
+          fi
+          ls -l deb
+
+      - name: Install it with apt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./deb/*.deb xvfb
+
+      - name: Nothing the app needs is missing
+        run: |
+          app="$(dpkg -L "$(dpkg-deb -f deb/*.deb Package)" | grep '^/usr/bin/' | head -n 1)"
+          echo "The app: $app"
+          ldd "$app" > ldd.txt 2>&1 || true
+          cat ldd.txt
+          # WHY only "=> not found": a missing library stops the app; a missing weak version of glibc does not
+          if grep -q "=> not found" ldd.txt; then exit 1; fi
+          echo "The newest glibc it asks for: $(objdump -T "$app" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)"
+          echo "APP=$app" >> "$GITHUB_ENV"
+
+      - name: It starts and keeps running
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 2
+          DISPLAY=:99 "$APP" > app.log 2>&1 &
+          sleep 15
+          cat app.log
+          pgrep -f "$APP"
+
+      - name: The log of the app
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-log-${{ matrix.os }}
+          path: app.log

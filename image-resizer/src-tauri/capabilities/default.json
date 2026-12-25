@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the page of the main window may use. The commands of src/ need no line here; a plugin needs its permission. dialog:allow-open: the dialogs to choose photos or a folder. The opener plugin has no permission here: only Rust calls it (copies::show_folder), for a folder the app made. Dropped files come with the drag-drop event of the webview (core:default).",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

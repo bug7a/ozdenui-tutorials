@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightButton</title>
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENTS -->
+    <script src="_basic/comp/light-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // LIGHTBUTTON · THE MODEL PAGE: the button that is repeated many times (a button in every card or row of a
+        // long list). It looks like SmartButton and takes its tones, but it is only a group with an icon and a label:
+        // its hover, its press and its keyboard ring are one CSS rule for the page. A single button stays a SmartButton.
+        // - LightButton({ labelText, iconFile, onClick })                 -> the default: the light look of SmartButton, 44 px high ("ozden": a line at the bottom)
+        // - LightButton({ tone: "cyan", labelText, onClick })             -> a color: white, cyan, orange, yellow, green, blue
+        // - LightButton({ style: { fontSize: 15, iconSize: 30, padding: 10 } })   -> smaller, for a list
+        // - LightButton({ styleName: "dark", tone: "cyanDark" })          -> a dark page
+        // - LightButton({ styleName: "minimal" })                         -> the minimal theme, 28 px high ("minimalDark", "minimalDanger")
+        // Every button of this page is one LightButton({ ... }) call: copy it as it is.
+        // TRY: the mouse over the buttons, a press, then Tab and Enter.
+
+        // *** VARIABLES:
+
+        const CARD_WIDTH = 560;
+        const SMALL = { fontSize: 15, iconSize: 30, padding: 10, gap: 6 }; // the size of a button in a list
+        const RESULT = { fontSize: 15, iconSize: 40, padding: 10, gap: 6, fontFamily: "opensans-bold" };
+        const DARK_CARD_COLOR = "#1A1A19";
+
+        // The icons (24 x 24 lines; the color is in the drawing)
+        const ICON_COLOR = "#1F1F1F";
+        const lineIcon = function (paths, color = ICON_COLOR) {
+            const svgStart = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + color + '"'
+                + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+            return "data:image/svg+xml;utf8," + encodeURIComponent(svgStart + paths + "<\/svg>");
+        };
+        const ICONS = {
+            cable: lineIcon('<path d="M4 18c4 0 4-12 8-12s4 12 8 12"/><path d="M2 18h4M18 18h4"/>'),
+            rag: lineIcon('<path d="M4 6h16l-2 12H6z"/><path d="M8 10h8M9 14h6"/>'),
+            lamp: lineIcon('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
+            bolt: lineIcon('<path d="M8 4h8l-1 4H9z"/><path d="M10 8v12M14 8v12M10 12h4M10 16h4"/>'),
+            plus: lineIcon('<path d="M12 5v14M5 12h14"/>'),
+            check: lineIcon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+            edit: lineIcon('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
+        };
+        // WHY drawn in the danger color: minimalDanger keeps the color of the icon file
+        const TRASH_PATHS = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
+        const ICON_TRASH = lineIcon(TRASH_PATHS, "#C24A36");
+        const ICON_TRASH_DARK = lineIcon(TRASH_PATHS, "#FF9F93");
+
+        let lblResult;
+
+        // *** START:
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: Scrolling page
+            ScrollArea({ align: "center top", gap: 24, padding: [16, 40] });
+
+                Label({ text: "LightButton", fontSize: 24, bold: 1, textColor: Black(0.8) });
+                Label({
+                    text: "A button for the things that are many: 150 of them are made in about 8 ms (150 SmartButtons: 13.5 ms).",
+                    width: CARD_WIDTH,
+                    fontSize: 14,
+                    textColor: Black(0.5),
+                    textAlign: "center",
+                    css: { maxWidth: "100%" },
+                });
+
+                createRecipeCard();
+                createTonesCard();
+                createDarkCard();
+                createMinimalCard();
+                createMinimalDarkCard();
+
+                lblResult = Label({ text: "-", fontSize: 14, textColor: Black(0.5) });
+
+            endGroup();
+
+        };
+
+        // *** FUNCTIONS:
+
+        const showResult = function (self) {
+            lblResult.plainText = "Pressed: " + self.labelText;
+        };
+
+        // GROUP: A card with a title; the buttons go into it, endGroup() closes it
+        const startCard = function (title, color, textColor) {
+            VGroup({
+                width: CARD_WIDTH,
+                height: "auto",
+                align: "left top",
+                gap: 12,
+                padding: [20, 20],
+                color: color,
+                round: 10,
+                border: 1,
+                borderColor: Black(0.08),
+                clipContent: 0,
+                css: { maxWidth: "100%" },
+            });
+                Label({ text: title, fontSize: 16, bold: 1, textColor: textColor });
+        };
+
+        // GROUP: A row of buttons that wraps on a phone
+        const startRow = function () {
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: [8, 8], wrap: 1, clipContent: 0 });
+        };
+
+        // A recipe: its parts are white, its result is cyan (in a list of a hundred recipes: hundreds of buttons)
+        const createRecipeCard = function () {
+            startCard("A recipe", "white", Black(0.8));
+
+                startRow();
+                    LightButton({ tone: "white", labelText: "Cable", iconFile: ICONS.cable, style: SMALL, onClick: showResult });
+                    Label({ text: "+", fontSize: 18, textColor: Black(0.35) });
+                    LightButton({ tone: "white", labelText: "2 × Rag", iconFile: ICONS.rag, style: SMALL, onClick: showResult });
+                    Label({ text: "+", fontSize: 18, textColor: Black(0.35) });
+                    LightButton({ tone: "white", labelText: "Bolt", iconFile: ICONS.bolt, style: SMALL, onClick: showResult });
+                endGroup();
+
+                startRow();
+                    Label({ text: "↳", fontSize: 22, textColor: Black(0.35) });
+                    LightButton({ tone: "cyan", height: 52, labelText: "Test lamp", iconFile: ICONS.lamp, style: RESULT, onClick: showResult });
+                endGroup();
+
+            endGroup();
+        };
+
+        // The tones of SmartButton, a button that can not be pressed and an icon button
+        const createTonesCard = function () {
+            startCard("Tones", "white", Black(0.8));
+
+                startRow();
+                    LightButton({ labelText: "Gray", onClick: showResult });
+                    LightButton({ tone: "white", labelText: "White", onClick: showResult });
+                    LightButton({ tone: "cyan", labelText: "Cyan", iconFile: ICONS.check, onClick: showResult });
+                    LightButton({ tone: "orange", labelText: "Orange", onClick: showResult });
+                    LightButton({ tone: "yellow", labelText: "Yellow", onClick: showResult });
+                    LightButton({ tone: "green", labelText: "Green", onClick: showResult });
+                    LightButton({ tone: "blue", labelText: "Blue", onClick: showResult });
+                    LightButton({ labelText: "Disabled", enabled: 0 });
+                    LightButton({ tone: "white", labelText: "", iconFile: ICONS.plus, ariaLabel: "Add", onClick: function () { lblResult.plainText = "Pressed: Add"; } });
+                endGroup();
+
+            endGroup();
+        };
+
+        // A dark page: styleName "dark" and the dark tones
+        const createDarkCard = function () {
+            startCard("styleName: \"dark\"", DARK_CARD_COLOR, White(0.85));
+
+                startRow();
+                    LightButton({ styleName: "dark", labelText: "Cable", iconFile: ICONS.cable, style: SMALL, onClick: showResult });
+                    LightButton({ styleName: "dark", labelText: "Rag", iconFile: ICONS.rag, style: SMALL, onClick: showResult });
+                    LightButton({ styleName: "dark", tone: "cyanDark", labelText: "Test lamp", iconFile: ICONS.lamp, style: SMALL, onClick: showResult });
+                    LightButton({ styleName: "dark", tone: "orangeDark", labelText: "Delete", style: SMALL, onClick: showResult });
+                    LightButton({ styleName: "dark", labelText: "Disabled", enabled: 0, style: SMALL });
+                endGroup();
+
+            endGroup();
+        };
+
+        // The minimal theme: small, only a line (the rows of a data app); the main action takes the tone "ink"
+        const createMinimalCard = function () {
+            startCard("styleName: \"minimal\"", "white", Black(0.85));
+
+                startRow();
+                    LightButton({ styleName: "minimal", labelText: "Edit", iconFile: ICONS.edit, onClick: showResult });
+                    LightButton({ styleName: "minimal", labelText: "Copy", onClick: showResult });
+                    LightButton({ styleName: "minimal", tone: "ink", labelText: "Add", iconFile: ICONS.plus, onClick: showResult });
+                    LightButton({ styleName: "minimalDanger", labelText: "Delete", iconFile: ICON_TRASH, onClick: showResult });
+                    LightButton({ styleName: "minimal", labelText: "Disabled", enabled: 0 });
+                    LightButton({ styleName: "minimal", labelText: "", iconFile: ICONS.check, ariaLabel: "Done", onClick: function () { lblResult.plainText = "Pressed: Done"; } });
+                endGroup();
+
+            endGroup();
+        };
+
+        const createMinimalDarkCard = function () {
+            startCard("styleName: \"minimalDark\"", DARK_CARD_COLOR, White(0.88));
+
+                startRow();
+                    LightButton({ styleName: "minimalDark", labelText: "Edit", iconFile: ICONS.edit, onClick: showResult });
+                    LightButton({ styleName: "minimalDark", labelText: "Copy", onClick: showResult });
+                    LightButton({ styleName: "minimalDark", tone: "inkDark", labelText: "Add", iconFile: ICONS.plus, onClick: showResult });
+                    LightButton({ styleName: "minimalDangerDark", labelText: "Delete", iconFile: ICON_TRASH_DARK, onClick: showResult });
+                    LightButton({ styleName: "minimalDark", labelText: "Disabled", enabled: 0 });
+                    LightButton({ styleName: "minimalDark", labelText: "", iconFile: ICONS.check, ariaLabel: "Done", onClick: function () { lblResult.plainText = "Pressed: Done"; } });
+                endGroup();
+
+            endGroup();
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

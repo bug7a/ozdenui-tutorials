@@ -1,0 +1,97 @@
+<!-- Bismillah
+MediaView · Local preview
+Started Date: December 2026
+Webpage: https://bug7a.github.io/js-components/
+Copyright 2020-2026 Bugra Ozden <bugra.ozden@gmail.com> (https://bug7a.github.io/)
+Licensed under the Apache License, Version 2.0
+SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>MediaView · Local preview</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js"></script>
+    <script src="_basic/basic/scroll-bar.js"></script>
+    <script src="_basic/comp/smart-button.js"></script>
+    <script src="_basic/comp/breadcrumbs.js"></script>
+    <script src="_basic/comp/left-menu.js"></script>
+    <script src="_basic/comp/code-editor.js"></script>
+    <script src="_basic/comp/markdown-view.js"></script>
+    <script src="_basic/comp/context-menu.js"></script>
+    <script src="_basic/comp/tree-view.js"></script>
+    <script src="_basic/comp/json-view.js"></script>
+    <script src="_basic/comp/media-view.js"></script>
+    <script src="_basic/comp/image-view.js"></script>
+    <script>
+        "use strict";
+
+        const start = function () {
+            const styles = ["light", "dark", "minimal", "minimalDark"];
+            const styleName = styles.includes(location.hash.slice(1)) ? location.hash.slice(1) : "minimal";
+            const dark = styleName.toLowerCase().includes("dark");
+            page.color = dark ? "#1A1A19" : "#FFFFFF";
+            const width = Math.min(660, page.width - 32);
+            const x = Math.floor((page.width - width) / 2);
+            const file = document.createElement("input");
+            file.type = "file";
+            file.accept = "audio/*,video/*";
+            let url, player;
+            const play = function () {
+                const source = file.files[0];
+                if (player) player.remove();
+                if (url) URL.revokeObjectURL(url);
+                url = source ? URL.createObjectURL(source) : "";
+                player = MediaView({
+                    left: x, top: 106, width, height: 266, styleName, mediaFile: url,
+                    audio: source && source.type.startsWith("audio") ? 1 : 0,
+                    emptyText: "Choose a local video or audio file.",
+                });
+            };
+            styles.forEach(function (name, i) {
+                SmartButton({
+                    left: x + i * width / 4, top: 12, width: width / 4 - 3, height: 32,
+                    styleName: dark ? "minimalDark" : "minimal", labelText: name === "minimalDark" ? "Min. dark" : name,
+                    style: { label: { fontSize: 12 } },
+                    onClick: function () {
+                        location.hash = name;
+                        location.reload();
+                    },
+                });
+            });
+            Breadcrumbs({ left: x, top: 56, width: width - 126, styleName, items: ["Home", "Studio"] });
+            SmartButton({
+                left: x + width - 124, top: 56, width: 124, height: 34, labelText: "Choose file",
+                styleName: dark ? "minimalDark" : "minimal", onClick: () => file.click(),
+            });
+            file.onchange = play;
+            play();
+            const filesStyle = dark ? "minimalDark" : "minimal";
+            startBox(x, 386, 144, 168);
+            LeftMenu({
+                expandedWidth: 144, topBarHeight: 0, pinned: 1,
+                invertIconColor: 0, // (the icons are pictures in color, not black icon files)
+                styleName: filesStyle, items: [
+                    { type: "header", key: "heading", text: "Favorites" },
+                    { type: "button", iconFile: "_basic/assets/cards/lavender.png", text: "Studio", key: "studio", reorderable: 1 },
+                    { type: "button", iconFile: "_basic/assets/cards/lavender.png", text: "Archive", key: "archive", reorderable: 1 },
+                ],
+                onReorder: function (self, item, before) {
+                    const items = self.items.filter(entry => entry !== item);
+                    items.splice(before ? items.indexOf(before) : items.length, 0, item);
+                    self.setItems(items);
+                },
+            });
+            endBox();
+            ImageView({ left: x + 154, top: 386, width: width - 154, height: 168,
+                styleName: filesStyle, imageFile: "_basic/assets/cards/lavender.png" });
+            MarkdownView({ left: x, top: 562, width, height: 148, styleName: filesStyle,
+                markdownText: "### Studio\n\n```rust\nfn main() {}\n```" });
+            JsonView({ left: x, top: 720, width, height: 90, styleName: filesStyle }).setJsonText('{"name":"Studio","tracks":3}');
+        };
+    </script>
+</head>
+<body></body>
+</html>

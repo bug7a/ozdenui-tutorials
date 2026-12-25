@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Smart Table Component Sample</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/search-input.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/context-menu.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-table.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        // SmartTable (comp/smart-table.js) with actions: clear, insert and delete rows, load 1M rows, go back to the top.
+
+        const MIN_PAGE_WIDTH = 720; // px: the two halves need it; a narrower window (a phone) shows the page smaller
+
+        let newId = null;
+        let smartTable1;
+
+        const titleDataList = [
+            { name: "ID", dataTitle: "id", dataType: "integer", width: 100, sortable: 1 },
+            { name: "NAME", dataTitle: "name", dataType: "string", width: 180, sortable: 1 },
+            { name: "EMAIL", dataTitle: "email", dataType: "string", width: 290, sortable: 0 },
+            { name: "", dataTitle: "active", dataType: "boolean", width: 80, sortable: 0 },
+        ];
+
+        let itemDataList = [
+            { id: 1, name: "Bugra Ozden", desc: "Developer", email: "bugra.ozden@gmail.com", active: 1 },
+            { id: 2, name: "Alper Kaya", desc: "Product Manager", email: "a.kaya@company.net", active: 1 },
+            { id: 3, name: "Murat Demir", desc: "Backend Engineer", email: "mdemir@work.io", active: 0 },
+            { id: 4, name: "Deniz Arslan", desc: "UI/UX Designer", email: "deniz_arslan@studio.com", active: 1 },
+            { id: 5, name: "Nilüfer Çelik", desc: "Data Analyst", email: "n.celik@datahouse.org", active: 1 },
+            { id: 6, name: "Frank Weber", desc: "DevOps Engineer", email: "frank.weber@infrateam.de", active: 0 },
+            { id: 7, name: "Dany Moreau", desc: "Mobile Developer", email: "dmoreau@appworks.fr", active: 0 },
+            { id: 8, name: "Duygu Şahin", desc: "QA Engineer", email: "duygu.sahin@testlab.com", active: 0 },
+            { id: 9, name: "Filiz Yıldız", desc: "Scrum Master", email: "f.yildiz@agile.io", active: 1 },
+            { id: 10, name: "Anka Polat", desc: "System Architect", email: "anka_polat@systems.net", active: 1 },
+            { id: 11, name: "Ceren Aktaş", desc: "Frontend Developer", email: "ceren.aktas@webco.com", active: 1 },
+            { id: 12, name: "Emre Güneş", desc: "Database Administrator", email: "e.gunes@dbworks.org", active: 0 },
+            { id: 13, name: "Selin Koç", desc: "Business Analyst", email: "selin.koc@analytics.io", active: 1 },
+            { id: 14, name: "Tarık Yılmaz", desc: "Cloud Engineer", email: "tarik.yilmaz@cloudbase.co", active: 1 },
+            { id: 15, name: "Yasemin Doğan", desc: "Technical Writer", email: "y.dogan@docshub.net", active: 0 },
+            { id: 16, name: "Kemal Aydın", desc: "Security Specialist", email: "kemal_aydin@securelab.com", active: 1 },
+            { id: 17, name: "Pınar Erdoğan", desc: "HR Manager", email: "p.erdogan@people.io", active: 0 },
+            { id: 18, name: "Baran Çetin", desc: "Full Stack Developer", email: "baran.cetin@devstack.net", active: 1 },
+            { id: 19, name: "Zeynep Karaca", desc: "Marketing Specialist", email: "zkaraca@brandworks.com", active: 1 },
+            { id: 20, name: "Hakan Bulut", desc: "Network Engineer", email: "h.bulut@netcore.org", active: 0 },
+        ];
+
+        const itemDataListCopy = [...itemDataList];
+
+        const start = function () {
+
+            // WHY page.fit: under MIN_PAGE_WIDTH the page is drawn at that width and made smaller (zoom 1 above it)
+            page.fit(MIN_PAGE_WIDTH);
+            page.onResize(function () { page.fit(MIN_PAGE_WIDTH); });
+
+            page.color = "white";
+            newId = findNextAvailableID();
+
+            // Button Group
+            VGroup({
+                width: "50%",
+                gap: 4,
+            });
+
+                createAllButtons();
+
+            endGroup();
+
+            // Smart Data Table
+            smartTable1 = SmartTable({
+                top: 0,
+                titleDataList: titleDataList,
+                style: { width: "50%", height: "100%" },
+            });
+            smartTable1.right = smartTable1.getVerticalScrollWidth() + 2;
+            smartTable1.setItemDataList(itemDataList);
+            smartTable1.onSelect = function (self, data) {
+                console.log(data);
+            };
+
+            // Hybrid usage with HTML pages:
+            // document.getElementById("element-id").appendChild(smartTable1.elem);
+
+        };
+
+        // A button of the sample (SmartButton, its gray)
+        const createButton = function (text, onClick) {
+            SmartButton({ labelText: text, width: 280, onClick: onClick });
+        };
+
+        const createAllButtons = function () {
+
+            createButton("Clear All", function () {
+                itemDataList = [];
+                smartTable1.setItemDataList([]);
+            });
+
+            createButton("Insert New Row", function () {
+                itemDataList.push({
+                    id: newId,
+                    name: "User " + newId,
+                    desc: "desc",
+                    email: "user" + newId + "@test.com",
+                    active: newId % 2,
+                });
+                newId++;
+                smartTable1.setItemDataList(itemDataList);
+            });
+
+            createButton("Delete Last Row", function () {
+                if (itemDataList.length > 0) {
+                    itemDataList.pop();
+                    smartTable1.setItemDataList(itemDataList);
+                }
+            });
+
+            createButton("Restore Original Data", function () {
+                itemDataList = [...itemDataListCopy];
+                smartTable1.setItemDataList(itemDataList);
+            });
+
+            createButton("Load 1M Test Data", function () {
+                smartTable1.generateTestData();
+                smartTable1.filterAndSortData();
+            });
+
+            createButton("Scroll To Top", function () {
+                smartTable1.setScrollToTop();
+                smartTable1.refreshData();
+            });
+
+            createButton("Widen EMAIL Column", function () {
+                smartTable1.setTitleCellWidth(2, 400);
+            });
+
+            createButton("Toggle Row Highlight", function () {
+                smartTable1.highlightLine = !smartTable1.highlightLine;
+            });
+
+            createButton("Toggle Column Highlight", function () {
+                smartTable1.highlightTitle = !smartTable1.highlightTitle;
+            });
+
+        };
+
+        const findNextAvailableID = function () {
+
+            if (itemDataList.length === 0) return 1;
+
+            let maxId = 0;
+            for (let i = 0; i < itemDataList.length; i++) {
+                if (itemDataList[i].id > maxId) maxId = itemDataList[i].id;
+            }
+
+            return maxId + 1;
+
+        };
+
+    </script>
+
+</head>
+
+<body></body>
+
+</html>
