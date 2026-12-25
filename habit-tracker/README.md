@@ -41,6 +41,12 @@ Each request is one commit, so you can see what it changed.
 **10.** Last one: I want it on my home screen like an app, with its own icon, no browser around it, and it must open with no internet. It will live in a folder of my site, next to other apps of mine, so its saved days and its offline files must never touch theirs. When I publish a new version, nobody may be stuck on the old one, and nobody may lose a day. Don't change what I see. Then build the site, and tell me what you could not try.<br>
 [What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/bdf60393acf3ed71bb9da30b4fdd8838b761ceed) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/bdf60393acf3ed71bb9da30b4fdd8838b761ceed/habit-tracker)
 
+## After the video
+
+The same tool changed the project later. The folder has the code after it; the links of the requests show the project of the video.
+
+- **The kit keeps the app on the phone.** For request 10 the tool wrote its own scripts: one for the offline files, one for the icons. The kit does both now, for every app: `node _basic/tools/build.js --installable` once, then a plain build for each new version. So the scripts are gone. A phone that has the first version moves to this one by itself, and its days stay. A button you tapped no longer stays bright. ([what it changed](https://github.com/bug7a/ozdenui-tutorials/commit/513127a795717c11c6137323258dcad0c59c818a))
+
 ## Run it
 
 It needs Node.js and nothing else.
