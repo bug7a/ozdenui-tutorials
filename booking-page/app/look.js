@@ -47,7 +47,9 @@ SmartButton.styles.fernQuiet = Look.merge(SmartButton.styles.fern, {
 // *** ItemList: the rows of the board, between two gold lines
 ItemList.styles.fern = Look.merge(ItemList.styles.dark, {
     box: { color: "transparent", border: 0, round: 0, padding: [0, 10] }, // the gold lines are Look.goldLine() over and under it
-    row: { height: "auto", padding: [10, 12], round: 4 },
+    // WHY a ground, an edge and 8 px between the rows: they touched (2 px), so a big thumb could hit the next one
+    list: { gap: 8 },
+    row: { height: "auto", padding: [10, 12], round: 6, color: "rgba(241, 233, 210, 0.05)", border: 1, borderColor: "rgba(241, 233, 210, 0.22)" },
     tile: { hover: { color: "rgba(241, 233, 210, 0.08)" } },
     hover: { color: "rgba(241, 233, 210, 0.06)" },
     selected: { color: "rgba(217, 164, 67, 0.18)" },

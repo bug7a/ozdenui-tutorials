@@ -97,7 +97,7 @@ App.getOpenStarts = function (date, serviceMinutes) {
     return starts;
 };
 
-App.isMorning = function (minute) {
+App.isBeforeLunch = function (minute) {
     return minute < Shop.lunchStartHour * 60;
 };
 
@@ -172,13 +172,109 @@ App.confirmBooking = function () {
     }
     App.booking.phone = App.phoneField.getValue();
     if (!App.isChosenTimeStillFree()) return;
-    Bookings.saveOwnBooking({
+    Bookings.keepOwnBooking({
+        id: Bookings.makeId(),
         dayKey: App.booking.dayKey,
         start: App.minuteOf(App.booking.timeKey),
         minutes: App.getService().minutes,
         serviceKey: App.booking.serviceKey,
+        name: App.booking.name,
+        phone: App.booking.phone,
     });
     App.goToStep("done");
+};
+
+// *** COMING BACK TO CANCEL
+
+App.isBookingOver = function (booking) {
+    const end = App.dateOf(booking.dayKey);
+    end.setMinutes(booking.start + booking.minutes);
+    return end <= App.now();
+};
+
+App.bookingText = function (booking) {
+    const service = Shop.services.find(function (item) { return item.key === booking.serviceKey; });
+    const serviceText = service ? service.text : "A service";
+    return serviceText + " on " + App.longDayText(App.dateOf(booking.dayKey)) + " at " + App.clockText(booking.start);
+};
+
+App.cancelBooking = function (id) {
+    const booking = Bookings.cancel(id);
+    if (!booking) return;
+    App.pendingNotice = {
+        step: "service",
+        text: "Your booking is cancelled: " + App.bookingText(booking) + ". That time is free again. You can book a new time below.",
+    };
+    App.showStep("service");
+};
+
+// The cards of the bookings kept on this phone, over the services. WHY made again at every open: a booking may be
+//     new, cancelled or over since the last time.
+App.refreshYourBookings = function () {
+    App.yourBookingCards.forEach(function (card) { card.remove(); });
+    App.yourBookings.visible = 1; // WHY: objects made in a hidden group are not placed by it
+    App.yourBookingCards = createIn(App.yourBookings, function () {
+        return Bookings.saved.map(App.createBookingCard);
+    });
+    App.yourBookings.visible = (Bookings.saved.length > 0) ? 1 : 0;
+};
+
+App.createBookingCard = function (booking) {
+    // GROUP: one booking of this phone, with its cancel button
+    const card = VGroup({ width: "100%", height: "auto", align: "left top", gap: 8, padding: 14, border: 1, borderColor: Look.GOLD, round: 6, clipContent: 0 });
+        Look.serifText({ text: "YOUR BOOKING", fontSize: 12, textColor: Look.GOLD, css: { letterSpacing: "0.3em" } });
+        Look.serifText({ plainText: App.bookingText(booking), width: "100%", fontSize: 19, bold: 1 });
+        // WHY spaces that do not break: the number stays on one line on a small phone
+        Look.serifText({ plainText: "For " + booking.name + " · " + booking.phone.replace(/ /g, " "), width: "100%", fontSize: 15, italic: 1, textColor: Look.CREAM_SOFT });
+        card.btnCancel = SmartButton({
+            styleName: "fern",
+            labelText: "Cancel this booking",
+            onClick: function () { App.askToCancel(card, 1); },
+        });
+        // GROUP: the question before it cancels. WHY its own words, not the bubble of the button: the bubble did not
+        //     show on a tap, and an orange button alone did not say that a second press cancels.
+        card.confirm = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, clipContent: 0 });
+            Look.serifText({ text: "Cancel it? The time goes back to other customers.", width: "100%", fontSize: 16, textColor: Look.WARNING });
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: [10, 10], wrap: 1, clipContent: 0 });
+                card.btnYes = SmartButton({
+                    styleName: "fern",
+                    labelText: "Yes, cancel it",
+                    style: { box: { borderColor: Look.WARNING }, label: { textColor: Look.WARNING } },
+                    onClick: function () { App.cancelBooking(booking.id); },
+                });
+                card.btnKeep = SmartButton({
+                    styleName: "fern",
+                    tone: "gold",
+                    labelText: "No, keep it",
+                    onClick: function () { App.askToCancel(card, 0); },
+                });
+            endGroup();
+        endGroup();
+        card.confirm.visible = 0;
+    endGroup();
+    return card;
+};
+
+App.askToCancel = function (card, isAsking) {
+    card.btnCancel.visible = isAsking ? 0 : 1;
+    card.confirm.visible = isAsking ? 1 : 0;
+    const focusTarget = isAsking ? card.btnKeep : card.btnCancel;
+    focusTarget.elem.focus();
+};
+
+// What the page reads when it opens: the sample bookings and the bookings of this phone.
+App.openPage = function () {
+    Bookings.reset();
+    const openDays = App.getUpcomingDays().filter(function (date) { return !App.isClosedDay(date); });
+    Bookings.makeSamples(openDays, App.dayKeyOf);
+    Bookings.loadSaved(App.isBookingOver);
+    App.dayList.setItems(App.dayItems());
+};
+
+App.dayItems = function () {
+    return App.getUpcomingDays().map(function (date) {
+        return { key: App.dayKeyOf(date), text: App.longDayText(date), description: "" };
+    });
 };
 
 const MIN_NAME_LENGTH = 2;
@@ -234,12 +330,16 @@ App.isChosenTimeStillFree = function () {
 
 App.startAgain = function () {
     Bookings.forgetOwnBooking();
-    App.booking ={ serviceKey: "", dayKey: "", timeKey: "", name: "", phone: "" };
+    App.clearAnswers();
+    App.goToStep("service");
+};
+
+App.clearAnswers = function () {
+    App.booking = { serviceKey: "", dayKey: "", timeKey: "", name: "", phone: "" };
     App.serviceList.clearSelection(1);
     App.dayList.clearSelection(1);
     App.nameField.setValue("");
     App.phoneField.setValue("");
-    App.goToStep("service");
 };
 
 // *** NAVIGATION:
@@ -282,12 +382,32 @@ App.showStep = function (step) {
         App.screens[name].visible = (name === step) ? 1 : 0;
     });
     App.paintHeader(step);
-    App.area.scrollToTop();
+    const isFirstScreen = !App.currentStep;
     App.currentStep = step;
+    if (!isFirstScreen) App.focusStep(step);
+    App.area.scrollToTop();
+};
+
+// WHY: without it the focus stayed on the screen that was hidden, and the keyboard (and a screen reader) was lost.
+//     The fields take it in refreshNameStep / refreshPhoneStep.
+App.focusStep = function (step) {
+    if (step === "service") App.focusList(App.serviceList);
+    if (step === "day") App.focusList(App.dayList);
+    if (step === "time") App.focusList(App.timeList);
+    if (step === "done") App.lblDoneTitle.elem.focus();
+};
+
+// The chosen item of the list, or its first one that can be chosen.
+App.focusList = function (list) {
+    const selected = list.getSelectedKeys()[0];
+    const first = list.getItems().find(function (item) { return item.type !== "section" && item.enabled !== 0; });
+    const key = selected || (first && first.key);
+    if (key !== undefined) list.focusItem(key);
 };
 
 // The content of a screen that depends on the answers before it.
 App.prepareStep = function (step) {
+    if (step === "service") App.refreshYourBookings();
     if (step === "day") App.refreshDays();
     if (step === "time") App.refreshTimes();
     if (step === "name") App.refreshNameStep();
@@ -364,10 +484,10 @@ App.fullDaysText = function (fullDays) {
 App.refreshTimes = function () {
     const date = App.dateOf(App.booking.dayKey);
     const freeTimes = App.getFreeTimes(date, App.getService().minutes);
-    const items = [{ type: "section", text: "MORNING" }]
-        .concat(App.timeItems(freeTimes.filter(App.isMorning)))
-        .concat([{ type: "section", text: "AFTERNOON" }])
-        .concat(App.timeItems(freeTimes.filter(function (minute) { return !App.isMorning(minute); })));
+    const items = [{ type: "section", text: "BEFORE LUNCH" }]
+        .concat(App.timeItems(freeTimes.filter(App.isBeforeLunch)))
+        .concat([{ type: "section", text: "AFTER LUNCH" }])
+        .concat(App.timeItems(freeTimes.filter(App.isAfterLunch)));
     const isChosenTimeFree = items.some(function (item) { return item.key === App.booking.timeKey; });
     if (!isChosenTimeFree) App.booking.timeKey = "";
 
@@ -379,15 +499,15 @@ App.refreshTimes = function () {
 
 // WHY: a part of the day with no free time has no title in the list (the list hides an empty section), so
 //     a line under it says so: else the customer may think the shop is closed then.
-//     A part that is over (the morning at 2 pm) gets no line: it is not booked.
+//     A part that is over (before lunch, at 2 pm) gets no line: it is not booked.
 App.paintFullParts = function (openStarts, freeTimes) {
     const text = App.fullPartsText(openStarts, freeTimes);
     App.lblFullParts.text = text;
     App.lblFullParts.visible = (text !== "") ? 1 : 0;
 };
 
-App.isAfternoon = function (minute) {
-    return !App.isMorning(minute);
+App.isAfterLunch = function (minute) {
+    return !App.isBeforeLunch(minute);
 };
 
 // A part is fully booked when it still had starts, and the bookings took all of them.
@@ -397,10 +517,8 @@ App.fullPartsText = function (openStarts, freeTimes) {
     const isFull = function (isInPart) {
         return openStarts.some(isInPart) && !freeTimes.some(isInPart);
     };
-    const isMorningFull = isFull(App.isMorning);
-    const isAfternoonFull = isFull(App.isAfternoon);
-    if (isMorningFull) return "The morning is fully booked.";
-    if (isAfternoonFull) return "The afternoon is fully booked.";
+    if (isFull(App.isBeforeLunch)) return "Before lunch is fully booked.";
+    if (isFull(App.isAfterLunch)) return "After lunch is fully booked.";
     return "";
 };
 
@@ -441,8 +559,8 @@ App.refreshSummary = function () {
 App.startScreen = function (step, questionText, hintText) {
     const screen = VGroup({ width: "100%", height: "auto", align: "left top", gap: 16, clipContent: 0 });
     App.screens[step] = screen;
-    // LABEL: the question of the screen
-    Look.serifText({ text: questionText, width: "100%", fontSize: 28, bold: 1 });
+    // LABEL: the question of the screen (a heading for a screen reader; it can take the focus from code)
+    screen.lblTitle = Look.serifText({ text: questionText, width: "100%", fontSize: 28, bold: 1, role: "heading", tabIndex: -1, css: { outline: "none" } });
     // LABEL: an italic line under it, as the notes of the board
     screen.lblHint = Look.serifText({ text: hintText, width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
     // GROUP: a note when something did not go as usual (App.paintNotice)
@@ -502,7 +620,7 @@ App.createDayRow = function (item) {
     endGroup();
 };
 
-// MORNING / AFTERNOON over the times: gold spaced capitals, as "BARBER SHOP" on the board
+// BEFORE LUNCH / AFTER LUNCH over the times: gold spaced capitals, as "BARBER SHOP" on the board
 App.createTimeSection = function (item) {
     Look.serifText({ plainText: item.text, width: "100%", fontSize: 13, textColor: Look.GOLD, padding: [4, 14, 0, 6], css: { letterSpacing: "0.3em" } });
 };
@@ -518,6 +636,10 @@ App.createHoursNote = function () {
 
 App.createServiceScreen = function () {
     App.startScreen("service", "Which service?", "Choose one. You pay at the shop.");
+        // GROUP: the bookings kept on this phone (App.refreshYourBookings)
+        App.yourBookings = VGroup({ width: "100%", height: "auto", align: "left top", gap: 12, clipContent: 0 });
+        endGroup();
+        App.yourBookingCards = [];
         Look.goldLine();
         App.serviceList = ItemList({
             styleName: "fern",
@@ -545,9 +667,7 @@ App.createDayScreen = function () {
             width: "100%",
             height: "auto",
             ariaLabel: "Days",
-            items: App.getUpcomingDays().map(function (date) {
-                return { key: App.dayKeyOf(date), text: App.longDayText(date), description: "" };
-            }),
+            items: [], // App.openPage
             createItemView: App.createDayRow,
             onItemClick: function (self, item) { App.chooseDay(item.key); },
         });
@@ -639,6 +759,7 @@ App.createSummaryRow = function (titleText) {
 App.createDoneScreen = function () {
     const screen = App.startScreen("done", "You are booked", "");
     App.lblDoneHint = screen.lblHint;
+    App.lblDoneTitle = screen.lblTitle;
         // GROUP: what was booked, between two gold lines as the services of the board
         Look.goldLine();
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 14, padding: [6, 2] });
@@ -652,7 +773,7 @@ App.createDoneScreen = function () {
             };
         endGroup();
         Look.goldLine();
-        Look.serifText({ text: "If you can not come, please call the shop: " + Shop.phone + ".", width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
+        Look.serifText({ text: "Can't come? Open this page again on this phone to cancel, or call the shop: " + Shop.phone + ".", width: "100%", fontSize: 16, italic: 1, textColor: Look.CREAM_SOFT });
         SmartButton({ styleName: "fern", labelText: "Book another time", onClick: App.startAgain });
         App.createHoursNote();
     endGroup();
@@ -662,9 +783,6 @@ const start = function () {
 
     page.color = Look.WALL;
     page.title = Shop.name + " · Book a time";
-
-    const openDays = App.getUpcomingDays().filter(function (date) { return !App.isClosedDay(date); });
-    Bookings.makeSamples(openDays, App.dayKeyOf);
 
     // GROUP: the board on the wall: a gold frame and a thin cream line inside it
     App.root = VGroup({ align: "center top", padding: 6 });
@@ -691,6 +809,9 @@ const start = function () {
         App.showStep(step);
     });
 
+    // WHY: every view of the check tool (?__view=) starts with no booking kept from the views before it
+    if (new URLSearchParams(location.search).has("__view")) basic.storage.remove(Bookings.STORAGE_KEY);
+    App.openPage();
     history.replaceState({ step: "service" }, "");
     App.showStep("service");
 };
@@ -749,13 +870,14 @@ App.testClockAndParts = function (problems) {
     expect(App.clockText(11 * 60 + 45), "11:45 am", "11:45");
     expect(App.clockText(12 * 60 + 15), "12:15 pm", "noon");
     expect(App.clockText(15 * 60 + 45), "3:45 pm", "15:45");
-    const morning = [600, 615];
-    const afternoon = [900, 915];
-    expect(App.fullPartsText(afternoon, afternoon), "", "2 pm: the morning is over");
-    expect(App.fullPartsText(afternoon, []), "", "the whole rest of the day is booked (the list says it)");
-    expect(App.fullPartsText(morning.concat(afternoon), afternoon), "The morning is fully booked.", "a booked morning");
-    expect(App.fullPartsText(morning.concat(afternoon), morning), "The afternoon is fully booked.", "a booked afternoon");
-    expect(App.fullPartsText(morning, morning), "", "no afternoon start fits");
+    const beforeLunch = [600, 615, 735]; // 10:00, 10:15, 12:15
+    const afterLunch = [900, 915];
+    expect(App.isBeforeLunch(735) ? "before" : "after", "before", "12:15 pm is before lunch");
+    expect(App.fullPartsText(afterLunch, afterLunch), "", "2 pm: before lunch is over");
+    expect(App.fullPartsText(afterLunch, []), "", "the whole rest of the day is booked (the list says it)");
+    expect(App.fullPartsText(beforeLunch.concat(afterLunch), afterLunch), "Before lunch is fully booked.", "booked before lunch");
+    expect(App.fullPartsText(beforeLunch.concat(afterLunch), beforeLunch), "After lunch is fully booked.", "booked after lunch");
+    expect(App.fullPartsText(beforeLunch, beforeLunch), "", "no start after lunch fits");
 };
 
 App.testSampleBookings = function (dayKey, bookings, problems) {
@@ -800,9 +922,216 @@ App.testTakeChosenTime = function () {
     Bookings.add({ dayKey: App.booking.dayKey, start: App.minuteOf(App.booking.timeKey), minutes: Shop.slotMinutes, serviceKey: "beard" });
 };
 
+// *** THE THREE CUSTOMERS (check views)
+
+const SMALL_PHONE_WIDTH = 320;
+const THUMB_SIZE = 44; // px: the smallest thing a thumb hits (Apple and Google both ask 44 - 48)
+const THUMB_GAP = 8; // px between two things to press
+
+// WHY the body: the check tool opens 390 px; the narrowest phones in use are 320 px.
+App.toSmallPhone = function () {
+    page.elem.style.width = SMALL_PHONE_WIDTH + "px";
+};
+
+// The things a finger can press on the screen that is shown: their size, the room between them, and the side scroll.
+App.auditThumb = function () {
+    const problems = [];
+    const screen = App.screens[App.currentStep].elem;
+    const pressables = Array.from(document.querySelectorAll("[role=button], [role=option], input")).filter(function (el) {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && (screen.contains(el) || App.root.elem.contains(el) && !App.area.elem.contains(el));
+    });
+    const rects = pressables.map(function (el) { return { el: el, rect: el.getBoundingClientRect() }; });
+    rects.forEach(function (a, index) {
+        const name = (a.el.getAttribute("aria-label") || a.el.textContent || a.el.tagName).trim().slice(0, 16);
+        if (a.rect.height < THUMB_SIZE || a.rect.width < THUMB_SIZE) problems.push(name + " " + Math.round(a.rect.width) + "x" + Math.round(a.rect.height));
+        rects.slice(index + 1).forEach(function (b) {
+            if (a.el.contains(b.el) || b.el.contains(a.el)) return;
+            const gapX = Math.max(b.rect.left - a.rect.right, a.rect.left - b.rect.right);
+            const gapY = Math.max(b.rect.top - a.rect.bottom, a.rect.top - b.rect.bottom);
+            if (Math.max(gapX, gapY) < THUMB_GAP) problems.push(name + " near " + (b.el.textContent || b.el.tagName).trim().slice(0, 12) + " (" + Math.round(Math.max(gapX, gapY)) + " px)");
+        });
+    });
+    const content = App.area.content.elem;
+    if (content.scrollWidth > content.clientWidth + 1) problems.push("the screen scrolls to the side");
+    return pressables.length + " to press · " + (problems.length ? "FAIL: " + problems.slice(0, 6).join("; ") : "PASS");
+};
+
+// *** The customer with no mouse: keys on the element that has the focus, as the keyboard sends them.
+App.pressKey = function (key) {
+    const target = document.activeElement || document.body;
+    ["keydown", "keyup"].forEach(function (type) {
+        target.dispatchEvent(new KeyboardEvent(type, { key: key, code: key, bubbles: true, cancelable: true }));
+    });
+};
+
+App.focusName = function (element) {
+    const el = element || document.activeElement;
+    if (!el || el === document.body) return "nothing";
+    const text = (el.getAttribute("aria-label") || el.value || el.textContent || el.tagName).trim().slice(0, 18);
+    return text;
+};
+
+// What Tab can reach: nothing may be on a hidden screen.
+App.auditTabOrder = function () {
+    const problems = [];
+    const tabbables = Array.from(document.querySelectorAll("[tabindex], input, button, a[href]")).filter(function (el) {
+        return el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+    });
+    tabbables.forEach(function (el) {
+        App.steps.forEach(function (step) {
+            if (step !== App.currentStep && App.screens[step].elem.contains(el)) problems.push("hidden " + step + ": " + App.focusName(el));
+        });
+    });
+    return tabbables.length + " Tab stops" + (problems.length ? " · FAIL " + problems.slice(0, 3).join("; ") : "");
+};
+
+// The whole booking with keys only: Enter, the arrows and typing. Each step writes where the focus is.
+App.bookWithKeys = function (done) {
+    const log = [];
+    const steps = [
+        { keys: "start", run: function () { App.focusList(App.serviceList); } },
+        { keys: "↓ Enter", run: function () { App.pressKey("ArrowDown"); App.pressKey("Enter"); } },
+        { keys: "Back: Enter", run: function () { App.btnBack.elem.focus(); App.pressKey("Enter"); } },
+        { keys: "Enter", run: function () { App.pressKey("Enter"); } },
+        { keys: "Enter", run: function () { App.pressKey("Enter"); } },
+        { keys: "→ Enter", run: function () { App.pressKey("ArrowRight"); App.pressKey("Enter"); } },
+        { keys: "type, Enter", run: function () { App.typeInto(App.nameField, "Ada Yilmaz"); App.pressKey("Enter"); } },
+        { keys: "type, Enter", run: function () { App.typeInto(App.phoneField, "5321234567"); App.pressKey("Enter"); } },
+    ];
+    let index = 0;
+    const next = function () {
+        if (index >= steps.length) {
+            done(log);
+            return;
+        }
+        const step = steps[index];
+        index++;
+        step.run();
+        // WHY after a moment: the next screen gives the focus a little later (a field: App.focusField; Back: history)
+        App.root.after(AUDIT_DELAY, function () {
+            log.push(step.keys + " → " + App.currentStep + " [" + App.focusName() + "]");
+            next();
+        });
+    };
+    next();
+};
+
+App.showAudit = function (text) {
+    App.screens[App.currentStep].lblHint.plainText = text;
+};
+
 App.atQuarterToSix = function () {
     const today = new Date();
     App.testNow = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 17, 45);
+};
+
+// WHY after a moment: the layout of the narrow body must be made before it is measured.
+const AUDIT_DELAY = 200;
+App.smallPhoneView = function (openScreen) {
+    return function () {
+        App.toSmallPhone();
+        openScreen();
+        App.root.after(AUDIT_DELAY, function () { App.showAudit(App.auditThumb()); });
+    };
+};
+
+// *** The customer who comes back tomorrow: a booking a few days ahead, made with the real buttons.
+App.bookAheadWithClicks = function () {
+    App.startAgain();
+    App.clickRow(App.serviceList, "haircut-beard");
+    const service = App.getService();
+    const laterDay = App.getUpcomingDays().slice(2).find(function (date) { return App.getFreeTimes(date, service.minutes).length > 0; });
+    App.clickRow(App.dayList, App.dayKeyOf(laterDay));
+    App.clickRow(App.timeList, App.firstTimeKey());
+    App.typeInto(App.nameField, "Ada Yilmaz");
+    App.btnName.elem.click();
+    App.typeInto(App.phoneField, "5321234567");
+    App.btnBook.elem.click();
+    return Bookings.ownBooking;
+};
+
+// The next day, a new visit: the page reads what this phone kept.
+App.comeBackTomorrow = function () {
+    const today = App.now();
+    App.testNow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 10, 0);
+    App.openPage();
+    App.clearAnswers();
+    App.currentStep = "";
+    App.showStep("service");
+};
+
+App.isStartOffered = function (booking) {
+    return App.getFreeTimes(App.dateOf(booking.dayKey), booking.minutes).indexOf(booking.start) !== -1;
+};
+
+App.customerViews = {
+    comeBackTomorrow: function () {
+        const booking = App.bookAheadWithClicks();
+        App.comeBackTomorrow();
+        App.showAudit("kept: " + Bookings.saved.length + " · its time offered to others: " + (App.isStartOffered(booking) ? "yes (FAIL)" : "no"));
+    },
+    cancelAsks: function () {
+        App.bookAheadWithClicks();
+        App.comeBackTomorrow();
+        App.yourBookingCards[0].btnCancel.elem.click();
+    },
+    cancelDone: function () {
+        const booking = App.bookAheadWithClicks();
+        App.comeBackTomorrow();
+        App.yourBookingCards[0].btnCancel.elem.click();
+        App.yourBookingCards[0].btnYes.elem.click();
+        App.showAudit("kept: " + basic.storage.loadOr(Bookings.STORAGE_KEY, []).length + " · its time offered again: " + (App.isStartOffered(booking) ? "yes" : "no (FAIL)"));
+    },
+    // "No, keep it": the booking stays, the question goes
+    cancelKept: function () {
+        App.bookAheadWithClicks();
+        App.comeBackTomorrow();
+        App.yourBookingCards[0].btnCancel.elem.click();
+        App.yourBookingCards[0].btnKeep.elem.click();
+        App.showAudit("kept: " + Bookings.saved.length + " · focus: " + App.focusName());
+    },
+    // The same with keys only, on a small phone
+    cancelWithKeys: function () {
+        App.toSmallPhone();
+        App.bookAheadWithClicks();
+        App.comeBackTomorrow();
+        App.yourBookingCards[0].btnCancel.elem.focus();
+        App.pressKey("Enter");
+        App.root.after(AUDIT_DELAY, function () {
+            App.showAudit("after Enter: [" + App.focusName() + "] · " + App.auditThumb());
+        });
+    },
+    // A booking that is over is not shown any more
+    comeBackAfterIt: function () {
+        const booking = App.bookAheadWithClicks();
+        App.testNow = App.dateOf(booking.dayKey);
+        App.testNow.setMinutes(booking.start + booking.minutes + 1);
+        App.openPage();
+        App.currentStep = "";
+        App.showStep("service");
+        App.showAudit("kept: " + Bookings.saved.length);
+    },
+    thumbService: App.smallPhoneView(function () { App.startAgain(); }),
+    thumbDay: App.smallPhoneView(function () { window.checkViews.day(); }),
+    thumbTime: App.smallPhoneView(function () { window.checkViews.time(); }),
+    thumbName: App.smallPhoneView(function () { window.checkViews.name(); }),
+    thumbPhone: App.smallPhoneView(function () { window.checkViews.phone(); }),
+    thumbDone: App.smallPhoneView(function () { window.checkViews.done(); }),
+    keyboardBooking: function () {
+        App.startAgain();
+        App.bookWithKeys(function (log) {
+            App.showAudit(log.join(" · ") + " · " + App.auditTabOrder());
+        });
+    },
+    // The time screen reached with keys: the focus ring is on the first time
+    keyboardTime: function () {
+        App.startAgain();
+        App.focusList(App.serviceList);
+        App.pressKey("Enter");
+        App.pressKey("Enter");
+        App.root.after(AUDIT_DELAY, function () { App.showAudit(App.auditTabOrder() + " · focus: " + App.focusName()); });
+    },
 };
 
 App.badDayViews = {
@@ -926,4 +1255,4 @@ window.checkViews = {
         App.btnBack.elem.click();
     },
 };
-Object.assign(window.checkViews, App.badDayViews);
+Object.assign(window.checkViews, App.badDayViews, App.customerViews);

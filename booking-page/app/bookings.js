@@ -73,6 +73,59 @@ Bookings.forgetOwnBooking = function () {
     Bookings.ownBooking = null;
 };
 
+// *** THE BOOKINGS OF THIS PHONE: kept in the browser, so the customer can come back to see or cancel them.
+// WHY in the browser: there is no server yet. A booking made on another phone, or after the browser data is cleared,
+//     is not here (the shop's phone number is the other way to cancel).
+Bookings.STORAGE_KEY = "fern-and-fade.bookings";
+Bookings.saved = []; // [{ id, dayKey, start, minutes, serviceKey, name, phone }]
+
+Bookings.makeId = function () {
+    return "b" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+};
+
+// Read them when the page opens: the ones that are over are forgotten, the others take their time in the day.
+Bookings.loadSaved = function (isOver) {
+    const list = basic.storage.loadOr(Bookings.STORAGE_KEY, []);
+    Bookings.saved = (Array.isArray(list) ? list : []).filter(function (booking) { return !isOver(booking); });
+    Bookings.writeSaved();
+    Bookings.saved.forEach(Bookings.add);
+};
+
+Bookings.writeSaved = function () {
+    basic.storage.save(Bookings.STORAGE_KEY, Bookings.saved);
+};
+
+Bookings.findSaved = function (id) {
+    return Bookings.saved.find(function (booking) { return booking.id === id; });
+};
+
+// The booking of this customer, made now: it is kept; a second Book (after Back) changes it.
+Bookings.keepOwnBooking = function (booking) {
+    const previous = Bookings.ownBooking;
+    Bookings.saveOwnBooking(booking);
+    Bookings.saved = Bookings.saved.filter(function (saved) { return saved !== previous; });
+    Bookings.saved.push(booking);
+    Bookings.writeSaved();
+};
+
+// The customer cancels: the time is free again for everybody.
+Bookings.cancel = function (id) {
+    const booking = Bookings.findSaved(id);
+    if (!booking) return null;
+    Bookings.remove(booking);
+    if (Bookings.ownBooking === booking) Bookings.ownBooking = null;
+    Bookings.saved = Bookings.saved.filter(function (saved) { return saved !== booking; });
+    Bookings.writeSaved();
+    return booking;
+};
+
+// A new visit of the page (or a check view that plays one): the book is made again from nothing.
+Bookings.reset = function () {
+    Bookings.byDay = {};
+    Bookings.ownBooking = null;
+    Bookings.saved = [];
+};
+
 // Sample customers for the open days: from opening to closing, at every quarter of an hour a customer may come with
 // a service of their own; the service is booked only when it fits before lunch and before closing.
 Bookings.makeSamples = function (dates, dayKeyOf) {
