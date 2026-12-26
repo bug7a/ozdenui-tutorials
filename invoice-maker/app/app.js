@@ -37,29 +37,37 @@ App.print = function () {
 };
 
 // WHY: every basic.js object is placed absolutely in boxes that cut their content, so a printed page would show
-// only the part of the sheet on the screen. For the print the sheet goes to the body alone, at its real size.
+// only the part of the sheets on the screen. For the print the sheets go to the body alone, at their real size, and
+// every sheet is one page of paper (the sheets are cut by Paper.paginate(), not by the printer).
 App.addPrintRules = function () {
+    const stack = "." + Paper.PRINT_CLASS;
+    const sheet = "." + Paper.SHEET_CLASS;
     basic.addCss("invoice-print", [
         "@page { size: letter; margin: 0; }",
         "@media print {",
         "  html, body { overflow: visible !important; height: auto !important; background: white !important; }",
-        "  body > *:not(." + Paper.PRINT_CLASS + ") { display: none !important; }",
-        "  ." + Paper.PRINT_CLASS + " { position: static !important; zoom: 1 !important; box-shadow: none !important;",
-        "    margin: 0 !important; min-height: 11in !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }",
+        "  body > *:not(" + stack + ") { display: none !important; }",
+        "  " + stack + " { position: static !important; zoom: 1 !important; display: block !important; margin: 0 !important; padding: 0 !important; }",
+        "  " + sheet + " { position: relative !important; left: 0 !important; top: 0 !important; margin: 0 !important; box-shadow: none !important;",
+        "    width: 8.5in !important; height: 11in !important; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }",
+        "  " + sheet + " ~ " + sheet + " { break-before: page; }",
         "}",
     ].join("\n"));
 
     const holder = { parent: null, next: null };
     window.addEventListener("beforeprint", function () {
         if (holder.parent) return;
-        holder.parent = Paper.sheet.elem.parentNode;
-        holder.next = Paper.sheet.elem.nextSibling;
-        document.body.appendChild(Paper.sheet.elem);
+        App.paperPane.visible = 1; // WHY: in a narrow window the sheets may be hidden, and a hidden sheet can not be measured
+        Paper.paginate();
+        holder.parent = Paper.stack.elem.parentNode;
+        holder.next = Paper.stack.elem.nextSibling;
+        document.body.appendChild(Paper.stack.elem);
     });
     window.addEventListener("afterprint", function () {
         if (!holder.parent) return;
-        holder.parent.insertBefore(Paper.sheet.elem, holder.next);
+        holder.parent.insertBefore(Paper.stack.elem, holder.next);
         holder.parent = null;
+        App.refreshLayout();
     });
 };
 
@@ -140,6 +148,8 @@ const start = function () {
     App.addPrintRules();
     App.refreshLayout();
     page.onResize(App.refreshLayout);
+    // WHY: the lines are measured to cut the sheets; a font that comes later changes their height
+    document.fonts.ready.then(Paper.paginate);
 
 };
 
