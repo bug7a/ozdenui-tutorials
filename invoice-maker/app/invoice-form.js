@@ -57,8 +57,10 @@ Form.titled = function (titleText, width, createControl) {
 
 // *** OBJECT VIEW
 
-Form.create = function (data, onChange) {
+// data: the invoice (a draft); shop: the shop of the book, the same for every draft
+Form.create = function (data, shop, onChange) {
     Form.data = data;
+    Form.shop = shop;
     Form.onChange = onChange;
 
     Form.createInvoiceSection();
@@ -108,7 +110,7 @@ Form.createCustomerSection = function () {
 
 Form.createWorkSection = function () {
     Form.sectionTitle("WORK AND PARTS");
-    // The cards come with addAllLines(), when the paper is made too: each line has a row on it.
+    // The cards of the lines: addAllLines()
     Form.grpLines = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, clipContent: 0 });
     endGroup();
 
@@ -137,15 +139,19 @@ Form.createTotalsSection = function () {
 };
 
 Form.createShopSection = function () {
-    const shop = Form.data.shop;
+    const shop = Form.shop;
     const edit = function (key) {
         return function (value) {
-            Form.data.shop[key] = value;
+            Form.shop[key] = value;
             Form.onChange();
         };
     };
 
     Form.sectionTitle("YOUR SHOP");
+    Label({
+        text: "On every invoice that is not printed yet. A printed invoice keeps the address it was printed with.",
+        width: "100%", fontSize: 12, lineHeight: "1.45", textColor: Form.SOFT_TEXT,
+    });
     Form.textField({ titleText: "Shop name", value: shop.name }, edit("name"));
     Form.textField({ titleText: "Street", value: shop.street }, edit("street"));
     Form.textField({ titleText: "City, state, ZIP", value: shop.city }, edit("city"));
@@ -198,7 +204,6 @@ Form.addLineCard = function (line) {
         return group;
     });
     Form.lines[line.id] = card;
-    Paper.addLine(line);
     return card;
 };
 
@@ -219,7 +224,6 @@ Form.deleteLine = function (id) {
     Form.data.lines = Form.data.lines.filter(function (line) { return line.id !== id; });
     Form.lines[id].remove();
     delete Form.lines[id];
-    Paper.removeLine(id);
     Form.onChange();
 };
 
@@ -233,11 +237,10 @@ Form.paint = function () {
     });
 };
 
-// Puts another invoice into the same fields (a new invoice for the next customer).
+// Puts another draft into the same fields.
 Form.load = function (data) {
     Object.keys(Form.lines).forEach(function (id) {
         Form.lines[id].remove();
-        Paper.removeLine(Number(id));
     });
     Form.lines = {};
     Form.data = data;

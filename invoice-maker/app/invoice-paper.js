@@ -29,8 +29,7 @@ Paper.TOTALS_WIDTH = 320;
 Paper.PRINT_CLASS = "invoice-paper";
 Paper.SHEET_CLASS = "invoice-sheet";
 
-Paper.rows = {}; // the row of each line, by its id
-Paper.lineIds = []; // the order of the lines
+Paper.rowPool = []; // the rows of the lines, in their order: made once, the ones not needed are hidden
 Paper.sheets = [];
 Paper.sheetCount = 1;
 Paper.isLayoutStale = 0; // 1: the sheets were hidden when they had to be measured
@@ -188,7 +187,7 @@ Paper.createEnd = function () {
         VGroup({ width: "100%", height: "auto", align: "left top", gap: 6, css: { marginTop: "36px" } });
             Paper.lblNote = Paper.text({ width: "100%", text: "", fontSize: 14, textColor: Paper.INK });
             Box({ width: "100%", height: 1, color: Paper.LINE, css: { margin: "10px 0 4px 0", flexShrink: "0" } });
-            Paper.text({ width: "100%", fontSize: 11, textColor: Paper.SOFT_TEXT, text: "Sales tax of 8.25% is charged on parts only. Labor is not taxed." });
+            Paper.lblTaxNote = Paper.text({ width: "100%", fontSize: 11, textColor: Paper.SOFT_TEXT, text: "" });
         endGroup();
 
     endGroup();
@@ -204,8 +203,8 @@ Paper.createFooter = function (sheet) {
 
 // *** THE LINES
 
-Paper.addLine = function (line) {
-    const row = createIn(Paper.sheets[0].grpRows, function () {
+Paper.createRow = function () {
+    return createIn(Paper.sheets[0].grpRows, function () {
         const group = HGroup({ width: "100%", height: "auto", align: "left top", padding: Paper.ROW_PADDING, border: [0, 0, 0, 1], borderColor: Paper.LINE, css: { flexShrink: "0" } });
             group.lblDescription = Paper.text({ width: 0, grow: 1, text: "", css: { minWidth: "0px", overflowWrap: "anywhere" } });
             group.lblKind = Paper.cell(Paper.COLUMN.kind, "left", { text: "", textColor: Paper.SOFT_TEXT });
@@ -215,30 +214,21 @@ Paper.addLine = function (line) {
         endGroup();
         return group;
     });
-    Paper.rows[line.id] = row;
-    return row;
 };
 
-Paper.removeLine = function (id) {
-    const row = Paper.rows[id];
-    if (!row) return;
-    row.remove();
-    delete Paper.rows[id];
-};
-
-Paper.isLineEmpty = function (line) {
-    return String(line.description).trim() === "" && Invoice.toHundredths(line.price) === 0;
-};
-
-Paper.paintLine = function (line) {
-    const row = Paper.rows[line.id];
-    if (!row) return;
-    row.visible = Paper.isLineEmpty(line) ? 0 : 1;
-    row.lblDescription.plainText = line.description;
-    row.lblKind.text = (line.kind === "part") ? "Part" : "Labor";
-    row.lblQuantity.text = Invoice.formatQuantity(line.quantity);
-    row.lblPrice.text = Invoice.formatMoney(Invoice.toHundredths(line.price) / 100);
-    row.lblAmount.text = Invoice.formatMoney(Invoice.lineCents(line) / 100);
+// One row for each line of the document: the missing ones are made, the others are hidden.
+Paper.paintLines = function (lines) {
+    while (Paper.rowPool.length < lines.length) Paper.rowPool.push(Paper.createRow());
+    Paper.rowPool.forEach(function (row, index) {
+        const line = lines[index];
+        row.visible = line ? 1 : 0;
+        if (!line) return;
+        row.lblDescription.plainText = line.description;
+        row.lblKind.plainText = line.kind;
+        row.lblQuantity.plainText = line.quantity;
+        row.lblPrice.plainText = line.price;
+        row.lblAmount.plainText = line.amount;
+    });
 };
 
 // *** THE SHEETS
@@ -302,7 +292,7 @@ Paper.paginate = function () {
     }
     Paper.isLayoutStale = 0;
 
-    const rows = Paper.lineIds.map(function (id) { return Paper.rows[id]; });
+    const rows = Paper.rowPool;
     const shownRows = rows.filter(function (row) { return row.visible; });
     const lineHeights = shownRows.map(function (row) { return Paper.measure(row, scale); });
     const endHeight = Paper.measure(Paper.grpEndBlock, scale);
@@ -355,48 +345,48 @@ Paper.paintSheetNumbers = function () {
 
 // *** PUBLIC FUNCTIONS
 
-Paper.paint = function (data) {
-    const shop = data.shop;
+// Shows a document (Invoice.createDocument): only its texts, nothing is counted here.
+Paper.paint = function (document) {
+    const shop = document.shop;
     Paper.shopName = shop.name;
-    Paper.invoiceNumber = data.number;
+    Paper.invoiceNumber = document.number;
     Paper.lblShopName.plainText = shop.name;
     Paper.lblShopStreet.plainText = shop.street;
     Paper.lblShopCity.plainText = shop.city;
-    Paper.lblShopContact.plainText = [shop.phone, shop.email].filter(Boolean).join("  ·  ");
+    Paper.lblShopContact.plainText = shop.contact;
 
-    Paper.lblNumber.plainText = data.number ? "No. " + data.number : "";
-    Paper.lblDate.plainText = Invoice.formatDate(data.date);
+    Paper.lblNumber.plainText = document.number ? "No. " + document.number : "";
+    Paper.lblDate.plainText = document.date;
 
-    const customer = data.customer;
+    const customer = document.customer;
     Paper.lblCustomerName.plainText = customer.name || "—";
     Paper.lblCustomerPhone.plainText = customer.phone;
     Paper.lblCustomerEmail.plainText = customer.email;
     Paper.lblBike.plainText = customer.bike;
     Paper.grpBike.visible = customer.bike ? 1 : 0;
 
-    Paper.lineIds = data.lines.map(function (line) { return line.id; });
-    data.lines.forEach(Paper.paintLine);
-    Paper.lblEmpty.visible = data.lines.every(Paper.isLineEmpty) ? 1 : 0;
+    Paper.paintLines(document.lines);
+    Paper.lblEmpty.visible = document.lines.length === 0 ? 1 : 0;
 
-    Paper.paintTotals(data);
-    Paper.lblNote.plainText = data.note;
+    Paper.paintTotals(document.totals);
+    Paper.lblNote.plainText = document.note;
+    Paper.lblTaxNote.plainText = document.taxNote;
     Paper.paginate();
 };
 
-Paper.paintTotals = function (data) {
-    const totals = Invoice.computeTotals(data);
-    Paper.rowLabor.lblValue.text = Invoice.formatMoney(totals.labor);
-    Paper.rowParts.lblValue.text = Invoice.formatMoney(totals.parts);
-    Paper.rowSubtotal.lblValue.text = Invoice.formatMoney(totals.subtotal);
+Paper.paintTotals = function (totals) {
+    Paper.rowLabor.lblValue.plainText = totals.labor;
+    Paper.rowParts.lblValue.plainText = totals.parts;
+    Paper.rowSubtotal.lblValue.plainText = totals.subtotal;
 
-    Paper.rowDiscount.visible = totals.discount > 0 ? 1 : 0;
-    Paper.rowDiscount.lblTitle.text = "Discount " + Invoice.formatPercent(totals.discountPercent) + " on labor";
-    Paper.rowDiscount.lblValue.text = "−" + Invoice.formatMoney(totals.discount);
+    Paper.rowDiscount.visible = totals.discount ? 1 : 0;
+    Paper.rowDiscount.lblTitle.plainText = totals.discountTitle;
+    Paper.rowDiscount.lblValue.plainText = totals.discount;
 
-    Paper.rowTax.lblTitle.text = "Sales tax 8.25% on " + Invoice.formatMoney(totals.taxable) + " of parts";
-    Paper.rowTax.lblValue.text = Invoice.formatMoney(totals.tax);
+    Paper.rowTax.lblTitle.plainText = totals.taxTitle;
+    Paper.rowTax.lblValue.plainText = totals.tax;
 
-    Paper.rowTotal.lblValue.text = Invoice.formatMoney(totals.total);
+    Paper.rowTotal.lblValue.plainText = totals.total;
 };
 
 // The sheets keep their real size for print; on the screen they are made smaller to fit their column.

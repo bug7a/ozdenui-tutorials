@@ -16,6 +16,27 @@ Money is counted in whole numbers only (cents, and hundredths for a quantity, a 
 
 The tests keep these rules: `node --test tests/`. `tests/invoice-totals.test.js` holds the invoice the owner worked out on paper (total $134.63). `tests/invoice-pencil.test.js` counts 100,000 made-up invoices a second way, with whole numbers only and no code of the app, and every amount must be the same. A change that makes a test fail is wrong. Do not change the test to make it pass.
 
+## The paper (the decisions of the shop owner)
+
+The paper is a design of its own: US Letter sheets, and the screen shows the same sheets the printer gets (`app/invoice-paper.js`).
+
+1. **Every sheet** has a margin on all four sides, the names of the columns, the number of the invoice, and which sheet it is ("Page 2 of 3").
+2. **A line is never cut in two.** Each line is measured and goes whole onto one sheet.
+3. **The total never stands on a sheet alone:** at least two lines go with it. The note and the tax line always stay with the totals.
+4. **A short invoice stays on one sheet.**
+
+The sheets are cut by `Paper.planSheets()` and `Paper.paginate()`, not by the printer. Check a change by printing to PDF with 3, 20, 38 and 90 lines (long descriptions too), and look at every sheet.
+
+## Every invoice is kept, and a printed invoice is a document (the decisions of the shop owner)
+
+1. **Every invoice is kept** in the book (`app/invoice-book.js`, the browser key `invoice-maker.book.v3`). New starts the next invoice; the one before it stays. Nothing is ever deleted.
+2. **The list:** number, customer, date, total, the newest on top. A few letters of the name find a customer; a click opens the invoice.
+3. **A printed invoice is a document. It can never change again:** not by typing, not by a new address of the shop, not by a new rule in a later version. When it is printed (the Print button, or the print keys of the browser), every text of its paper is written out and kept (`Book.markPrinted()`, `record.printed.document`). The paper of a printed invoice is drawn only from that document: it is never counted again, never filled from the shop, never moved to a new form of data. Do not change a stored document, and do not write code that reads anything else for a printed invoice.
+4. **To change a printed invoice, a copy is made** with a new number (`Book.addCopy()`). The copy is a draft.
+5. **What the browser kept before stays there.** A new version reads an old key and never writes or removes it (`invoice-maker.invoice.v2`, `invoice-maker.invoice`). A new form of data gets a new key, and moves the old data into it.
+
+`tests/invoice-book.test.js` keeps these rules.
+
 ## Where things are
 
 - `index.htm`: loads the library, the components and the app files, in that order.

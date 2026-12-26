@@ -1,12 +1,12 @@
 "use strict";
 
-// The invoice as data: the example, the totals, and the copy kept in the browser.
+// One invoice as data: the example, the totals, and the document (the texts printed on the paper).
+// All the invoices, and what the browser keeps: app/invoice-book.js.
 
 const Invoice = {};
 
-// WHY v2: the discount changed its meaning (labor only); an invoice kept by the first version stays under the old key.
-Invoice.STORAGE_KEY = "invoice-maker.invoice.v2";
 Invoice.SALES_TAX_HUNDREDTHS = 825; // 8.25%, on parts only, not on labor
+Invoice.TAX_NOTE = "Sales tax of 8.25% is charged on parts only. Labor is not taxed.";
 // The discount is taken off labor only: the parts are paid for by the shop, at their full price.
 Invoice.KINDS = [
     { value: "labor", label: "Labor" },
@@ -45,18 +45,19 @@ Invoice.createLine = function (data) {
     return { id: lastId + 1, description: "", kind: "labor", quantity: "1", price: "" };
 };
 
-// A new invoice for the next customer: the shop stays, the number goes up by one.
-Invoice.createNext = function (data) {
-    const next = Invoice.createExample();
-    next.shop = data.shop;
-    next.number = Invoice.nextNumber(data.number);
-    next.customer = { name: "", phone: "", email: "", bike: "" };
-    next.lines = [{ id: 1, description: "", kind: "labor", quantity: "1", price: "" }];
-    next.discount = "";
-    next.note = data.note;
-    return next;
+// An empty invoice for the next customer
+Invoice.createEmpty = function (number, note) {
+    return {
+        number: number,
+        date: Invoice.todayText(),
+        customer: { name: "", phone: "", email: "", bike: "" },
+        lines: [{ id: 1, description: "", kind: "labor", quantity: "1", price: "" }],
+        discount: "",
+        note: note || "",
+    };
 };
 
+// "1042" -> "1043", "A-0099" -> "A-0100"
 Invoice.nextNumber = function (number) {
     const match = String(number).match(/^(.*?)(\d+)$/);
     if (!match) return number;
@@ -64,16 +65,63 @@ Invoice.nextNumber = function (number) {
     return match[1] + digits;
 };
 
-// *** STORAGE
-
-Invoice.load = function () {
-    const saved = basic.storage.load(Invoice.STORAGE_KEY);
-    if (saved && saved.shop && Array.isArray(saved.lines)) return saved;
-    return Invoice.createExample();
+// The number at the end: "A-0099" -> 99; -1: no number
+Invoice.numberValue = function (number) {
+    const match = String(number).match(/(\d+)$/);
+    return match ? Number(match[1]) : -1;
 };
 
-Invoice.save = function (data) {
-    basic.storage.save(Invoice.STORAGE_KEY, data);
+Invoice.isLineEmpty = function (line) {
+    return String(line.description).trim() === "" && Invoice.toHundredths(line.price) === 0;
+};
+
+// *** THE DOCUMENT
+
+// Every text the paper shows, counted and written out. A printed invoice keeps this, and only this: it is never
+// counted again, so a later rule or a new address of the shop can not change it.
+Invoice.createDocument = function (shop, data) {
+    const totals = Invoice.computeTotals(data);
+    const money = Invoice.formatMoney;
+    const customer = data.customer || {};
+    const hasDiscount = totals.discount > 0;
+
+    return {
+        number: String(data.number || ""),
+        date: Invoice.formatDate(data.date),
+        shop: {
+            name: String(shop.name || ""),
+            street: String(shop.street || ""),
+            city: String(shop.city || ""),
+            contact: [shop.phone, shop.email].filter(Boolean).join("  ·  "),
+        },
+        customer: {
+            name: String(customer.name || ""),
+            phone: String(customer.phone || ""),
+            email: String(customer.email || ""),
+            bike: String(customer.bike || ""),
+        },
+        lines: data.lines.filter(function (line) { return !Invoice.isLineEmpty(line); }).map(function (line) {
+            return {
+                description: String(line.description),
+                kind: (line.kind === "part") ? "Part" : "Labor",
+                quantity: Invoice.formatQuantity(line.quantity),
+                price: money(Invoice.toHundredths(line.price) / 100),
+                amount: money(Invoice.lineCents(line) / 100),
+            };
+        }),
+        totals: {
+            labor: money(totals.labor),
+            parts: money(totals.parts),
+            subtotal: money(totals.subtotal),
+            discountTitle: hasDiscount ? "Discount " + Invoice.formatPercent(totals.discountPercent) + " on labor" : "",
+            discount: hasDiscount ? "−" + money(totals.discount) : "",
+            taxTitle: "Sales tax 8.25% on " + money(totals.taxable) + " of parts",
+            tax: money(totals.tax),
+            total: money(totals.total),
+        },
+        note: String(data.note || ""),
+        taxNote: Invoice.TAX_NOTE,
+    };
 };
 
 // *** NUMBERS
@@ -158,4 +206,11 @@ Invoice.formatDate = function (text) {
     const date = new Date(parts[0], parts[1] - 1, parts[2]);
     if (isNaN(date.getTime())) return "";
     return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+};
+
+// "2026-12-26" -> "12/26/2026"
+Invoice.formatShortDate = function (text) {
+    const parts = String(text || "").split("-");
+    if (parts.length !== 3) return "";
+    return parts[1] + "/" + parts[2] + "/" + parts[0];
 };
