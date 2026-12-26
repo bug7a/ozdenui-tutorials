@@ -7,10 +7,12 @@ app.js - Copy Shelf (made with the Tauri Starter of OzdenUI)
 THE SHELF: the things that were copied, newest on top, in a narrow window at the edge of the screen. Each kind has its
 own look at the left of its row, so it is found without reading: a text (gray lines), a link (a blue chain), a color
 (the color itself) and a picture (the picture itself). The pinned things stay on top.
-Rust keeps the shelf (src-tauri/src/shelf.rs); backend.js is the bridge. FOR NOW the things are samples and the
-clipboard of the system is not read or written.
+Rust reads the clipboard and keeps the shelf (src-tauri/src/watch.rs, shelf.rs); backend.js is the bridge, and a new
+copy comes with the event "shelf-changed". The promise of PRIVACY.md: a thing that looks like a secret comes as dots
+(a lock at its left), can not be pinned, and is gone ten minutes after its copy; the pause button stops the shelf.
 
-TRY: click a thing (it is ready to paste: it becomes the newest), the pin, the bin (Undo in the message), the search.
+TRY: click a thing (it is ready to paste: it becomes the newest), the pin, the bin (Undo in the message), the search,
+the pause.
 The keys: Cmd / Ctrl + F the search, ↓ from the search to the list, ↑ ↓ in the list, Enter or Space uses a thing,
 P pins it, Delete or Backspace throws it away. Enter in the search uses the first thing found.
 
@@ -32,6 +34,8 @@ const HOVER_COLOR = IS_DARK ? White(0.06) : Black(0.04);
 const PRESS_COLOR = IS_DARK ? White(0.1) : Black(0.07);
 const FOCUS_COLOR = IS_DARK ? "#8DB4FF" : "#2F6FED";
 const READY_COLOR = IS_DARK ? "#5FD39C" : "#178A57";
+const SECRET_COLOR = IS_DARK ? "#F0B35A" : "#A8640C"; // a secret, and the line of a paused shelf
+const SECRET_TILE_COLOR = IS_DARK ? "#3D2F1A" : "#FBEBD3";
 const SWATCH_LINE_COLOR = IS_DARK ? White(0.16) : Black(0.1);
 const STYLE_NAME = IS_DARK ? "minimalDark" : "minimal"; // the style package of the components
 const BUTTON_STYLE_NAME = STYLE_NAME; // the one of SmartButton (theme.js)
@@ -51,6 +55,7 @@ const ACTION_SIZE = 26;
 const ACTION_ICON_SIZE = 16;
 const MAIN_FONT_SIZE = 13;
 const INFO_FONT_SIZE = 11;
+const SECRET_DOTS_SIZE = 16; // px: the dots of a secret, seen at a glance
 const MAIN_LINE_COUNT = 2; // the lines of a text that are shown
 const MONO_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 const FLASH_TIME = 700; // ms: a used thing lights up in its new place
@@ -74,7 +79,13 @@ const ICONS = {
     pin: lineIcon(PIN_PATHS, SOFT_TEXT_COLOR),
     pinned: svgIcon('<g fill="' + FOCUS_COLOR + '" stroke="' + FOCUS_COLOR + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + PIN_PATHS + "</g>"),
     trash: lineIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', SOFT_TEXT_COLOR),
+    pause: lineIcon('<path d="M9 5v14M15 5v14"/>'),
+    play: lineIcon('<path d="M7 5l12 7-12 7z"/>'),
+    lock: lineIcon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', SECRET_COLOR),
 };
+
+// A thing that looks like a secret: its name on the row (its text is never on the page)
+const SECRET_NAMES = { key: "Key", card: "Card number", code: "Code" };
 
 // THE KINDS: the look at the left of a row. A color and a picture show themselves.
 const KINDS = {
@@ -95,7 +106,8 @@ const KINDS = {
 let clips = []; // the last answer of Rust, newest first
 let rowsById = new Map(); // id -> the row of the thing (made once, shown again)
 let readyId = null; // the newest thing: the one that would be pasted
-let lblCount, search, listBox, listGroup, lblPinned, lblRecent, lblEmpty, lblFooter;
+let status = { paused: false, notWatching: null }; // the last answer of Backend.getStatus()
+let lblCount, btnPause, search, listBox, listGroup, lblPinned, lblRecent, lblEmpty, lblFooter;
 
 // *** START:
 
@@ -116,7 +128,9 @@ const start = function () {
 
     // WHY silent: the search runs when the shelf comes (showShelf)
     search.setValue(Theme.takeSearchText(), 1);
+    Backend.listen("shelf-changed", showShelf);
     Backend.listClips().then(showShelf).catch(showError);
+    Backend.getStatus().then(showStatus).catch(showError);
 
 };
 
@@ -124,11 +138,14 @@ const start = function () {
 
 const createHeader = function () {
 
-    // GROUP: The name of the app, the count and the theme button
+    // GROUP: The name of the app, the count, the pause and the theme buttons
     HGroup({ left: 0, top: 0, width: "100%", height: HEADER_HEIGHT, align: "left center", gap: 8, padding: [SPACE, 0], position: "absolute", clipContent: 0 });
 
         Label({ text: "Copy Shelf", fontSize: 15, bold: 1, textColor: TEXT_COLOR });
         lblCount = Label({ fontSize: INFO_FONT_SIZE, textColor: SOFT_TEXT_COLOR, ellipsis: 1, grow: 1, css: { minWidth: "0px" } });
+        btnPause = SmartButton({ labelText: "", ariaLabel: "Pause", iconFile: ICONS.pause, styleName: BUTTON_STYLE_NAME, onClick: togglePause });
+        btnPause.elem.title = "Pause: nothing you copy comes in";
+        btnPause.shrink = 0;
         Theme.createButton();
 
     endGroup();
@@ -182,10 +199,10 @@ const createSectionTitle = function (text) {
 
 const createFooter = function () {
 
-    // GROUP: The bottom line: what this window does for now
+    // GROUP: The bottom line: is the shelf watching the clipboard (showStatus)
     HGroup({ left: 0, bottom: 0, width: "100%", height: FOOTER_HEIGHT, align: "left center", padding: [SPACE, 0], position: "absolute", border: [0, 1, 0, 0], borderColor: LINE_COLOR });
 
-        lblFooter = Label({ text: "Sample things: your clipboard is not used yet", fontSize: INFO_FONT_SIZE, textColor: SOFT_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
+        lblFooter = Label({ fontSize: INFO_FONT_SIZE, textColor: SOFT_TEXT_COLOR, ellipsis: 1, css: { minWidth: "0px" } });
 
     endGroup();
 
@@ -204,7 +221,7 @@ const createRow = function (clip) {
 
             // GROUP: The text and the info
             VGroup({ width: 10, height: "auto", align: "left center", gap: 2, grow: 1, css: { minWidth: "0px" } });
-                row.lblMain = Label({ width: "100%", fontSize: MAIN_FONT_SIZE, textColor: TEXT_COLOR, bold: clip.kind == "color" ? 1 : 0, css: mainTextCss(clip.kind) });
+                row.lblMain = Label({ width: "100%", fontSize: MAIN_FONT_SIZE, textColor: TEXT_COLOR, bold: clip.kind == "color" ? 1 : 0, css: mainTextCss(clip) });
                 row.lblInfo = Label({ width: "100%", fontSize: INFO_FONT_SIZE, textColor: SOFT_TEXT_COLOR, ellipsis: 1 });
             endGroup();
 
@@ -229,13 +246,15 @@ const createRow = function (clip) {
 
 };
 
-// The left of a row: the kind at a glance
+// The left of a row: the kind at a glance (a secret: a lock)
 const createTile = function (clip) {
 
     const kind = KINDS[clip.kind];
+    const tileColor = clip.secret ? SECRET_TILE_COLOR : kind.tileColor;
+    const iconFile = clip.secret ? ICONS.lock : kind.iconFile;
 
     // BOX: The tile
-    const tile = startBox({ width: TILE_SIZE, height: TILE_SIZE, round: TILE_ROUND, color: kind.tileColor || "transparent", shrink: 0 });
+    const tile = startBox({ width: TILE_SIZE, height: TILE_SIZE, round: TILE_ROUND, color: tileColor || "transparent", shrink: 0 });
 
         if (clip.kind == "color") {
             tile.color = clip.text;
@@ -251,11 +270,11 @@ const createTile = function (clip) {
             that.load(clip.picture);
         }
 
-        if (kind.iconFile) {
+        if (iconFile) {
             const iconSpace = (TILE_SIZE - TILE_ICON_SIZE) / 2;
             // ICON: The sign of the kind
             Icon({ left: iconSpace, top: iconSpace, width: TILE_ICON_SIZE, height: TILE_ICON_SIZE });
-            that.load(kind.iconFile);
+            that.load(iconFile);
         }
 
     endBox();
@@ -264,10 +283,11 @@ const createTile = function (clip) {
 
 };
 
-// A text shows its first lines; a link, a color and a picture name one line
-const mainTextCss = function (kind) {
-    if (kind == "color") return { fontFamily: MONO_FONT };
-    if (kind != "text") return { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+// A text shows its first lines; a link, a color, a picture and a secret (its dots) one line
+const mainTextCss = function (clip) {
+    if (clip.secret) return { whiteSpace: "nowrap", overflow: "hidden", letterSpacing: "0.04em", fontSize: SECRET_DOTS_SIZE + "px", color: SECRET_COLOR };
+    if (clip.kind == "color") return { fontFamily: MONO_FONT };
+    if (clip.kind != "text") return { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
     return { whiteSpace: "normal", wordBreak: "break-word", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: String(MAIN_LINE_COUNT), overflow: "hidden" };
 };
 
@@ -314,7 +334,9 @@ const addRowStyles = function () {
 const showShelf = function (newClips) {
 
     clips = newClips;
-    readyId = clips.length ? clips[0].id : null;
+    // WHY from Rust: the clipboard may hold a thing the shelf did not take (a marked password, a copy while paused)
+    const readyClip = clips.find(function (clip) { return clip.ready; });
+    readyId = readyClip ? readyClip.id : null;
     const pinned = clips.filter(function (clip) { return clip.pinned; });
     const recent = clips.filter(function (clip) { return !clip.pinned; });
 
@@ -357,11 +379,14 @@ const paintRow = function (row) {
     row.lblInfo.textColor = isReady ? READY_COLOR : SOFT_TEXT_COLOR;
     row.lblInfo.bold = isReady ? 1 : 0;
 
+    // WHY no pin for a secret: a pinned thing is written down (PRIVACY.md)
+    row.btnPin.visible = clip.secret ? 0 : 1;
     row.btnPin.icon.load(clip.pinned ? ICONS.pinned : ICONS.pin);
     row.btnPin.elem.classList.toggle("is-on", clip.pinned);
     row.btnPin.elem.title = clip.pinned ? "Unpin (P)" : "Pin (P)";
     row.btnPin.aria = { label: row.btnPin.elem.title, pressed: String(clip.pinned) };
-    row.aria = { label: KINDS[clip.kind].name + ": " + mainTextOf(clip) + (isReady ? ", ready to paste" : "") };
+    const readText = clip.secret ? SECRET_NAMES[clip.secret] + ", hidden" : KINDS[clip.kind].name + ": " + mainTextOf(clip);
+    row.aria = { label: readText + (isReady ? ", ready to paste" : "") };
 
 };
 
@@ -444,7 +469,33 @@ const flashRow = function (row) {
 };
 
 const togglePin = function (clip) {
+    if (clip.secret) {
+        Toast.show({ key: "secret-pin", type: "info", titleText: "A secret can not be pinned", messageText: "Pinned things are written down. It is gone in " + timeLeftText(clip) + "." });
+        return;
+    }
     Backend.setPinned(clip.id, !clip.pinned).then(showShelf).catch(showError);
+};
+
+// The pause button: while it is paused, nothing that is copied comes in
+const togglePause = function () {
+    Backend.setPaused(!status.paused).then(showStatus).catch(showError);
+};
+
+// The pause button and the bottom line tell whether the shelf takes the copies
+const showStatus = function (newStatus) {
+    status = newStatus;
+    btnPause.setIcon(status.paused ? ICONS.play : ICONS.pause);
+    btnPause.elem.title = status.paused ? "Go on: take what you copy" : "Pause: nothing you copy comes in";
+    btnPause.aria = { label: status.paused ? "Go on" : "Pause", pressed: String(status.paused) };
+    lblFooter.plainText = footerTextOf(status);
+    lblFooter.textColor = status.paused ? SECRET_COLOR : SOFT_TEXT_COLOR;
+    lblFooter.bold = status.paused ? 1 : 0;
+};
+
+const footerTextOf = function (status) {
+    if (status.paused) return "Paused: nothing you copy comes in";
+    if (status.notWatching) return status.notWatching;
+    return "Watching your clipboard · secrets go in 10 min";
 };
 
 // Thrown away, with an Undo in the message. The keys go on from the next row.
@@ -470,7 +521,7 @@ const removeClip = function (clip) {
 };
 
 const restoreClip = function (clip) {
-    Backend.restoreClip(clip).then(showShelf).catch(showError);
+    Backend.restoreClip(clip.id).then(showShelf).catch(showError);
 };
 
 const showError = function (error, titleText = "The shelf could not do it") {
@@ -537,10 +588,13 @@ const mainTextOf = function (clip) {
 
 // "Link · 2 min", "3 lines · 22 h", "rgb(47, 111, 237) · now", "1440 × 900 · 12 min"
 const infoTextOf = function (clip) {
+    if (clip.secret) return kindDetailOf(clip);
     return [kindDetailOf(clip), ageText(clip.copiedAt)].join(" · ");
 };
 
+// A secret: "Key · gone in 8 min" (its text is not here: dots)
 const kindDetailOf = function (clip) {
+    if (clip.secret) return SECRET_NAMES[clip.secret] + " · gone in " + timeLeftText(clip);
     if (clip.kind == "link") return hostOf(clip.text);
     if (clip.kind == "color") return rgbTextOf(clip.text);
     if (clip.kind == "picture") return clip.width + " × " + clip.height;
@@ -574,9 +628,16 @@ const ageText = function (millis) {
     return Math.floor(age / DAY) + " days";
 };
 
+// The ten minutes of a secret: "8 min", "1 min" (its last minute)
+const timeLeftText = function (clip) {
+    const left = Math.max(0, clip.expiresAt - Date.now());
+    return Math.max(1, Math.ceil(left / MINUTE)) + " min";
+};
+
 // The message of a thing thrown away: one short line
 const shortTextOf = function (clip) {
     const SHORT_LENGTH = 48;
+    if (clip.secret) return SECRET_NAMES[clip.secret] + " (hidden)";
     const text = mainTextOf(clip).replace(/\s+/g, " ");
     return text.length > SHORT_LENGTH ? text.slice(0, SHORT_LENGTH - 1) + "…" : text;
 };
@@ -610,6 +671,18 @@ window.checkViews = {
     },
     nothing: function () {
         search.setValue("zebra");
+    },
+    secretPin: function () {
+        const secret = clips.find(function (clip) { return clip.secret; });
+        togglePin(secret);
+        Backend.setPinned(secret.id, true).then(
+            function () { console.log("FAIL: the secret was pinned"); },
+            function (error) { console.log("pinning the secret: " + error); },
+        );
+    },
+    paused: function () {
+        togglePause();
+        setTimeout(function () { console.log("footer: " + lblFooter.elem.textContent); }, CHECK_WAIT);
     },
     removed: function () {
         const count = clips.length;

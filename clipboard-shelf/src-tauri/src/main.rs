@@ -17,9 +17,33 @@
 
 #[cfg(feature = "window-check")]
 mod check;
+mod clipboard;
 mod edge;
+mod privacy;
 mod shelf;
 mod theme;
+mod watch;
+
+use tauri::Manager;
+
+/// The shelf with the pinned things of the last run (pins.json in the data folder of the app; PRIVACY.md)
+#[cfg(not(feature = "window-check"))]
+fn open_shelf(app: &tauri::AppHandle) -> shelf::Shelf {
+    let pins_file = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|folder| folder.join("pins.json"));
+    shelf::Shelf::open(pins_file)
+}
+
+// WHY another folder and the samples: the window check must not read or change the pins of the person
+#[cfg(feature = "window-check")]
+fn open_shelf(_app: &tauri::AppHandle) -> shelf::Shelf {
+    let shelf = shelf::Shelf::open(Some(check::settings_folder().join("pins.json")));
+    shelf.add_samples(shelf::now_millis());
+    shelf
+}
 
 /// A dev build opened by itself (a double click) gets a console window next to the app: it is closed. In a terminal
 /// (cargo tauri dev, cargo run) nothing changes, the texts of println! and of a panic are read there.
@@ -44,10 +68,12 @@ fn main() {
     close_own_console();
 
     let builder = tauri::Builder::default()
-        // The things on the shelf: a command gets them as State<shelf::Shelf>
-        .manage(shelf::Shelf::with_samples())
         // Once, when the app starts. The builder keeps only one .setup(...): what else your app does then goes in here.
         .setup(|app| {
+            // The things on the shelf (a command gets them as State<shelf::Shelf>): the pinned ones of the last run.
+            // WHY before the window: its page asks for the shelf at once
+            app.manage(open_shelf(app.handle()));
+            watch::start(app.handle());
             // The window of tauri.conf.json ("create": false there), in the color of its page from the first moment
             theme::open_main_window(app.handle())?;
             edge::stand_at_the_right_edge(app.handle());
@@ -60,6 +86,8 @@ fn main() {
             shelf::set_pinned,
             shelf::remove_clip,
             shelf::restore_clip,
+            shelf::get_status,
+            shelf::set_paused,
             theme::get_theme,
             theme::set_theme
         ]);

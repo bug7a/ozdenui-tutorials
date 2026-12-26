@@ -32,7 +32,14 @@ ui/theme.js              the button of the light and the dark look; it draws the
 ui/basic/, ui/comp/      the library and the components of the page (copies: do not edit them)
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
-src-tauri/src/shelf.rs   the shelf: the copied things in memory, sample things for now (no real clipboard yet)
+PRIVACY.md               the promise of the app: every line has a test that starts with promise("the same words")
+src-tauri/src/shelf.rs   the shelf: the copied things in memory; only the pinned ones go to pins.json
+src-tauri/src/privacy.rs what must not be kept: the marks of password managers, what looks like a key, a card, a code
+src-tauri/src/clipboard.rs  the clipboard of macOS (NSPasteboard: its types hold the marks); other systems: not read
+src-tauri/src/watch.rs   the thread that looks at the clipboard and sends "shelf-changed" to the page
+src-tauri/tests/privacy.rs  nothing reaches the network; no line of PRIVACY.md without its test
+NOTE: cargo here may build on another machine (Windows): the macOS code of clipboard.rs is compiled only on a Mac
+      (the tests.yml workflow, or cargo on the Mac itself)
 src-tauri/src/edge.rs    puts the window at the right edge of the screen (alwaysOnTop in tauri.conf.json)
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it

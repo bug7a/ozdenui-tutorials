@@ -25,7 +25,7 @@ const WindowCheck = {};
 WindowCheck.WAIT_LIMIT = 10000; // ms: the longest wait for one step
 WindowCheck.WAIT_STEP = 50; // ms
 WindowCheck.KEPT_KEY = "window-check"; // sessionStorage: { lines, failed, theme, searchText } for the page in its other look
-WindowCheck.SAMPLE_COUNT = 14; // the samples of shelf.rs (the tag text of the check comes with them)
+WindowCheck.SAMPLE_COUNT = 16; // the samples of shelf.rs, with a key and the tag text of the check
 WindowCheck.kept = {};
 WindowCheck.lines = [];
 WindowCheck.failed = 0;
@@ -126,7 +126,8 @@ WindowCheck.run = async function () {
     // The page in the app, and the shelf of Rust
     WindowCheck.expect(Backend.isInApp(), "the page runs in the app (window.__TAURI__)");
     await WindowCheck.until(function () { return clips.length > 0; }, "the shelf");
-    WindowCheck.expect(clips.length == WindowCheck.SAMPLE_COUNT + 1, "Rust gives the sample shelf: " + clips.length + " things");
+    WindowCheck.expect(clips.length == WindowCheck.SAMPLE_COUNT, "Rust gives the sample shelf: " + clips.length + " things");
+    WindowCheck.expect(readyId == clips[0].id, "the newest thing is ready to paste");
     const isNewestFirst = clips.every(function (clip, index) { return index == 0 || clips[index - 1].copiedAt >= clip.copiedAt; });
     WindowCheck.expect(isNewestFirst, "the shelf is newest first");
     const kinds = ["text", "link", "color", "picture"].filter(function (kind) { return Boolean(WindowCheck.firstOfKind(kind)); });
@@ -143,19 +144,37 @@ WindowCheck.run = async function () {
     WindowCheck.expect(tagRow.lblMain.elem.textContent == CHECK.tagText, "a copied text with a tag in it is shown as it is written");
     WindowCheck.expect(!document.querySelector('img[src="x"]') && !window.CHECK_TAG_RAN, "a copied text with a tag in it does not become HTML");
 
-    // Use: a click makes a thing the newest, ready to paste
-    const picture = WindowCheck.firstOfKind("picture");
-    rowsById.get(picture.id).elem.click();
-    await WindowCheck.until(function () { return clips[0].id == picture.id; }, "the used picture on top");
-    WindowCheck.expect(clips[0].id == picture.id && readyId == picture.id, "a click makes the thing the newest: " + picture.text);
-    WindowCheck.expect(rowsById.get(picture.id).lblInfo.elem.textContent.startsWith("✓ Ready to paste"), "its row says it is ready to paste");
+    // PRIVACY.md: a thing that looks like a secret comes as dots, and can not be pinned
+    const secret = clips.find(function (clip) { return clip.secret; });
+    const secretRow = rowsById.get(secret.id);
+    WindowCheck.expect(secret.secret == "key" && /^•+$/.test(secret.text) && Boolean(secret.expiresAt), "the sample key comes from Rust as dots, with its end time");
+    WindowCheck.expect(secretRow.btnPin.visible == 0 && secretRow.lblInfo.elem.textContent.startsWith("Key · gone in"), "its row has no pin and says when it is gone: " + secretRow.lblInfo.elem.textContent);
+    const pinError = await Backend.setPinned(secret.id, true).then(function () { return ""; }, String);
+    WindowCheck.expect(pinError.includes("can not be pinned"), "Rust does not pin a secret: " + pinError);
+
+    // Pause: Rust keeps the state, the bottom line says it
+    btnPause.elem.click();
+    await WindowCheck.until(function () { return status.paused; }, "the pause");
+    WindowCheck.expect((await Backend.getStatus()).paused && lblFooter.elem.textContent.startsWith("Paused"), "the pause button pauses the shelf: " + lblFooter.elem.textContent);
+    btnPause.elem.click();
+    await WindowCheck.until(function () { return !status.paused; }, "the shelf goes on");
+
+    // Use: a click makes a thing the newest, ready to paste (the check does not write the clipboard: clipboard.rs).
+    // WHY a text: a sample picture is a file of the page, not a PNG of a copy, so it can not be pasted
+    const used = clips.find(function (clip) { return clip.kind == "text" && !clip.secret && !clip.pinned; });
+    rowsById.get(used.id).elem.click();
+    await WindowCheck.until(function () { return clips[0].id == used.id; }, "the used text on top");
+    WindowCheck.expect(clips[0].id == used.id && readyId == used.id, "a click makes the thing the newest: " + used.text);
+    WindowCheck.expect(rowsById.get(used.id).lblInfo.elem.textContent.startsWith("✓ Ready to paste"), "its row says it is ready to paste");
+    const pictureError = await Backend.useClip(WindowCheck.firstOfKind("picture").id).then(function () { return ""; }, String);
+    WindowCheck.expect(pictureError.includes("sample picture"), "a sample picture is not pasted, with a text that says why: " + pictureError);
 
     // Pin: the pin button of a row, and the P key
     const color = WindowCheck.firstOfKind("color");
     rowsById.get(color.id).btnPin.elem.click();
     await WindowCheck.until(function () { return WindowCheck.clipOf(color.id).pinned; }, "the pinned color");
     const pinnedRows = foundRows().filter(function (row) { return row.clip.pinned; });
-    WindowCheck.expect(pinnedRows.includes(rowsById.get(color.id)) && clips[0].id == picture.id, "the pin keeps the thing on top, and does not use it");
+    WindowCheck.expect(pinnedRows.includes(rowsById.get(color.id)) && clips[0].id == used.id, "the pin keeps the thing on top, and does not use it");
     WindowCheck.pressKey(rowsById.get(color.id), "p");
     await WindowCheck.until(function () { return !WindowCheck.clipOf(color.id).pinned; }, "the color unpinned with P");
     WindowCheck.expect(!WindowCheck.clipOf(color.id).pinned, "P unpins it again");
