@@ -14,12 +14,14 @@ requested, what came back, what was wrong, and what to say next.
 | [A desktop app that makes photos small enough for an email](image-resizer) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/image-resizer/) | 5 | "Which photo is 19x smaller? I let AI choose, then used my eyes", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A drag-and-drop board for a small band](kanban-board) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/kanban-board/) | 8 | "Build a drag-and-drop board with AI: first ask how a drag can end", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A shelf for the things you copy](clipboard-shelf) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/clipboard-shelf/) | 5 | "This AI-built app sees all I copy. Did it keep my password?", soon on [@js-components](https://www.youtube.com/@js-components) |
+| [An invoice maker for a bicycle repair shop](invoice-maker) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/invoice-maker/) | 7 | "My AI-built invoice app was 7 dollars off, and it made no mistake", soon on [@js-components](https://www.youtube.com/@js-components) |
 
 ## How to read a project
 
 - Its folder has the finished code and a README with every request, word for word.
 - **Each request is one commit.** Open "What it changed" beside a request to see what the tool did with it.
-- The code is as the tool left it. Nobody changed it by hand, so you see what you would get.
+- The code is as the tool left it, so you see what you would get. If something small was changed by hand, the README of
+  the project names it.
 
 ## Take one project
 
