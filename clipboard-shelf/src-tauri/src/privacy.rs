@@ -87,7 +87,27 @@ pub fn looks_secret(text: &str) -> Option<Secret> {
     if is_code(text) {
         return Some(Secret::Code);
     }
+    if has_key_inside(text) {
+        return Some(Secret::Key);
+    }
     None
+}
+
+// What may stand around a key in a sentence: "the key is `sk-...`." or (sk-...)
+const WORD_EDGES: [char; 14] = [
+    '"', '\'', '`', ',', ';', '.', ':', '!', '?', '(', ')', '[', ']', '>',
+];
+
+/// A key in a longer text: a line of a settings file (API_KEY=...), a private key in a message, a key as one word of
+/// a sentence. WHY: a secret often comes with the text around it; the whole copy is then shown as dots.
+fn has_key_inside(text: &str) -> bool {
+    let has_private_key = text.contains("-----BEGIN") && text.contains("PRIVATE KEY");
+    let has_secret_line = text.lines().any(|line| is_secret_setting(line.trim()));
+    let has_key_word = text
+        .split_whitespace()
+        .map(|word| word.trim_matches(WORD_EDGES))
+        .any(|word| is_secret_setting(word) || is_key(word));
+    has_private_key || has_secret_line || has_key_word
 }
 
 fn is_private_key(text: &str) -> bool {
@@ -126,9 +146,12 @@ fn is_key(text: &str) -> bool {
     if has_known_start && text.len() >= MIN_KNOWN_KEY_LENGTH {
         return true;
     }
+    // WHY "=" only at the end (the padding of base64): a word with "=" inside is a setting or a piece of code
+    // (onerror=window.ON_LOAD=1), and a setting is a secret only by its name (is_secret_setting)
     let is_key_alphabet = text
+        .trim_end_matches('=')
         .chars()
-        .all(|letter| letter.is_ascii_alphanumeric() || "_-+/=.".contains(letter));
+        .all(|letter| letter.is_ascii_alphanumeric() || "_-+/.".contains(letter));
     let has_every_kind = text.chars().any(|letter| letter.is_ascii_uppercase())
         && text.chars().any(|letter| letter.is_ascii_lowercase())
         && text.chars().any(|letter| letter.is_ascii_digit());
@@ -276,9 +299,61 @@ mod tests {
             "4111 1111 1111 1112", // a number that fails the check of the cards
             "npm create basicjs@latest my-app -- --template tauri",
             "keyboard",
+            // Longer texts: every line and every word is looked at, and these have none
+            "Meeting notes\n- the launch moves to the 14th\n- Ayse writes the release text\n- the icons are done",
+            "DATABASE_HOST=localhost\nDATABASE_PORT=5432\nLOG_LEVEL=debug",
+            "Password: it is in the vault, ask Ayse.",
+            "<img src=x onerror=window.CHECK_TAG_RAN=1>",
         ];
         for text in plain {
             assert_eq!(looks_secret(text), None, "{text}");
+        }
+    }
+
+    // The first copy that came through: a settings file of three lines, its key on the last one
+    #[test]
+    fn a_key_in_a_line_of_a_settings_file_looks_like_a_secret() {
+        promise("What only looks like a secret, a key, a card number or a code, is shown as dots and is gone after ten minutes.");
+        let settings = [
+            "DATABASE_HOST=localhost".to_string(),
+            "DATABASE_PORT=5432".to_string(),
+            fake("STRIPE_SECRET_", "KEY=4fG7hJ2kL9mN3pQ8rS1tV6wX"),
+        ]
+        .join("\n");
+        assert_eq!(looks_secret(&settings), Some(Secret::Key));
+
+        // The same in a .env file with export and quotes, the key in its middle line
+        let exported = [
+            "export APP_NAME=shelf".to_string(),
+            fake("export GITHUB_", "TOKEN=\"abc123def456ghi789\""),
+            "export DEBUG=1".to_string(),
+        ]
+        .join("\n");
+        assert_eq!(looks_secret(&exported), Some(Secret::Key));
+    }
+
+    // The second: a message with a key as one of its words
+    #[test]
+    fn a_key_in_the_middle_of_a_message_looks_like_a_secret() {
+        promise("What only looks like a secret, a key, a card number or a code, is shown as dots and is gone after ten minutes.");
+        let messages = [
+            format!(
+                "Hi! Here is the new key for the staging server: {}. Please do not share it.",
+                fake("sk-", "proj-4fG7hJ2kL9mN3pQ8rS1tV6wX")
+            ),
+            "Use Qx7vR2mK9pL4tW8zN3bH6cJ1dF5gS0aY for the test account (it expires on Friday)"
+                .to_string(),
+            format!(
+                "The deploy key is `{}`, thanks",
+                fake("gh", "p_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8")
+            ),
+            fake(
+                "Here it is:\n-----BEGIN OPENSSH PRIVATE ",
+                "KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\nbye",
+            ),
+        ];
+        for message in messages {
+            assert_eq!(looks_secret(&message), Some(Secret::Key), "{message}");
         }
     }
 }

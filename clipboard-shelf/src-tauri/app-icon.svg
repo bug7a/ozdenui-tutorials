@@ -1,17 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<!-- The icon of the app: the mark of basic.js (03-webpages/webpage-basicjs/assets/favicon.svg) on a light square
-     with round corners, from edge to edge (macOS wants room around it: the tool adds it for macOS only).
+<!-- The icon of Copy Shelf: a shelf of two boards with the kinds of the app on it (a text, a link, colors, a picture),
+     on a light square with round corners, from edge to edge (macOS wants room around it: the tool adds it for macOS
+     only). Big and simple shapes, so it reads at 16 px too.
      Every size is made by examples/make-icons.rs (its header has the command) -->
-<rect width="1024" height="1024" rx="230" fill="#F4F5F2"/>
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3B2C6B"/>
+    <stop offset="0.6" stop-color="#E0607E"/>
+    <stop offset="1" stop-color="#F7B267"/>
+  </linearGradient>
+  <clipPath id="frame"><rect x="196" y="566" width="330" height="214" rx="22"/></clipPath>
+</defs>
+
+<!-- The ground -->
+<rect width="1024" height="1024" rx="230" fill="#FBFBFA"/>
 <rect x="0.6" y="0.6" width="1022.8" height="1022.8" rx="229.4" fill="none" stroke="rgba(0,0,0,0.12)" stroke-width="1.2"/>
-<g transform="translate(512 512) scale(6.462) translate(-157 -163)">
-<path d="M157 175.101V133L141.328 155.734L134.966 163.734L157 175.101Z" fill="#DCDCDC"/>
-<path d="M129.881 192.783C149.595 193.196 161.124 192.917 182.424 192.783C173.34 186.251 167.897 182.339 157 175.101C145.945 181.959 139.995 185.775 129.881 192.783Z" fill="#DCDCDC"/>
-<path d="M107 152.366L134.966 163.734L141.328 155.734C127.664 154.759 120.213 153.8 107 152.366Z" fill="#DCDCDC"/>
-<path d="M179.034 163.734L207 152.366C193.318 153.892 185.717 154.665 172.672 155.734L179.034 163.734Z" fill="#DCDCDC"/>
-<path d="M107 152.366L129.881 192.783C139.995 185.775 145.945 181.959 157 175.101L134.966 163.734L107 152.366Z" fill="#BCBCBC"/>
-<path d="M157 175.101L179.034 163.734L172.672 155.734L157 133V175.101Z" fill="white"/>
-<path d="M182.424 192.783L207 152.366L179.034 163.734L157 175.101C167.897 182.339 173.34 186.251 182.424 192.783Z" fill="white"/>
-<path d="M141.328 155.734C127.664 154.759 120.213 153.8 107 152.366L129.881 192.783C149.595 193.196 161.124 192.917 182.424 192.783L207 152.366C193.318 153.892 185.717 154.665 172.672 155.734M107 152.366L134.966 163.734M129.881 192.783C139.995 185.775 145.945 181.959 157 175.101M182.424 192.783C173.34 186.251 167.897 182.339 157 175.101M207 152.366L179.034 163.734M157 175.101L179.034 163.734M157 175.101V133M157 175.101L134.966 163.734M134.966 163.734L141.328 155.734L157 133L172.672 155.734L179.034 163.734" fill="none" stroke="#404040" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+
+<!-- THE TOP BOARD: a text, a link and a color -->
+<!-- A text: a card with its lines -->
+<rect x="190" y="214" width="196" height="250" rx="26" fill="#FFFFFF" stroke="#D9D9D3" stroke-width="8"/>
+<path d="M234 280h108M234 326h108M234 372h70" stroke="#5A5A54" stroke-width="22" stroke-linecap="round"/>
+<!-- A link: a blue tile with a chain -->
+<rect x="414" y="268" width="196" height="196" rx="40" fill="#2F6FED"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M496 394a40 40 0 0 0 57 0l27-27a40 40 0 0 0-57-57l-9 9"/>
+  <path d="M528 338a40 40 0 0 0-57 0l-27 27a40 40 0 0 0 57 57l9-9"/>
 </g>
+<!-- Colors: the colors themselves -->
+<rect x="638" y="312" width="152" height="152" rx="32" fill="#F2A541"/>
+<rect x="696" y="236" width="94" height="94" rx="22" fill="#1E9E6A" stroke="#FBFBFA" stroke-width="10"/>
+<!-- The board -->
+<rect x="150" y="464" width="724" height="40" rx="14" fill="#8A5A3B"/>
+<rect x="150" y="496" width="724" height="14" rx="7" fill="#6B4229"/>
+
+<!-- THE BOTTOM BOARD: a picture, and a pinned note -->
+<!-- A picture: a sunset in a frame -->
+<g clip-path="url(#frame)">
+  <rect x="196" y="566" width="330" height="214" fill="url(#sky)"/>
+  <circle cx="361" cy="712" r="56" fill="#FFD58A"/>
+  <path d="M196 724c60-34 120 14 190-8s100 22 140-2v66H196z" fill="#7A3E6B"/>
+</g>
+<rect x="196" y="566" width="330" height="214" rx="22" fill="none" stroke="#FFFFFF" stroke-width="12"/>
+<!-- A pinned note: it stays on the shelf -->
+<rect x="566" y="596" width="196" height="184" rx="26" fill="#FFFFFF" stroke="#D9D9D3" stroke-width="8"/>
+<path d="M610 680h108M610 724h72" stroke="#B8B8B0" stroke-width="20" stroke-linecap="round"/>
+<g transform="translate(700 560)">
+  <path d="M-26 0h52l-9 44 26 26h-86l26-26z" fill="#2F6FED"/>
+  <path d="M0 70v40" stroke="#2F6FED" stroke-width="14" stroke-linecap="round"/>
+</g>
+<!-- The board -->
+<rect x="150" y="780" width="724" height="40" rx="14" fill="#8A5A3B"/>
+<rect x="150" y="812" width="724" height="14" rx="7" fill="#6B4229"/>
 </svg>
