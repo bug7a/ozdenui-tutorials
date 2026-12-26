@@ -257,7 +257,7 @@ impl Shelf {
         }
     }
 
-    fn status(&self) -> Result<Status, String> {
+    pub fn status(&self) -> Result<Status, String> {
         let things = self.lock()?;
         Ok(Status {
             paused: things.paused,
@@ -545,11 +545,13 @@ pub fn get_status(shelf: State<Shelf>) -> Result<Status, String> {
     shelf.status()
 }
 
-/// Paused: nothing that is copied comes in (watch.rs), also not when it goes on again
-#[tauri::command]
-pub fn set_paused(shelf: State<Shelf>, paused: bool) -> Result<Status, String> {
-    shelf.lock()?.paused = paused;
-    shelf.status()
+impl Shelf {
+    /// Paused: nothing that is copied comes in (watch.rs), also not when it goes on again.
+    /// The command is in shell.rs: the menu of the tray icon shows the pause too.
+    pub fn set_paused(&self, paused: bool) -> Result<Status, String> {
+        self.lock()?.paused = paused;
+        self.status()
+    }
 }
 
 #[cfg(test)]

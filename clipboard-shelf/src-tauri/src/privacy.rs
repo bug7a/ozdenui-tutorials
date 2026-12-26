@@ -17,10 +17,12 @@ pub const DOTS: &str = "••••••••••••";
 // The marks a program puts on its copy (one more type on the clipboard): "do not keep this".
 // macOS: the types of nspasteboard.org (1Password, Bitwarden, KeePassXC...). Windows: the formats of the clipboard history
 // of Windows. Linux (KDE): the hint of the password managers.
-const SECRET_MARKS: [&str; 4] = [
+const SECRET_MARKS: [&str; 6] = [
     "org.nspasteboard.ConcealedType",
     "com.agilebits.onepassword",
     "ExcludeClipboardContentFromMonitorProcessing",
+    "CanIncludeInClipboardHistory=0", // Windows: the format with a DWORD 0 (clipboard.rs names it so)
+    "Clipboard Viewer Ignore",        // Windows: KeePass
     "x-kde-passwordManagerHint",
 ];
 // WHY these too: a copy made for a moment (inside a program, or typed by a program for you) is not a thing you copied

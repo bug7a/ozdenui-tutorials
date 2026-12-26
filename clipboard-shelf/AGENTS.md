@@ -35,11 +35,12 @@ src-tauri/src/main.rs    the plugins, the state, the list of the commands (gener
 PRIVACY.md               the promise of the app: every line has a test that starts with promise("the same words")
 src-tauri/src/shelf.rs   the shelf: the copied things in memory; only the pinned ones go to pins.json
 src-tauri/src/privacy.rs what must not be kept: the marks of password managers, what looks like a key, a card, a code
-src-tauri/src/clipboard.rs  the clipboard of macOS (NSPasteboard: its types hold the marks); other systems: not read
+src-tauri/src/clipboard.rs  the clipboard of Windows (user32) and macOS (NSPasteboard): their formats hold the marks
 src-tauri/src/watch.rs   the thread that looks at the clipboard and sends "shelf-changed" to the page
+src-tauri/src/shell.rs   Ctrl+Shift+V, the icon beside the clock (show, pause, quit), a close that only hides
 src-tauri/tests/privacy.rs  nothing reaches the network; no line of PRIVACY.md without its test
-NOTE: cargo here may build on another machine (Windows): the macOS code of clipboard.rs is compiled only on a Mac
-      (the tests.yml workflow, or cargo on the Mac itself)
+NOTE: cargo here builds on another machine (Windows), whose clipboard holds a sample text: the window check reads and
+      writes it. The macOS code of clipboard.rs is compiled only on a Mac (the tests.yml workflow)
 src-tauri/src/edge.rs    puts the window at the right edge of the screen (alwaysOnTop in tauri.conf.json)
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it

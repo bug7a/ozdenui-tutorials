@@ -6,7 +6,9 @@ window-check.js - Copy Shelf (made with the Tauri Starter of OzdenUI)
 
 THE WINDOW CHECK: this script plays the page in the real window of the app and tells Rust what it saw.
 Run it in src-tauri/:  cargo run --features window-check
-Rust (src-tauri/src/check.rs) puts one more thing on the shelf: a text that is an HTML tag (window.CHECK.tagText). It
+It reads and writes the real clipboard of the build computer, which holds a sample text (never run it where the
+clipboard holds your own things). Rust (src-tauri/src/check.rs) puts one more thing on the shelf: a text that is an
+HTML tag (window.CHECK.tagText). It
 runs this script when the page is loaded, prints its lines and closes the app. The exit code is 0 when no line failed.
 The errors of the page are kept by check.rs from its first line (window.CHECK_PAGE_ERRORS), also the ones of its load.
 
@@ -56,6 +58,11 @@ WindowCheck.until = function (isReady, text) {
 
 WindowCheck.clipOf = function (id) {
     return clips.find(function (clip) { return clip.id == id; });
+};
+
+// The samples of shelf.rs have the first numbers; a copy of the clipboard comes after them
+WindowCheck.isSample = function (clip) {
+    return clip.id <= WindowCheck.SAMPLE_COUNT;
 };
 
 WindowCheck.firstOfKind = function (kind) {
@@ -126,8 +133,15 @@ WindowCheck.run = async function () {
     // The page in the app, and the shelf of Rust
     WindowCheck.expect(Backend.isInApp(), "the page runs in the app (window.__TAURI__)");
     await WindowCheck.until(function () { return clips.length > 0; }, "the shelf");
-    WindowCheck.expect(clips.length == WindowCheck.SAMPLE_COUNT, "Rust gives the sample shelf: " + clips.length + " things");
-    WindowCheck.expect(readyId == clips[0].id, "the newest thing is ready to paste");
+    const sampleCount = clips.filter(WindowCheck.isSample).length;
+    WindowCheck.expect(sampleCount == WindowCheck.SAMPLE_COUNT, "Rust gives the sample shelf: " + sampleCount + " things");
+
+    // THE REAL CLIPBOARD (clipboard.rs): the one of the build computer holds a sample text, and the watch takes it
+    const watchStatus = await Backend.getStatus();
+    WindowCheck.expect(!watchStatus.notWatching, "the clipboard of this system is read: " + (watchStatus.notWatching || "yes"));
+    await WindowCheck.until(function () { return clips.some(function (clip) { return !WindowCheck.isSample(clip); }); }, "the copy on the clipboard");
+    const copied = clips.find(function (clip) { return !WindowCheck.isSample(clip); });
+    WindowCheck.expect(Boolean(copied) && copied.ready && clips[0].id == copied.id, "the copy on the clipboard comes in on top, ready to paste: a " + (copied ? copied.kind : "nothing"));
     const isNewestFirst = clips.every(function (clip, index) { return index == 0 || clips[index - 1].copiedAt >= clip.copiedAt; });
     WindowCheck.expect(isNewestFirst, "the shelf is newest first");
     const kinds = ["text", "link", "color", "picture"].filter(function (kind) { return Boolean(WindowCheck.firstOfKind(kind)); });
@@ -159,13 +173,26 @@ WindowCheck.run = async function () {
     btnPause.elem.click();
     await WindowCheck.until(function () { return !status.paused; }, "the shelf goes on");
 
-    // Use: a click makes a thing the newest, ready to paste (the check does not write the clipboard: clipboard.rs).
+    // Use: a click puts a thing on the clipboard (of the build computer), makes it the newest and puts the shelf away.
+    // WHY a stand-in for hideWindow: a hidden window would stop the check; shell.rs hides it
+    let hideCount = 0;
+    Backend.hideWindow = function () {
+        hideCount++;
+        return Promise.resolve();
+    };
     // WHY a text: a sample picture is a file of the page, not a PNG of a copy, so it can not be pasted
-    const used = clips.find(function (clip) { return clip.kind == "text" && !clip.secret && !clip.pinned; });
+    const used = clips.find(function (clip) { return WindowCheck.isSample(clip) && clip.kind == "text" && !clip.secret && !clip.pinned; });
+    const countBeforeUse = clips.length;
     rowsById.get(used.id).elem.click();
-    await WindowCheck.until(function () { return clips[0].id == used.id; }, "the used text on top");
+    await WindowCheck.until(function () { return clips[0].id == used.id && hideCount == 1; }, "the used text on top");
     WindowCheck.expect(clips[0].id == used.id && readyId == used.id, "a click makes the thing the newest: " + used.text);
     WindowCheck.expect(rowsById.get(used.id).lblInfo.elem.textContent.startsWith("✓ Ready to paste"), "its row says it is ready to paste");
+    WindowCheck.expect(hideCount == 1, "a click puts the shelf away, so the program under it can paste");
+    // WHY a wait: the watch looks every 300 ms; the change the shelf made itself must not come in again
+    await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+    WindowCheck.expect(clips.length == countBeforeUse && clips[0].id == used.id && readyId == used.id, "the thing the shelf put on the clipboard does not come in a second time");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    WindowCheck.expect(hideCount == 2, "Escape puts the shelf away");
     const pictureError = await Backend.useClip(WindowCheck.firstOfKind("picture").id).then(function () { return ""; }, String);
     WindowCheck.expect(pictureError.includes("sample picture"), "a sample picture is not pasted, with a text that says why: " + pictureError);
 

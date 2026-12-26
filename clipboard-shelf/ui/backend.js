@@ -88,6 +88,14 @@ Backend.setPaused = function (paused) {
     return Backend.invoke("set_paused", { paused: paused });
 };
 
+// *** THE WINDOW (src-tauri/src/shell.rs): Escape, or a thing that was used, puts the shelf away; Ctrl + Shift + V
+// brings it back (the event "shelf-shown"). The pause of the icon beside the clock comes as "status-changed".
+
+Backend.hideWindow = function () {
+    if (!Backend.isInApp()) return Promise.resolve();
+    return Backend.invoke("hide_window");
+};
+
 // *** THE THEME (src-tauri/src/theme.rs): "system", "light" or "dark". Rust keeps the choice, so the window opens in
 // its color at the next start. theme.js has the button and draws the page again.
 

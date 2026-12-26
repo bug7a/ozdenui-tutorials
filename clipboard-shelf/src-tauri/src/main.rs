@@ -21,6 +21,7 @@ mod clipboard;
 mod edge;
 mod privacy;
 mod shelf;
+mod shell;
 mod theme;
 mod watch;
 
@@ -77,6 +78,8 @@ fn main() {
             // The window of tauri.conf.json ("create": false there), in the color of its page from the first moment
             theme::open_main_window(app.handle())?;
             edge::stand_at_the_right_edge(app.handle());
+            // Ctrl + Shift + V, the icon beside the clock, and a close that only hides the window
+            shell::start(app.handle());
             Ok(())
         })
         // The commands the page can call. A new one: write it with #[tauri::command], then add it here.
@@ -87,7 +90,8 @@ fn main() {
             shelf::remove_clip,
             shelf::restore_clip,
             shelf::get_status,
-            shelf::set_paused,
+            shell::set_paused,
+            shell::hide_window,
             theme::get_theme,
             theme::set_theme
         ]);

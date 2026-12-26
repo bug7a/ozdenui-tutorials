@@ -12,12 +12,17 @@ rust-version = "1.90"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon: the icon beside the clock (shell.rs)
+tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 # pins.json: the pinned things (shelf.rs)
 serde_json = "1"
 # A copied picture goes to the page as a data: address of its PNG
 base64 = "0.21"
+# The bitmap of the Windows clipboard to PNG and back (clipboard.rs; its tests run on every system)
+png = "0.18"
+# Ctrl + Shift + V from any program (shell.rs). Rust takes the keys: the page needs no permission for it
+tauri-plugin-global-shortcut = "2"
 
 # The clipboard of macOS (clipboard.rs): its types hold the mark of a password manager. No crate here reaches the
 # network: tests/project.rs keeps it so (PRIVACY.md).

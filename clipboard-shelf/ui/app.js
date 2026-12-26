@@ -129,6 +129,8 @@ const start = function () {
     // WHY silent: the search runs when the shelf comes (showShelf)
     search.setValue(Theme.takeSearchText(), 1);
     Backend.listen("shelf-changed", showShelf);
+    Backend.listen("status-changed", showStatus);
+    Backend.listen("shelf-shown", onShelfShown);
     Backend.listClips().then(showShelf).catch(showError);
     Backend.getStatus().then(showStatus).catch(showError);
 
@@ -452,14 +454,23 @@ const useFirstFound = function () {
 
 // *** ACTIONS:
 
-// The thing is ready to paste again: Rust makes it the newest, and it lights up in its new place
+// The thing is ready to paste again: Rust puts it on the clipboard and makes it the newest, and the shelf goes away,
+// so the program under it can paste at once
 const useClip = function (clip) {
     Backend.useClip(clip.id)
         .then(function (newClips) {
             showShelf(newClips);
             flashRow(rowsById.get(clip.id));
+            return Backend.hideWindow();
         })
         .catch(showError);
+};
+
+// Ctrl + Shift + V brought the shelf: the keys go into the search, a new search starts
+const onShelfShown = function () {
+    search.setValue("");
+    search.focus();
+    listBox.elem.scrollTop = 0;
 };
 
 const flashRow = function (row) {
@@ -495,7 +506,7 @@ const showStatus = function (newStatus) {
 const footerTextOf = function (status) {
     if (status.paused) return "Paused: nothing you copy comes in";
     if (status.notWatching) return status.notWatching;
-    return "Watching your clipboard · secrets go in 10 min";
+    return "Watching your clipboard · Ctrl+Shift+V or Esc hides";
 };
 
 // Thrown away, with an Undo in the message. The keys go on from the next row.
@@ -571,7 +582,12 @@ const onSearchKeyDown = function (self, event) {
 };
 
 // Cmd + F (Ctrl + F): the search
+// Escape: the shelf goes away (a search with a text clears it first: SearchInput, clearOnEscape)
 const onPageKeyDown = function (self, event) {
+    if (event.key == "Escape" && !event.defaultPrevented) {
+        Backend.hideWindow().catch(showError);
+        return;
+    }
     const isCommandKey = event.metaKey || event.ctrlKey;
     if (!isCommandKey || event.key.toLowerCase() != "f") return;
     event.preventDefault();
