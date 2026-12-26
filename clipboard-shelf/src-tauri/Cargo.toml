@@ -1,0 +1,35 @@
+[package]
+name = "copy-shelf"
+version = "0.1.0"
+description = "A shelf that keeps the things you copied"
+authors = ["Bugra Ozden"]
+license = "Apache-2.0"
+edition = "2021"
+# The oldest Rust that builds Tauri 2 of Cargo.lock: an older one says so, and "rustup update" brings a new one
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+
+[features]
+# cargo run --features window-check: the page is played in its real window (src/check.rs, checks/window-check.js)
+window-check = ["dep:serde_json"]
+
+# A small app (the "App Size" guide of Tauri): the release build takes longer, the app is a few MB.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+# The crates without debug information in a dev build (cargo run, cargo test, the window check): target/ is GBs
+# smaller and links faster. "*" is every crate that is not this package: the code of the app keeps its information,
+# so a panic still shows its line.
+[profile.dev.package."*"]
+debug = false

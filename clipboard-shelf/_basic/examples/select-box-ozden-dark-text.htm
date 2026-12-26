@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>SelectBox - ozdenDark (text rows)</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/search-input.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/select-box.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // SelectBox with styleName: "ozdenDark": the dark theme of ozden (select-box-ozden-text.htm) on a dark page:
+    // a field and a list of #1A1A19, the active row #262624 with a thin light line above and under it, the ozdenDark
+    // search box. The package gives the size (350 x 50) and the search box; fullHeightList: 1 opens the list from the
+    // top of the page to its bottom.
+
+    const FRUITS_PATH = "_basic/assets/fruids/";
+    // WHY: a little darker than the field (#1A1A19), as the white page under the whitesmoke field of ozden
+    const PAGE_COLOR = "#141414";
+
+    const FRUITS = [
+        { value: "Broccoli", label: "Broccoli", description: "Vegetable", iconFile: FRUITS_PATH + "brokoli.png" },
+        { value: "Strawberry", label: "Strawberry", description: "Fruit", iconFile: FRUITS_PATH + "cilek.png" },
+        { value: "Tomato", label: "Tomato", description: "Vegetable", iconFile: FRUITS_PATH + "domates.png" },
+        { value: "Apple", label: "Apple", description: "Fruit", iconFile: FRUITS_PATH + "elma.png" },
+        { value: "Carrot", label: "Carrot", description: "Vegetable", iconFile: FRUITS_PATH + "havuc.png" },
+        { value: "Watermelon", label: "Watermelon", description: "Fruit", iconFile: FRUITS_PATH + "karpuz.png" },
+        { value: "Lemon", label: "Lemon", description: "Fruit", iconFile: FRUITS_PATH + "limon.png" },
+        { value: "Banana", label: "Banana", description: "Fruit", iconFile: FRUITS_PATH + "muz.png" },
+        { value: "Pomegranate", label: "Pomegranate", description: "Fruit", iconFile: FRUITS_PATH + "nar.png" },
+        { value: "Eggplant", label: "Eggplant", description: "Vegetable", iconFile: FRUITS_PATH + "patlican.png" },
+        { value: "Blueberry", label: "Blueberry", description: "Fruit", iconFile: FRUITS_PATH + "yabanmersini.png" },
+        { value: "Green Pepper", label: "Green Pepper", description: "Vegetable", iconFile: FRUITS_PATH + "yesilbiber.png" },
+    ];
+
+
+    let fruitSelect = null;
+
+    const start = function () {
+
+        page.color = PAGE_COLOR;
+
+        fruitSelect = SelectBox({
+            styleName: "ozdenDark",
+            fullHeightList: 1,
+            options: FRUITS.map(function (fruit) { return fruit.label; }),
+            value: "Tomato",
+            onChange: function (self) { println(self.value); },
+        });
+        fruitSelect.center();
+
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

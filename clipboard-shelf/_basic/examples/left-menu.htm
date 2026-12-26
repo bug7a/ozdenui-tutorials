@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>Main Menu JS Component</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0"><!-- , user-scalable=no -->
+
+        <!-- LIBRARY FILES -->
+        <!-- <link rel="preload" href="image.png" as="image"> -->
+        <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+        <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+        <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <script src="_basic/comp/left-menu.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        // LeftMenu: the "dark" package (default). The light one: left-menu-2.htm.
+        // Rest the mouse on the menu (a tap on a touch screen): it opens over the page; an item opens its page.
+
+        const TOP_BAR_HEIGHT = 40;
+        const MENU_WIDTH = 40; // the closed menu: only its icons
+
+        const start = function () {
+
+            page.color = "white";
+
+            // BOX: Top bar
+            startBox(0, 0, "100%", TOP_BAR_HEIGHT, { color: "#344f6c" });
+                Label({ left: 16, text: "Workspace", fontSize: 15, bold: 1, textColor: "white" });
+                that.center("top");
+            endBox();
+
+            // GROUP: The page, on the right of the closed menu (an item of the menu opens its page here)
+            VGroup({
+                left: MENU_WIDTH,
+                top: TOP_BAR_HEIGHT,
+                width: "calc(100% - " + MENU_WIDTH + "px)",
+                height: "calc(100% - " + TOP_BAR_HEIGHT + "px)",
+                align: "left top",
+                gap: 8,
+                padding: 32,
+            });
+                const lblPageTitle = Label({ text: "Home", fontSize: 26, bold: 1, textColor: Black(0.8) });
+                Label({ text: "Rest the mouse on the menu: it opens over the page.", width: "100%", fontSize: 15, textColor: Black(0.5) });
+            endGroup();
+
+            // Menu items
+            const menuItems = [
+                { key: "home", type: "button", text: "Home", iconFile: "_basic/comp/left-menu/home.png" },
+                { key: "report", type: "button", text: "Reports", iconFile: "_basic/comp/left-menu/reports.png" },
+                { key: "divider1", type: "header", text: "CONTENTS" },
+                { key: "user", type: "button", text: "Users", iconFile: "_basic/comp/left-menu/data-table.png" },
+                { key: "content", type: "button", text: "Contents", iconFile: "_basic/comp/left-menu/data-table.png" },
+            ];
+
+            // Create main menu (made last: it opens over the page)
+            const mainMenu = LeftMenu({
+                topBarHeight: TOP_BAR_HEIGHT,
+                items: menuItems,
+                onItemClick: function (self, item) {
+                    lblPageTitle.text = item.text; // (the page of the item)
+                }
+            });
+
+            // Add item to bottom
+            mainMenu.addItemToBottom({ key: "settings", type: "button", text: "Settings", iconFile: "_basic/assets/ui-bottom-bar/setting.svg" });
+
+            mainMenu.setSelectedItem("home");
+
+        };
+
+        </script>
+
+    </head>
+    <body>
+
+        <!-- HTML content -->
+
+    </body>
+</html>

@@ -1,0 +1,11 @@
+# The compiled app and the schemas of the editor are named in src-tauri/.gitignore
+
+# The files of the systems
+.DS_Store
+Thumbs.db
+
+# The pictures of _basic/tools/check.js
+.check/
+
+# Your own notes
+_notes*.md

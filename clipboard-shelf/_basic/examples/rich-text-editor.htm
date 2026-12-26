@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>RichTextEditor</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/rich-text-editor.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let edtDefault, lblHtml;
+        let edtApi, lblApi;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: 50,
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "RichTextEditor",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default
+                startCard(
+                    "1. Default",
+                    "Select text and use the toolbar. Ctrl / Cmd + B, I, U, K (link), Z (undo). The HTML below is the output of getHtmlText(): only the allowed tags, no styles or scripts."
+                );
+
+                    edtDefault = RichTextEditor({
+                        width: "100%",
+                        height: 300,
+                        htmlText: "<h2>Monthly report</h2><p>Sales grew <b>12%</b> this month. The <i>Izmir</i> branch had its best month so far.</p><ul><li>Collections: on time</li><li>Stock: two products are low</li></ul><blockquote>Next step: check the supplier payments.</blockquote><p>Details: <a href=\"https://example.com\">example.com</a></p>",
+                        onChange: function (self) { showHtml(); },
+                    });
+
+                    // LABEL: HTML output
+                    lblHtml = Label({
+                        plainText: "",
+                        width: "100%",
+                        fontSize: 12,
+                        textColor: Black(0.55),
+                        color: "#F4F5F2",
+                        padding: 12,
+                        round: 6,
+                        fontFamily: "ui-monospace, Menlo, monospace",
+                        css: { whiteSpace: "pre-wrap", wordBreak: "break-all" },
+                    });
+
+                endCard();
+
+                // SAMPLE 2: Few tools, limit, counter
+                startCard(
+                    "2. Few tools, a limit and a counter",
+                    "tools: [\"bold\", \"italic\", \"|\", \"ul\", \"ol\", \"|\", \"link\"], maxLength: 200, showCounter: 1, pasteAs: \"text\"."
+                );
+
+                    RichTextEditor({
+                        width: "100%",
+                        height: 180,
+                        tools: ["bold", "italic", "|", "ul", "ol", "|", "link"],
+                        maxLength: 200,
+                        showCounter: 1,
+                        pasteAs: "text",
+                        placeholder: "A short product description (200 characters)...",
+                    });
+
+                endCard();
+
+                // SAMPLE 3: Styles
+                startCard("3. Modern and Dark Styles", "");
+
+                    RichTextEditor({
+                        width: "100%",
+                        height: 200,
+                        styleName: "modern",
+                        showCounter: 1,
+                        placeholder: "Write a note for the team...",
+                    });
+
+                    // GROUP: Dark background
+                    VGroup({
+                        width: "100%",
+                        height: "auto",
+                        align: "left top",
+                        padding: 16,
+                        color: "#1C1C1B",
+                        round: 10,
+                        css: { alignItems: "stretch" },
+                    });
+
+                        RichTextEditor({
+                            width: "100%",
+                            height: 200,
+                            styleName: "dark",
+                            htmlText: "<h3>Release notes</h3><p>Fixed the <b>login</b> page and the price list.</p>",
+                        });
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 4: API
+                startCard(
+                    "4. API",
+                    "setHtmlText(), getHtmlText(), getText(), insertText(), runTool(), clear(), isEmpty(), setReadOnly(), setEnabled()"
+                );
+
+                    edtApi = RichTextEditor({
+                        width: "100%",
+                        height: 160,
+                        tools: ["bold", "italic", "underline", "|", "h3", "ul", "|", "undo", "redo"],
+                        onChange: function (self) { showApiState(); },
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", gap: 8, wrap: 1 });
+                        addSampleButton("Set HTML", function () {
+                            edtApi.setHtmlText("<p>Hello <b>world</b>!</p><ul><li>One</li><li>Two</li></ul>");
+                            showApiState();
+                        });
+                        addSampleButton("Insert text", function () { edtApi.insertText(" (added)"); }, 1);
+                        addSampleButton("Bold", function () { edtApi.runTool("bold"); }, 1);
+                        addSampleButton("Clear", function () {
+                            edtApi.clear();
+                            showApiState();
+                        }, 1);
+                        addSampleButton("Read only", function () { edtApi.setReadOnly(!edtApi.readOnly); }, 1);
+                        addSampleButton("On / Off", function () { edtApi.setEnabled(!edtApi.enabled); }, 1);
+                    endGroup();
+
+                    lblApi = addInfoLabel("");
+
+                endCard();
+
+            endGroup();
+
+            showHtml();
+            showApiState();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const showHtml = function () {
+            lblHtml.plainText = edtDefault.getHtmlText() || "(empty)";
+        };
+
+        const showApiState = function () {
+            lblApi.plainText = "isEmpty: " + edtApi.isEmpty() + " · getText(): " + (JSON.stringify(edtApi.getText()));
+        };
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description = "") {
+            VGroup({
+                width: 600,
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { alignItems: "stretch", maxWidth: "100%" },
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+            if (description) {
+                Label({
+                    text: description,
+                    fontSize: 13,
+                    textColor: Black(0.35),
+                    css: { marginTop: "-10px" },
+                });
+            }
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton): its gray, a secondary one white
+        const addSampleButton = function (text, onClick, isSecondary = 0) {
+            return SmartButton({
+                labelText: text,
+                tone: (isSecondary) ? "white" : "",
+                onClick: onClick,
+            });
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                plainText: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

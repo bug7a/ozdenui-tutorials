@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the page of the main window may use. The commands of src/ need no line here; a plugin needs its permission. The shelf uses no plugin yet (the real clipboard will be tauri-plugin-clipboard-manager).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
