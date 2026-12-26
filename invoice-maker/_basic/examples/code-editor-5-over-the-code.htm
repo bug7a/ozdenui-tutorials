@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>CodeEditor: objects over the code</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+        <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENT FILES -->
+        <script src="_basic/comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // CodeEditor with objects of the page over its code: the number under the mouse gets a plate that is dragged to the
+        // left or right, and the box changes with it. A size over 200 gets a note under its line.
+        // createOverCode() makes them, getPlaceOf() and getPositionAt() say where the letters are.
+
+        // *** VARIABLES:
+        const CODE = [
+            "// Drag a number to the left or right",
+            "const box = Box({",
+            "    left: 40,",
+            "    top: 30,",
+            "    width: 160,",
+            "    height: 90,",
+            "    round: 12,",
+            "});",
+        ].join("\n");
+        const PLATE_COLOR = "#2467B8";
+        const NOTE_COLOR = "#FFF3DC";
+        const LARGEST_SIZE = 200;
+        const PX_PER_STEP = 2; // The mouse goes so many px for a step of 1
+
+        let editor = null;
+        let shownBox = null;
+        let plate = null;
+        let note = null;
+        let dragged = null; // { number, startX, value }
+
+        // First running function. (basic.js calls it when the page is ready)
+        const start = function () {
+
+            page.color = "white";
+
+            // SCROLL AREA: Page
+            ScrollArea({ align: "center top", gap: 16, padding: [16, 28] });
+
+                // CODE EDITOR: The code
+                editor = CodeEditor({
+                    styleName: "minimal",
+                    height: 200,
+                    language: "javascript",
+                    value: CODE,
+                    onChange: refresh,
+                });
+                that.css = { maxWidth: "520px" };
+
+                // BOX: What the code says
+                const stage = startBox({ width: "100%", height: 260, color: "whitesmoke", round: 4, css: { maxWidth: "520px" } });
+                    shownBox = Box({ left: 0, top: 0, color: "#5BBAC1" });
+                endBox();
+
+            endGroup();
+
+            editor.on("pointermove", (self, event) => { if (!dragged) showPlateAt(event); });
+            stage.listenTo(window, "pointermove", (self, event) => dragNumber(event));
+            stage.listenTo(window, "pointerup", () => { dragged = null; });
+            refresh();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // Every "name: number" of the code: { name, value, line, column }
+        const findNumbers = function () {
+            return editor.getValue().split("\n").flatMap((text, index) => {
+                const match = text.match(/^(\s*(\w+): )(\d+)/);
+                return match ? [{ name: match[2], value: Number(match[3]), line: index + 1, column: match[1].length + 1 }] : [];
+            });
+        };
+
+        const refresh = function () {
+            const numbers = findNumbers();
+            numbers.forEach(({ name, value }) => { shownBox[name] = value; });
+            showNote(numbers.find(({ value }) => value > LARGEST_SIZE));
+        };
+
+        // BOX: The plate over the number under the mouse
+        const showPlateAt = function (event) {
+            const letter = editor.getPositionAt(event.clientX, event.clientY);
+            const isOver = ({ line, column, value }) => letter.line === line && letter.column >= column && letter.column < column + String(value).length;
+            const number = letter && findNumbers().find(isOver);
+            if (!number && plate?.elem.matches(":hover")) return;
+            plate?.remove();
+            plate = number ? createPlate(number) : null;
+        };
+
+        const createPlate = function (number) {
+            const place = editor.getPlaceOf(number.line, number.column);
+            const end = editor.getPlaceOf(number.line, number.column + String(number.value).length);
+            const made = editor.createOverCode(() => Label({
+                left: place.left - 3, top: place.top + 1, width: end.left - place.left + 6, height: place.height - 2,
+                text: number.value, textColor: "white", color: PLATE_COLOR, round: 3, textAlign: "center", clickable: 1,
+                fontFamily: editor.style.text.fontFamily, fontSize: editor.style.text.fontSize, lineHeight: place.height - 2 + "px",
+                css: { cursor: "ew-resize", touchAction: "none" },
+            }));
+            made.on("pointerdown", (self, event) => {
+                event.preventDefault();
+                dragged = { number, startX: event.clientX };
+            });
+            return made;
+        };
+
+        const dragNumber = function (event) {
+            if (!dragged) return;
+            const { number, startX } = dragged;
+            const value = Math.max(0, number.value + Math.round((event.clientX - startX) / PX_PER_STEP));
+            const lines = editor.getValue().split("\n");
+            const text = lines[number.line - 1];
+            lines[number.line - 1] = text.slice(0, number.column - 1) + value + text.slice(number.column - 1).replace(/^\d+/, "");
+            editor.setValue(lines.join("\n"));
+            plate.remove();
+            plate = createPlate({ ...number, value });
+        };
+
+        // LABEL: The note under a line. It covers the lines under it.
+        const showNote = function (number) {
+            note?.remove();
+            note = null;
+            if (!number) return;
+            const place = editor.getPlaceOf(number.line);
+            note = editor.createOverCode(() => Label({
+                left: place.left, top: place.top + place.height + 2, width: "auto", height: "auto",
+                text: "Over " + LARGEST_SIZE + ": larger than the ground of the box", fontSize: 13, color: NOTE_COLOR, round: 4, padding: [10, 6],
+            }));
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Time Line</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/time-line.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        const DARK_CARD_COLOR = "#1A1A19";
+        const CARD_MAX_WIDTH = 460;
+        let lineLive;
+        let lblDefault, lblLive;
+        let liveCount = 0;
+
+        const start = function () {
+
+            page.color = "whitesmoke";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone.
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Time Line",
+                    fontSize: 26,
+                    bold: 1,
+                });
+
+                // SAMPLE 1: Default
+                startCard("1. Default");
+
+                    TimeLine({
+                        width: "100%",
+                        items: [
+                            { time: "09:30", text: "Order created", description: "Order #1024 was created by Ayşe Yılmaz." },
+                            { time: "10:05", text: "Payment received", description: "1.240,00 TL, credit card." },
+                            { time: "13:40", text: "Packed" },
+                            { time: "17:15", text: "Sent", description: "Cargo no: 7712 4455 90" },
+                        ],
+                    });
+
+                    lblDefault = infoLabel("4 items. The line grows with the texts.");
+
+                endCard();
+
+                // SAMPLE 2: Item colors, no time
+                startCard("2. Item colors (color), without time");
+
+                    TimeLine({
+                        width: "100%",
+                        items: [
+                            { text: "Opened", description: "The ticket is waiting for an answer.", color: "#5DB182" },
+                            { text: "Answered", description: "Support wrote an answer.", color: "#3871E0" },
+                            { text: "Waiting", description: "The customer was asked for the invoice.", color: "#E0A038" },
+                            { text: "Closed", color: Black(0.3) },
+                        ],
+                    });
+
+                endCard();
+
+                // SAMPLE 3: Style and clickable items
+                startCard("3. Your own style and clickableItems");
+
+                    TimeLine({
+                        width: "100%",
+                        itemGap: 26,
+                        dotSize: 16,
+                        lineWidth: 3,
+                        clickableItems: 1,
+                        items: [
+                            { time: "Mon", text: "Design", description: "Screens of the new panel.", key: "design" },
+                            { time: "Tue", text: "Coding", description: "Components and the pages.", key: "code" },
+                            { time: "Wed", text: "Test", description: "Click an item.", key: "test" },
+                        ],
+                        onClick: function (self, item, index) {
+                            lblDefault.text = "Clicked: <b>" + item.text + "</b> (index: " + index + ", key: \"" + item.key + "\")";
+                        },
+                        style: {
+                            row: { gap: 16 },
+                            dot: { color: "#5DB182", border: 3, borderColor: White(1), topSpace: 2 },
+                            line: { color: "#CFE2D8" },
+                            time: { fontSize: 13, textColor: "#3E8E62" },
+                            title: { fontSize: 17 },
+                        },
+                    });
+
+                endCard();
+
+                // SAMPLE 4: Functions
+                startCard("4. Functions");
+
+                    lineLive = TimeLine({
+                        width: "100%",
+                        items: [
+                            { time: nowText(), text: "Page opened" },
+                        ],
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1 });
+
+                        smallButton("addItem()", function () {
+                            liveCount++;
+                            lineLive.addItem({
+                                time: nowText(),
+                                text: "Event " + liveCount,
+                                description: "This item was added with addItem().",
+                            });
+                            refreshLive();
+                        });
+
+                        smallButton("setItems([...])", function () {
+                            liveCount = 0;
+                            lineLive.setItems([
+                                { time: nowText(), text: "New list", description: "setItems() writes the items again." },
+                                "A text is also an item.",
+                            ]);
+                            refreshLive();
+                        });
+
+                        smallButton("clear()", function () {
+                            liveCount = 0;
+                            lineLive.clear();
+                            refreshLive();
+                        });
+
+                        smallButton("Disable", function (self) {
+                            lineLive.setEnabled(lineLive.enabled ? 0 : 1);
+                            self.setLabelText((lineLive.enabled) ? "Disable" : "Enable");
+                        });
+
+                        smallButton("setTheme(\"minimal\")", function (self) {
+                            const isMinimal = (lineLive.styleName === "minimal");
+                            lineLive.setTheme(isMinimal ? "light" : "minimal");
+                            self.setLabelText((isMinimal) ? "setTheme(\"minimal\")" : "setTheme(\"light\")");
+                        });
+
+                    endGroup();
+
+                    lblLive = infoLabel("Items: 1");
+
+                endCard();
+
+                // SAMPLE 5: A dark page
+                startDarkCard("5. On a dark page: styleName \"dark\"");
+
+                    TimeLine({
+                        styleName: "dark",
+                        width: "100%",
+                        items: [
+                            { time: "09:30", text: "Order created", description: "Order #1024 was created by Ayşe Yılmaz." },
+                            { time: "10:05", text: "Payment received", description: "1.240,00 TL, credit card." },
+                            { time: "13:40", text: "Packed" },
+                            { time: "17:15", text: "Sent", description: "Cargo no: 7712 4455 90" },
+                        ],
+                    });
+
+                endCard();
+
+                // SAMPLE 6: The minimal theme
+                startCard("6. The minimal theme: styleName \"minimal\"");
+
+                    TimeLine({
+                        styleName: "minimal",
+                        width: "100%",
+                        items: [
+                            { time: "Today, 14:02", text: "Saved", description: "report.md, 2.4 KB" },
+                            { time: "Today, 11:30", text: "Renamed", description: "notes.md is report.md now." },
+                            { time: "Yesterday", text: "Created" },
+                        ],
+                    });
+
+                endCard();
+
+                // SAMPLE 7: The minimal theme on a dark window
+                startDarkCard("7. On a dark window: styleName \"minimalDark\"");
+
+                    TimeLine({
+                        styleName: "minimalDark",
+                        width: "100%",
+                        items: [
+                            { time: "Today, 14:02", text: "Saved", description: "report.md, 2.4 KB" },
+                            { time: "Today, 11:30", text: "Renamed", description: "notes.md is report.md now." },
+                            { time: "Yesterday", text: "Created" },
+                        ],
+                    });
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const refreshLive = function () {
+            lblLive.text = "Items: " + lineLive.getItems().length;
+        };
+
+        const nowText = function () {
+            const now = new Date();
+            return basic.twoDigitFormat(now.getHours()) + ":" + basic.twoDigitFormat(now.getMinutes());
+        };
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            VGroup({
+                width: "100%",
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: CARD_MAX_WIDTH + "px" },
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+        };
+
+        // GROUP: A dark card with a title, for the dark packages.
+        const startDarkCard = function (title) {
+            VGroup({
+                width: "100%",
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: DARK_CARD_COLOR,
+                round: 10,
+                css: { maxWidth: CARD_MAX_WIDTH + "px" },
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: White(0.5),
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        const infoLabel = function (text) {
+            return Label({
+                width: "100%",
+                text: text,
+                fontSize: 13,
+                textColor: Black(0.55),
+            });
+        };
+
+        // A button of the sample (SmartButton, its gray)
+        const smallButton = function (text, onClick) {
+            return SmartButton({ labelText: text, onClick: onClick });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>NumericKeyboard</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/numeric-keyboard.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // NumericKeyboard: number keys on the screen. Click a keyboard (or Tab to it) and type with the keys of the computer too.
+
+    const AMOUNT_LENGTH = 8;
+
+    // GROUP: A title over a sample
+    const startSample = function (title, look = {}) {
+        VGroup({
+            hug: 1,
+            align: "center top",
+            gap: 8,
+            padding: look.padding || 0,
+            color: look.color || "transparent",
+            round: 12,
+            clipContent: 0,
+        });
+        Label({ plainText: title, fontSize: 14, bold: 1, textColor: look.textColor || Black(0.5) });
+    };
+
+    const endSample = function () {
+        endGroup();
+    };
+
+    const createInfo = function (textColor = Black(0.5)) {
+        return Label({ plainText: "-", fontSize: 14, textColor: textColor });
+    };
+
+    const start = function () {
+
+        page.color = "white";
+
+        ScrollArea({ align: "center top", gap: 40, padding: 30, scrollX: 1 });
+        // WHY max-content: on a phone the keyboards stay side by side, and the page scrolls sideways.
+        that.content.width = "max-content";
+
+            Label({ text: "NumericKeyboard", fontSize: 26, bold: 1, textColor: Black(0.8) });
+
+            startSample("keyLayout: \"wide\" · PIN (maxLength: 4, mask: 1)");
+                const pin = NumericKeyboard({
+                    titleText: "PIN",
+                    maxLength: 4,
+                    mask: 1,
+                    onChange: function (self) {
+                        pinInfo.plainText = "value: \"" + self.value + "\"";
+                    },
+                });
+                const pinInfo = createInfo();
+            endSample();
+
+            HGroup({ hug: 1, align: "center top", gap: 40, wrap: 1, clipContent: 0 });
+
+                startSample("keyLayout: \"phone\" · onEnter");
+                    NumericKeyboard({
+                        keyLayout: "phone",
+                        titleText: "AMOUNT",
+                        maxLength: AMOUNT_LENGTH,
+                        onEnter: function (self) {
+                            phoneInfo.plainText = self.value ? "Entered: " + self.value : "Type an amount first";
+                            self.clear();
+                        },
+                    });
+                    const phoneInfo = createInfo();
+                endSample();
+
+                startSample("styleName: \"dark\"", { color: "#141414", textColor: White(0.6), padding: [20, 16] });
+                    NumericKeyboard({ keyLayout: "phone", styleName: "dark", titleText: "CODE", maxLength: 6 });
+                endSample();
+
+            endGroup();
+
+        endGroup();
+
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

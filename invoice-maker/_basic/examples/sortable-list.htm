@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>SortableList</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/sortable-list.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let lblReports, lblMenu;
+        let lstApi, lblApi;
+        let newItemCount = 0;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: 50,
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "SortableList",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default
+                startCard(
+                    "1. Default",
+                    "Drag a row by its grip. Near the top or bottom edge the list scrolls. Keyboard: Tab to a row, Space to grab, arrow keys to move, Space to drop, Escape to cancel. Alt + arrow moves at once."
+                );
+
+                    SortableList({
+                        width: "100%",
+                        height: 300,
+                        items: [
+                            "Daily sales", "Stock levels", "Collections", "Branch comparison",
+                            "Top customers", "Returns", "Staff performance", "Supplier payments",
+                        ],
+                        onChange: function (self, item, fromIndex, toIndex) {
+                            const order = self.getItems().join(", ");
+                            lblReports.text = "\"" + item + "\" moved " + (fromIndex + 1) + " → " + (toIndex + 1) + ". Order: " + order;
+                        },
+                    });
+
+                    lblReports = addInfoLabel("Move a row to see the new order.");
+
+                endCard();
+
+                // SAMPLE 2: Objects, locked row, buttons, remove
+                startCard(
+                    "2. Descriptions, a locked row, buttons and remove",
+                    "Items are objects { key, text, desc, locked }. \"Home\" is locked: it does not move and the others can not pass it. showButtons: 1, removable: 1 (also the Delete key)."
+                );
+
+                    SortableList({
+                        width: "100%",
+                        height: "auto",
+                        showButtons: 1,
+                        removable: 1,
+                        showNumbers: 0,
+                        items: [
+                            { key: "home", text: "Home", description: "Always the first page", locked: 1 },
+                            { key: "orders", text: "Orders", description: "New and open orders" },
+                            { key: "reports", text: "Reports", description: "Sales, stock and collections" },
+                            { key: "customers", text: "Customers", description: "Accounts and contacts" },
+                            { key: "settings", text: "Settings", description: "Users, roles and theme" },
+                        ],
+                        onChange: function (self) { lblMenu.text = "Keys: " + self.getKeys().join(", "); },
+                        onRemove: function (self, item) {
+                            lblMenu.text = "Removed: " + item.text + ". Keys: " + self.getKeys().join(", ");
+                        },
+                    });
+
+                    lblMenu = addInfoLabel("Keys: home, orders, reports, customers, settings");
+
+                endCard();
+
+                // SAMPLE 3: Modern, drag by the row
+                startCard(
+                    "3. Modern style, drag by the whole row",
+                    "styleName: \"modern\", dragBy: \"row\", showHandle: 0, height: \"auto\" (the list grows with its rows)."
+                );
+
+                    SortableList({
+                        width: "100%",
+                        height: "auto",
+                        styleName: "modern",
+                        dragBy: "row",
+                        showHandle: 0,
+                        items: [
+                            "Fix the login page",
+                            "Send the offer to the client",
+                            "Update the price list",
+                            "Prepare the monthly report",
+                        ],
+                    });
+
+                endCard();
+
+                // SAMPLE 4: Dark style, own row view
+                startCard(
+                    "4. Dark style and createItemView",
+                    "createItemView(item, index, self) draws the content of each row (here a color dot, a name and a badge)."
+                );
+
+                    // GROUP: Dark background
+                    VGroup({
+                        width: "100%",
+                        height: "auto",
+                        align: "left top",
+                        padding: 16,
+                        color: "#1C1C1B",
+                        round: 10,
+                        css: { alignItems: "stretch" },
+                    });
+
+                        SortableList({
+                            width: "100%",
+                            height: "auto",
+                            styleName: "dark",
+                            showButtons: 1,
+                            items: [
+                                { key: "p1", text: "Production line A", status: "Running", color: "#65A293" },
+                                { key: "p2", text: "Cold room 2", status: "Warning", color: "#E0B04F" },
+                                { key: "p3", text: "Packaging", status: "Stopped", color: "#D96450" },
+                                { key: "p4", text: "Warehouse", status: "Running", color: "#65A293" },
+                            ],
+                            createItemView: function (item) {
+                                HGroup({ width: "100%", height: "auto", align: "left center", gap: 10 });
+                                    Box({ width: 10, height: 10, round: 10, color: item.color, shrink: 0 });
+                                    Label({
+                                        plainText: item.text,
+                                        fontSize: 15,
+                                        textColor: "rgba(255, 255, 255, 0.9)",
+                                        ellipsis: 1,
+                                        css: { flex: "1 1 0", minWidth: "0" },
+                                    });
+                                    Label({
+                                        plainText: item.status,
+                                        fontSize: 11,
+                                        textColor: item.color,
+                                        padding: [8, 3],
+                                        round: 20,
+                                        border: 1,
+                                        borderColor: item.color,
+                                        shrink: 0,
+                                    });
+                                endGroup();
+                            },
+                        });
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 5: API
+                startCard("5. API", "setItems(), addItem(), removeItem(), moveItem(), getItems(), getKeys(), setEnabled()");
+
+                    lstApi = SortableList({
+                        width: "100%",
+                        height: 240,
+                        removable: 1,
+                        items: ["One", "Two", "Three"],
+                        onChange: showApiState,
+                        onRemove: showApiState,
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", gap: 8, wrap: 1 });
+
+                        addSampleButton("Add", function () {
+                            newItemCount++;
+                            lstApi.addItem("New " + newItemCount);
+                            showApiState();
+                        });
+
+                        addSampleButton("Add at top", function () {
+                            newItemCount++;
+                            lstApi.addItem("New " + newItemCount, 0);
+                            showApiState();
+                        }, 1);
+
+                        addSampleButton("Last → first", function () {
+                            lstApi.moveItem(lstApi.getItems().length - 1, 0);
+                        }, 1);
+
+                        addSampleButton("Remove first", function () {
+                            lstApi.removeItem(0);
+                        }, 1);
+
+                        addSampleButton("Reset", function () {
+                            lstApi.setItems(["One", "Two", "Three"]);
+                            showApiState();
+                        }, 1);
+
+                        addSampleButton("Clear", function () {
+                            lstApi.setItems([]);
+                            showApiState();
+                        }, 1);
+
+                        addSampleButton("On / Off", function () {
+                            lstApi.setEnabled(!lstApi.enabled);
+                        }, 1);
+
+                    endGroup();
+
+                    lblApi = addInfoLabel("Items: One, Two, Three");
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const showApiState = function () {
+            const items = lstApi.getItems();
+            lblApi.text = "Items: " + (items.length ? items.join(", ") : "(empty)");
+        };
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description) {
+            VGroup({
+                width: 560,
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { alignItems: "stretch", maxWidth: "100%" },
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+            Label({
+                text: description,
+                fontSize: 13,
+                textColor: Black(0.35),
+                css: { marginTop: "-10px" },
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton): its gray, a secondary one white
+        const addSampleButton = function (text, onClick, isSecondary = 0) {
+            return SmartButton({
+                labelText: text,
+                tone: (isSecondary) ? "white" : "",
+                onClick: onClick,
+            });
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                plainText: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

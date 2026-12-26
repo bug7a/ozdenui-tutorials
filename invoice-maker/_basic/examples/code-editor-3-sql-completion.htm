@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+        <title>CodeEditor: SQL completion</title>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- LIBRARY FILES -->
+        <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+        <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/basic/scroll-bar.min.js" type="text/javascript" charset="utf-8"></script>
+
+        <!-- COMPONENT FILES -->
+        <script src="_basic/comp/code-editor.js" type="text/javascript" charset="utf-8"></script>
+        <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+        <script>
+
+        /* Bismillah */
+
+        // CodeEditor (comp/code-editor.js) with code completion, in the minimal look: the tables and the columns of a
+        // database are its items. A table is offered for a word; its columns only after "table." (parent). The keywords
+        // of SQL come after the items. Type a few letters, or a table and a dot; Ctrl + Space opens the list anywhere.
+
+        // *** VARIABLES:
+        const PAGE_COLOR = "#FFFFFF"; // the ground of a minimal window
+        const TITLE_COLOR = Black(0.85);
+        const SOFT_TEXT = Black(0.54);
+        const CONTENT_MAX_WIDTH = 760;
+        const EDITOR_HEIGHT = 280;
+
+        const SQL_QUERY = [
+            "-- Type a table and a dot (orders.), or the first letters of a word.",
+            "SELECT customers.name, COUNT(orders.id) AS order_count",
+            "FROM customers",
+            "JOIN orders ON orders.customer_id = customers.id",
+            "WHERE orders.status = 'paid'",
+            "GROUP BY customers.name",
+            "ORDER BY order_count DESC",
+            "LIMIT 10;",
+            "",
+        ].join("\n");
+
+        // text: what goes in, kind and description: faint at its side, parent: offered only after "parent."
+        const COMPLETION_ITEMS = [
+            // The tables
+            { text: "customers", kind: "table", description: "1,240 rows" },
+            { text: "orders", kind: "table", description: "8,415 rows" },
+            { text: "order_items", kind: "table", description: "21,032 rows" },
+            { text: "products", kind: "table", description: "312 rows" },
+            // The columns of each table
+            { text: "id", kind: "column", description: "int", parent: "customers" },
+            { text: "name", kind: "column", description: "varchar(80)", parent: "customers" },
+            { text: "email", kind: "column", description: "varchar(120)", parent: "customers" },
+            { text: "city", kind: "column", description: "varchar(60)", parent: "customers" },
+            { text: "created_at", kind: "column", description: "datetime", parent: "customers" },
+            { text: "id", kind: "column", description: "int", parent: "orders" },
+            { text: "customer_id", kind: "column", description: "int", parent: "orders" },
+            { text: "total", kind: "column", description: "decimal(10,2)", parent: "orders" },
+            { text: "status", kind: "column", description: "varchar(20)", parent: "orders" },
+            { text: "ordered_at", kind: "column", description: "datetime", parent: "orders" },
+            { text: "order_id", kind: "column", description: "int", parent: "order_items" },
+            { text: "product_id", kind: "column", description: "int", parent: "order_items" },
+            { text: "quantity", kind: "column", description: "int", parent: "order_items" },
+            { text: "id", kind: "column", description: "int", parent: "products" },
+            { text: "title", kind: "column", description: "varchar(120)", parent: "products" },
+            { text: "price", kind: "column", description: "decimal(10,2)", parent: "products" },
+            // Functions of the server
+            { text: "COUNT", kind: "function" },
+            { text: "SUM", kind: "function" },
+            { text: "AVG", kind: "function" },
+            { text: "COALESCE", kind: "function" },
+            { text: "CONCAT", kind: "function" },
+            { text: "NOW", kind: "function" },
+        ];
+
+        let editor = null;
+
+        // First running function. (basic.js calls it when the page is ready)
+        const start = function () {
+
+            page.color = PAGE_COLOR;
+
+            // SCROLL AREA: Page
+            ScrollArea({ align: "center top", gap: 16, padding: [16, 28] });
+
+                // GROUP: The content
+                VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, css: { maxWidth: CONTENT_MAX_WIDTH + "px" } });
+
+                    Label({ text: "SQL completion", fontSize: 20, bold: 1, textColor: TITLE_COLOR });
+                    Label({
+                        width: "100%",
+                        text: "Up and Down choose, Enter or Tab put the item in, Escape closes the list. Ctrl + Space opens it anywhere.",
+                        fontSize: 13,
+                        textColor: SOFT_TEXT,
+                        css: { whiteSpace: "normal" },
+                    });
+
+                    editor = CodeEditor({
+                        styleName: "minimal",
+                        width: "100%",
+                        height: EDITOR_HEIGHT,
+                        language: "sql",
+                        value: SQL_QUERY,
+                        completionItems: COMPLETION_ITEMS,
+                    });
+
+                endGroup();
+
+            endGroup();
+
+        };
+
+        </script>
+
+    </head>
+    <body>
+    </body>
+</html>

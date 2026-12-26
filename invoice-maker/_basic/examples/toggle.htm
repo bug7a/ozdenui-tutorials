@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Toggle: a settings list</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/toggle.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // Toggle in a real list: a row is a text and a switch.
+        // - Toggle({ value, aria: { label }, onChange })   self.value is 0 or 1
+        // - toggle.setValue(0 / 1), toggle.switch()        onChange runs
+        // - toggle.setSecondState("disabled" / "normal")   can not be changed, Tab skips it
+        // TRY: turn "Notifications" off: the two rows under it close. Tab and Space work too.
+        // The shapes and colors: toggle-2.htm, toggle-3.htm.
+
+
+        const CARD_MAX_WIDTH = 480;
+        const PAGE_COLOR = "#F4F5F2";
+        const DARK_CARD_COLOR = "#1A1A19";
+
+        const LIGHT = { card: "white", line: Black(0.1), title: Black(0.85), text: Black(0.5) };
+        const DARK = { card: DARK_CARD_COLOR, line: White(0.12), title: White(0.9), text: White(0.5) };
+
+        let lblStatus;
+        let toggleSound, toggleBadge;
+
+        // *** START:
+
+        const start = function () {
+
+            page.color = PAGE_COLOR;
+
+            // SCROLL AREA: The page (comp/scroll-area.js)
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({ align: "center top", gap: 20, padding: [16, 40] });
+
+                Label({ text: "Settings", fontSize: 26, fontFamily: "opensans-bold" });
+
+                createNotificationCard();
+                createDarkCard();
+
+                lblStatus = Label({ text: "Change a setting", fontSize: 14, textColor: Black(0.5) });
+
+            endGroup();
+
+        };
+
+        // *** FUNCTIONS:
+
+        // CARD: "Notifications" opens and closes the two rows under it
+        const createNotificationCard = function () {
+            startCard(LIGHT);
+
+                createRow(LIGHT, "Notifications", "Tell me about new messages", {
+                    value: 1,
+                    onChange: onNotificationsChange,
+                });
+
+                toggleSound = createRow(LIGHT, "Sound", "Play a sound with a notification", {
+                    value: 1,
+                    onChange: showChange,
+                });
+
+                toggleBadge = createRow(LIGHT, "Badge", "Show the number of new messages", {
+                    onChange: showChange,
+                });
+
+            endCard();
+        };
+
+        // CARD: The same rows on a dark page
+        const createDarkCard = function () {
+            startCard(DARK);
+
+                createRow(DARK, "Dark theme", "On a dark page: styleName \"ozdenDark\"", {
+                    styleName: "ozdenDark",
+                    value: 1,
+                    onChange: showChange,
+                });
+
+                createRow(DARK, "Automatic updates", "Managed by your company", {
+                    styleName: "ozdenDark",
+                    value: 1,
+                }).setSecondState("disabled");
+
+            endCard();
+        };
+
+        const onNotificationsChange = function (self) {
+            showChange(self);
+
+            const state = (self.value === 1) ? "normal" : "disabled";
+            toggleSound.setSecondState(state);
+            toggleBadge.setSecondState(state);
+        };
+
+        const showChange = function (self) {
+            const stateText = (self.value === 1) ? "on" : "off";
+            lblStatus.text = self.aria.label + ": " + stateText;
+        };
+
+        // GROUP: A card
+        const startCard = function (colors) {
+            VGroup({
+                width: "100%",
+                height: "auto",
+                align: "left top",
+                padding: [20, 6],
+                color: colors.card,
+                round: 12,
+                border: 1,
+                borderColor: colors.line,
+                css: { maxWidth: CARD_MAX_WIDTH + "px" },
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // GROUP: A row: a title, a line under it, and the switch at the right
+        const createRow = function (colors, title, description, toggleParams) {
+            let toggle;
+
+            HGroup({ width: "100%", height: "auto", align: "left center", gap: 16, padding: [0, 14], clipContent: 0 });
+
+                VGroup({ width: "auto", height: "auto", align: "left top", gap: 2, grow: 1, css: { minWidth: "0px" } });
+                    Label({ plainText: title, fontSize: 16, textColor: colors.title });
+                    Label({ plainText: description, width: "100%", fontSize: 13, textColor: colors.text });
+                endGroup();
+
+                toggle = Toggle({ aria: { label: title }, ...toggleParams });
+
+            endGroup();
+
+            return toggle;
+        };
+
+    </script>
+
+</head>
+
+<body></body>
+
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartButton dark</title>
+
+    <!-- LIBRARY FILES -->
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENTS: tooltip.js for the bubble of ask -->
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // SMARTBUTTON · THE DARK TEMPLATES
+        // ozdenDark ... ozden4Dark: the shapes of ozden ... ozden4 for a dark page (the draft
+        // _designs/smart-button-dark.htm). The icon turns white, the waiting clock is the dark one.
+        // The tones of a dark page end with "Dark" (cyanDark ... blueDark: a light text, a white icon); the light tones
+        // keep their dark text on a dark template too.
+        // - SmartButton({ styleName: "ozdenDark", labelText, iconFile, onClick })
+        // Every button of this page is one SmartButton({ ... }) call: copy it as it is.
+        // TRY: press "Download" (it waits 2 s), click "Delete" twice, press Tab to see the focus ring.
+
+        // *** VARIABLES:
+
+        const CARD_COLOR = "#1A1A19"; // the dark cards of the kit
+        const DOWNLOAD_TIME = 2000; // ms: a job that takes time (the sample)
+        const ICON_FILE = "_basic/comp/smart-button/alert-black.png"; // a black icon: the dark templates turn it white
+
+        // *** START:
+
+        const start = function () {
+
+            page.color = "#000000";
+
+            // SCROLL AREA: Scrolling page
+            ScrollArea({ align: "center top", gap: 20, padding: 40 });
+
+                Label({ text: "SmartButton · dark templates", fontSize: 24, bold: 1, textColor: White(0.9) });
+
+                startCard("ozdenDark (the default dark)");
+                    SmartButton({ styleName: "ozdenDark", labelText: "Send", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", labelText: "Only a text" });
+                    SmartButton({ styleName: "ozdenDark", labelText: "Download", iconFile: ICON_FILE, onClick: download });
+                    SmartButton({ styleName: "ozdenDark", labelText: "Delete", ask: "Click again to delete." });
+                    SmartButton({ styleName: "ozdenDark", labelText: "Disabled", iconFile: ICON_FILE, enabled: 0 });
+                endCard();
+
+                startCard("ozden2Dark");
+                    SmartButton({ styleName: "ozden2Dark", labelText: "Send", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozden2Dark", labelText: "Only a text" });
+                    SmartButton({ styleName: "ozden2Dark", labelText: "Download", iconFile: ICON_FILE, onClick: download });
+                    SmartButton({ styleName: "ozden2Dark", labelText: "Delete", ask: "Click again to delete." });
+                    SmartButton({ styleName: "ozden2Dark", labelText: "Disabled", iconFile: ICON_FILE, enabled: 0 });
+                endCard();
+
+                startCard("ozden3Dark");
+                    SmartButton({ styleName: "ozden3Dark", labelText: "Send", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozden3Dark", labelText: "Only a text" });
+                    SmartButton({ styleName: "ozden3Dark", labelText: "Download", iconFile: ICON_FILE, onClick: download });
+                    SmartButton({ styleName: "ozden3Dark", labelText: "Delete", ask: "Click again to delete." });
+                    SmartButton({ styleName: "ozden3Dark", labelText: "Disabled", iconFile: ICON_FILE, enabled: 0 });
+                endCard();
+
+                startCard("ozden4Dark");
+                    SmartButton({ styleName: "ozden4Dark", labelText: "Send", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozden4Dark", labelText: "Only a text" });
+                    SmartButton({ styleName: "ozden4Dark", labelText: "Download", iconFile: ICON_FILE, onClick: download });
+                    SmartButton({ styleName: "ozden4Dark", labelText: "Delete", ask: "Click again to delete." });
+                    SmartButton({ styleName: "ozden4Dark", labelText: "Disabled", iconFile: ICON_FILE, enabled: 0 });
+                endCard();
+
+                // The tones of a dark page: a light text, the icon turns white
+                startCard("Tones for a dark page (on ozdenDark)");
+                    SmartButton({ styleName: "ozdenDark", tone: "cyanDark", labelText: "cyanDark", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "orangeDark", labelText: "orangeDark", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "yellowDark", labelText: "yellowDark", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "greenDark", labelText: "greenDark", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "blueDark", labelText: "blueDark", iconFile: ICON_FILE });
+                endCard();
+
+                startCard("The light tones on a dark page (their text stays dark)");
+                    SmartButton({ styleName: "ozdenDark", tone: "white", labelText: "white", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "cyan", labelText: "cyan", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "orange", labelText: "orange", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "yellow", labelText: "yellow", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "green", labelText: "green", iconFile: ICON_FILE });
+                    SmartButton({ styleName: "ozdenDark", tone: "blue", labelText: "blue", iconFile: ICON_FILE });
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** FUNCTIONS:
+
+        // GROUP: A dark card with a title; the buttons made between startCard() and endCard() go side by side (they wrap)
+        const startCard = function (title) {
+            VGroup({
+                width: "auto",
+                height: "auto",
+                align: "left top",
+                gap: 14,
+                padding: 24,
+                color: CARD_COLOR,
+                round: 10,
+                border: 1,
+                borderColor: White(0.08),
+                clipContent: 0,
+            });
+                Label({ text: title, fontSize: 14, bold: 1, textColor: White(0.6) });
+                HGroup({ width: "auto", height: "auto", align: "left center", gap: 12, wrap: 1, clipContent: 0 });
+        };
+
+        const endCard = function () {
+                endGroup();
+            endGroup();
+        };
+
+        // A job that takes time: the button waits, then it is as before
+        const download = function (button) {
+            button.setWaiting(1);
+            button.after(DOWNLOAD_TIME, function () { button.setWaiting(0); });
+        };
+
+    </script>
+
+</head>
+
+<body>
+</body>
+
+</html>

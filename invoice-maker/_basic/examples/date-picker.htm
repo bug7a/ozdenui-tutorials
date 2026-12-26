@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Date Picker</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/date-picker.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let dateCheckIn, dateCheckOut, dateInline, dateDisabled;
+        let lblBirth, lblStay, lblInline;
+
+        const start = function () {
+
+            page.color = "whitesmoke";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: 50,
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Date Picker",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default (popup)
+                startCard("1. Default");
+
+                    DatePicker({
+                        width: 260,
+                        placeholder: "Birth date",
+                        maxDate: new Date(), // No future dates
+                        onChange: function (self) {
+                            println("Birth date: " + self.value);
+                            lblBirth.text = "value: \"" + self.value + "\", text: \"" + self.dateText + "\"";
+                        },
+                    });
+
+                    lblBirth = Label({
+                        text: "Tip: Click the month title to select a year.",
+                        fontSize: 14,
+                        textColor: Black(0.5),
+                    });
+
+                endCard();
+
+                // SAMPLE 2: Turkish, format, min/max
+                startCard("2. Türkçe, Min / Max (Rezervasyon)");
+
+                    // GROUP: Check-in, check-out
+                    HGroup({
+                        width: "auto",
+                        height: "auto",
+                        gap: 12,
+                    });
+
+                        dateCheckIn = DatePicker({
+                            width: 170,
+                            language: "tr",
+                            placeholder: "Giriş",
+                            minDate: new Date(),
+                            onChange: function (self) {
+                                // Check-out must be after check-in.
+                                const nextDay = (self.date) ? addDays(self.date, 1) : new Date();
+                                dateCheckOut.setMinDate(nextDay);
+                                if (dateCheckOut.date && self.date && dateCheckOut.date <= self.date) {
+                                    dateCheckOut.setDate(null, 1);
+                                }
+                                refreshStay();
+                            },
+                        });
+
+                        dateCheckOut = DatePicker({
+                            width: 170,
+                            language: "tr",
+                            placeholder: "Çıkış",
+                            minDate: addDays(new Date(), 1),
+                            onChange: refreshStay,
+                        });
+
+                    endGroup();
+
+                    lblStay = Label({
+                        text: "",
+                        fontSize: 14,
+                        textColor: Black(0.5),
+                    });
+
+                endCard();
+
+                // SAMPLE 3: Inline calendar with custom style
+                startCard("3. Inline (Custom Style)");
+
+                    dateInline = DatePicker({
+                        inline: 1,
+                        date: new Date(),
+                        firstDayOfWeek: 0, // Sunday
+                        format: "dddd, MMMM D, YYYY",
+                        showClearButton: 0,
+                        onChange: function (self) {
+                            lblInline.text = self.dateText;
+                        },
+                        style: {
+                            panel: { border: 0, padding: 4, shadow: "none" },
+                            day: { size: 40, round: 10, hoverColor: "#DFEFE6" },
+                            today: { borderColor: "#5DB182" },
+                            selectedDay: { color: "#5DB182" },
+                            footerButton: { textColor: "#3E8E62" },
+                        },
+                    });
+
+                    lblInline = Label({
+                        text: dateInline.dateText,
+                        fontSize: 14,
+                        textColor: Black(0.5),
+                    });
+
+                endCard();
+
+                // SAMPLE 4: Public functions
+                startCard("4. Functions");
+
+                    dateDisabled = DatePicker({
+                        width: 260,
+                        format: "D MMM YYYY",
+                        date: "2026-01-15",
+                        enabled: 0,
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({
+                        width: "auto",
+                        height: "auto",
+                        gap: 8,
+                    });
+
+                        SmartButton({
+                            labelText: "Enable",
+                            tone: "white",
+                            onClick: function (self) {
+                                dateDisabled.setEnabled(dateDisabled.enabled ? 0 : 1);
+                                self.setLabelText((dateDisabled.enabled) ? "Disable" : "Enable");
+                            },
+                        });
+
+                        SmartButton({
+                            labelText: "Today",
+                            onClick: function () { dateDisabled.setDate(new Date()); },
+                        });
+
+                        SmartButton({
+                            labelText: "Open",
+                            onClick: function () { dateDisabled.open(); }, // Only works if enabled
+                        });
+
+                    endGroup();
+
+                    Label({
+                        text: "DatePicker.format(new Date(), \"D MMMM YYYY, dddd\", \"tr\"):<br><b>"
+                            + DatePicker.format(new Date(), "D MMMM YYYY, dddd", "tr") + "</b>",
+                        fontSize: 14,
+                        textColor: Black(0.5),
+                    });
+
+                endCard();
+
+            endGroup();
+
+            refreshStay();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            VGroup({
+                width: 420,
+                height: "auto",
+                align: "left top",
+                gap: 12,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        const addDays = function (date, days) {
+            return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+        };
+
+        const refreshStay = function () {
+            if (dateCheckIn.date && dateCheckOut.date) {
+                const nights = Math.round((dateCheckOut.date - dateCheckIn.date) / 86400000);
+                lblStay.text = dateCheckIn.dateText + " → " + dateCheckOut.dateText + " (" + nights + " gece)";
+            } else {
+                lblStay.text = "Giriş ve çıkış tarihlerini seçin.";
+            }
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>SmartButton - All Features</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // SmartButton: the places of the
+ // icon, your own look, setLabelText / setIcon, the waiting cover, the motion and the keyboard. No styleName: the
+    // default template ozden.
+    // (The other samples: smart-button.htm the model page (the tones), smart-button-alternatif.htm pill and
+    // outlined, smart-button-3-ozden.htm the templates, smart-button-4-dark.htm the dark templates.)
+
+    const ICONS = "_basic/assets/icons/";
+    const JOB_TIME = 1500; // ms: a job that takes time (the sample)
+    const DONE_TIME = 1200; // ms: "Saved" is seen this long
+
+    // The looks of this page (style of SmartButton: only the keys that change)
+    const LOOKS = {
+        blue: {
+            box: { color: "#3871E0", border: 0, round: 8 },
+            hover: { color: "#2F62C7" },
+            label: { fontSize: 16, textColor: "white", fontFamily: "opensans-bold" },
+        },
+        redEdge: {
+            box: { color: "white", borderColor: "rgba(205, 92, 92, 0.6)", round: 8 },
+            hover: { color: "#FDF2F2" },
+            label: { fontSize: 16, textColor: "indianred", fontFamily: "opensans-bold" },
+        },
+        // on ozden4 (no edge, no bottom line)
+        pill: {
+            layout: { gap: 6 },
+            box: { color: Black(0.05), round: 30 },
+            hover: { color: Black(0.09) },
+            icon: { width: 18, height: 18 },
+            label: { fontSize: 14, textColor: Black(0.75), fontFamily: "opensans-bold" },
+        },
+        square: {
+            layout: { gap: 4, padding: [12, 10] },
+            icon: { width: 28, height: 28 },
+            label: { fontSize: 12 },
+        },
+    };
+
+    // GROUP: A card with a title and a short description
+    const startCard = function (title, description) {
+        VGroup({
+            width: 640,
+            height: "auto",
+            align: "left top",
+            gap: 14,
+            padding: 20,
+            color: "white",
+            round: 12,
+            border: 1,
+            borderColor: Black(0.08),
+            clipContent: 0,
+            css: { maxWidth: "100%" },
+        });
+        Label({ plainText: title, fontSize: 15, bold: 1, textColor: Black(0.8) });
+        Label({
+            plainText: description,
+            width: "100%",
+            fontSize: 13,
+            textColor: Black(0.5),
+            css: { lineHeight: "1.4", whiteSpace: "normal" },
+        });
+        HGroup({ width: "100%", height: "auto", align: "left center", gap: 12, wrap: 1, clipContent: 0 });
+    };
+
+    const endCard = function () {
+        endGroup();
+        endGroup();
+    };
+
+    // A save that takes time: the waiting clock, then "Saved" for a moment, then the button as before
+    let cancelSavedText = null;
+    const saveWithWaiting = function (button) {
+        // WHY: a second save while "Saved" is seen: the old timer must not write "Save" during the new wait
+        if (cancelSavedText) cancelSavedText();
+        button.setWaiting(1);
+        button.after(JOB_TIME, function () {
+            button.setWaiting(0);
+            button.setLabelText("Saved");
+            cancelSavedText = button.after(DONE_TIME, function () { button.setLabelText("Save"); });
+        });
+    };
+
+    // A job that takes time: the button waits, then it is as before
+    const waitForJob = function (button) {
+        button.setWaiting(1);
+        button.after(JOB_TIME, function () { button.setWaiting(0); });
+    };
+
+    const start = function () {
+
+        page.color = "#F0F2F5";
+
+        ScrollArea({ align: "center top", gap: 24, padding: 40 });
+
+            Label({ text: "SmartButton", fontSize: 26, bold: 1, textColor: Black(0.8) });
+
+            startCard(
+                "The place of the icon",
+                "iconPosition: \"left\" (default) or \"top\". labelText: \"\" -> an icon button: a square with the icon in the middle (give it an ariaLabel). No iconFile -> only the text."
+            );
+                SmartButton({ labelText: "Lock", iconFile: ICONS + "lock.png" });
+                SmartButton({ labelText: "Plant", iconFile: ICONS + "plant.png", iconPosition: "top", style: LOOKS.square });
+                SmartButton({ labelText: "", ariaLabel: "Delete", iconFile: ICONS + "trash.svg" });
+                SmartButton({ labelText: "Only text" });
+            endCard();
+
+            startCard(
+                "Your own look: style",
+                "styleName is the template (ozden - 4), tone a color of the kit (white, cyan, orange...), style your own keys: box, hover, layout, icon and label. A color is two colors: box.color and hover.color; pressed, it gets darker by itself."
+            );
+                SmartButton({ labelText: "Continue", style: LOOKS.blue });
+                SmartButton({ labelText: "Delete", iconFile: ICONS + "trash.svg", style: LOOKS.redEdge });
+                SmartButton({ styleName: "ozden4", labelText: "Filter", iconFile: ICONS + "panel.png", style: LOOKS.pill });
+                SmartButton({
+                    styleName: "ozden4",
+                    labelText: "Alert",
+                    iconFile: ICONS + "alert-black.png",
+                    style: LOOKS.pill,
+                });
+            endCard();
+
+            startCard("setLabelText() and setIcon()", "A button that changes itself: the lamp is turned on and off.");
+                SmartButton({
+                    labelText: "Lamp is off",
+                    iconFile: ICONS + "lamp.png",
+                    onClick: function (self) {
+                        const isOn = (self.labelText == "Lamp is on");
+                        self.setLabelText(isOn ? "Lamp is off" : "Lamp is on");
+                        self.setIcon(ICONS + (isOn ? "lamp.png" : "lamp-on.png"));
+                    },
+                });
+            endCard();
+
+            startCard(
+                "Waiting: setWaiting()",
+                "The waiting clock over the button while a job runs (the default wait); it can not be clicked then. setWaiting(0, delay) ends it later. style.waiting.clock: \"ozdenDark\" is the dark clock (the dark templates have it), waitingType: \"dots\" three dots."
+            );
+                SmartButton({ tone: "cyan", labelText: "Save", onClick: saveWithWaiting });
+                SmartButton({
+                    labelText: "Delete",
+                    iconFile: ICONS + "trash.svg",
+                    style: LOOKS.redEdge, // WHY not tone "orange": the red lines of trash.svg are lost on it
+                    onClick: function (self) {
+                        self.setWaiting(1);
+                        self.setWaiting(0, JOB_TIME); // the end is given at once, it comes later
+                    },
+                });
+                SmartButton({ labelText: "", ariaLabel: "Lock", iconFile: ICONS + "lock.png", onClick: waitForJob });
+                SmartButton({ labelText: "ozdenDark clock", style: { waiting: { clock: "ozdenDark" } }, onClick: waitForJob });
+                SmartButton({ labelText: "Dots", waitingType: "dots", onClick: waitForJob });
+            endCard();
+
+            startCard(
+                "Motion: animated and ripple",
+                "animated is on by default: pressed, a button gets smaller and a little darker (its color under the mouse, darker: a press has no color of its own). ripple is off by default: a wave from the pressed point (its color fits the button). Each one can be turned off."
+            );
+                SmartButton({ tone: "cyan", labelText: "Both", ripple: 1 });
+                SmartButton({ labelText: "Both", iconFile: ICONS + "plant.png", ripple: 1 });
+                SmartButton({ tone: "cyan", labelText: "Only press", ripple: 0 });
+                SmartButton({ labelText: "Only ripple", animated: 0, ripple: 1 });
+                SmartButton({ labelText: "Still", animated: 0, ripple: 0 });
+            endCard();
+
+            startCard(
+                "Keyboard and setEnabled()",
+                "Tab reaches every button (a ring only for the keyboard), Enter or Space presses it. A disabled button is gray, can not be pressed and is out of the Tab order."
+            );
+                const btnSend = SmartButton({ tone: "cyan", labelText: "Send", enabled: 0 });
+                SmartButton({
+                    labelText: "Enable Send",
+                    onClick: function (self) {
+                        const isOn = (btnSend.enabled == 1);
+                        btnSend.setEnabled(isOn ? 0 : 1);
+                        self.setLabelText(isOn ? "Enable Send" : "Disable Send");
+                    },
+                });
+            endCard();
+
+        endGroup();
+
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>
