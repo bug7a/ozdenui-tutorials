@@ -15,7 +15,7 @@
 // WHY a quick look at the bytes first: most rows do not hold the text; only the rows whose bytes hold it (ASCII letters
 // in any case) are cut into cells and looked at again, cell by cell.
 
-use crate::table::{read_row, scan_row_ends, Source, Tables, CHANGED, PROGRESS_INTERVAL};
+use crate::table::{cell_at, read_row, scan_row_ends, Source, Tables, CHANGED, PROGRESS_INTERVAL};
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering as Order;
@@ -23,7 +23,7 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
 const FIND_BUFFER: usize = 1 << 20;
@@ -111,7 +111,18 @@ pub fn find_rows(
     let column = usize::try_from(column).ok();
     std::thread::spawn(move || {
         let started = Instant::now();
-        let result = search(&app, &run, &text, column, condition.as_ref());
+        let mut progress = |found: u64, bytes: u64| {
+            let _ = app.emit(
+                "find-progress",
+                Progress {
+                    find: run.id,
+                    found,
+                    bytes,
+                    size: run.source.size,
+                },
+            );
+        };
+        let result = search(&run, &text, column, condition.as_ref(), &mut progress, None);
         if run.stop.load(Ordering::SeqCst) {
             return;
         }
@@ -221,47 +232,125 @@ impl Test<'_> {
 
 /// "60" and "60.5" are numbers; a number is compared as a number, any other text as a text ("2025-01-31 08:10" after
 /// "2025-01-31"). With a number as its value, a cell that is not a number does not pass.
-fn compare(cell: &str, value: &str) -> Option<Order> {
-    let number = |text: &str| text.trim().replace(',', ".").parse::<f64>().ok();
-    match (number(cell), number(value)) {
+fn number_of(text: &str) -> Option<f64> {
+    let text = text.trim();
+    // WHY the test first: a copy of the text only when it has a comma (60,5)
+    if text.contains(',') {
+        text.replace(',', ".").parse().ok()
+    } else {
+        text.parse().ok()
+    }
+}
+
+/// A value of the condition, with its number found once (not again at every row)
+struct Bound<'a> {
+    text: &'a str, // trimmed
+    number: Option<f64>,
+}
+
+impl<'a> Bound<'a> {
+    fn new(text: &'a str) -> Bound<'a> {
+        let text = text.trim();
+        Bound {
+            text,
+            number: number_of(text),
+        }
+    }
+}
+
+/// compare() of a cell with a Bound: the cell is trimmed and read as a number once by the caller
+fn compare_bound(cell: &str, cell_number: Option<f64>, bound: &Bound) -> Option<Order> {
+    match (cell_number, bound.number) {
         (Some(a), Some(b)) => a.partial_cmp(&b),
         (None, Some(_)) => None,
-        _ => Some(cell.trim().cmp(value.trim())),
+        _ => Some(cell.cmp(bound.text)),
+    }
+}
+
+fn compare(cell: &str, value: &str) -> Option<Order> {
+    compare_bound(cell.trim(), number_of(cell), &Bound::new(value))
+}
+
+/// A condition made ready once for a search: the order of "between" and its kind of value are found once
+// WHY: the measure: testing 5,000,000 cells was 1.9 s of 3.1 s, most of it the values read again at every row
+struct Ready<'a> {
+    kind: &'a str,
+    low: Bound<'a>,  // over, under: the value; between: the smaller one
+    high: Bound<'a>, // between: the bigger one
+    is_text: bool, // between: the bigger one is not a number (a day: starts_with holds the whole of it)
+}
+
+impl<'a> Ready<'a> {
+    fn new(condition: &'a Condition) -> Ready<'a> {
+        let (from, to) = (condition.from.trim(), condition.to.trim());
+        // WHY in order: "between 31 and 1" is the same as "between 1 and 31"
+        let (low, high) = if condition.kind == "between" && compare(to, from) == Some(Order::Less) {
+            (to, from)
+        } else {
+            (from, to)
+        };
+        let high = Bound::new(high);
+        Ready {
+            kind: condition.kind.as_str(),
+            low: Bound::new(low),
+            is_text: high.number.is_none(),
+            high,
+        }
+    }
+
+    fn passes(&self, cell: &str) -> bool {
+        let number = number_of(cell);
+        let cell = cell.trim();
+        match self.kind {
+            "over" => compare_bound(cell, number, &self.low) == Some(Order::Greater),
+            "under" => compare_bound(cell, number, &self.low) == Some(Order::Less),
+            "between" => {
+                let is_above = matches!(
+                    compare_bound(cell, number, &self.low),
+                    Some(Order::Greater | Order::Equal)
+                );
+                // WHY starts_with: "between 2025-01-01 and 2025-01-31" holds the whole last day ("2025-01-31 23:50").
+                // Only for a text: "between 100 and 105" must not hold 1050.
+                let is_below = matches!(
+                    compare_bound(cell, number, &self.high),
+                    Some(Order::Less | Order::Equal)
+                ) || (self.is_text && cell.starts_with(self.high.text));
+                is_above && is_below
+            }
+            _ => true,
+        }
     }
 }
 
 fn passes_condition(cell: &str, condition: &Condition) -> bool {
-    let (from, to) = (condition.from.trim(), condition.to.trim());
-    match condition.kind.as_str() {
-        "over" => compare(cell, from) == Some(Order::Greater),
-        "under" => compare(cell, from) == Some(Order::Less),
-        "between" => {
-            // WHY in order: "between 31 and 1" is the same as "between 1 and 31"
-            let (low, high) = if compare(to, from) == Some(Order::Less) {
-                (to, from)
-            } else {
-                (from, to)
-            };
-            let is_above = matches!(compare(cell, low), Some(Order::Greater | Order::Equal));
-            // WHY starts_with: "between 2025-01-01 and 2025-01-31" holds the whole last day ("2025-01-31 23:50").
-            // Only for a text: "between 100 and 105" must not hold 1050.
-            let is_text = high.replace(',', ".").parse::<f64>().is_err();
-            let is_below = matches!(compare(cell, high), Some(Order::Less | Order::Equal))
-                || (is_text && cell.trim().starts_with(high));
-            is_above && is_below
-        }
-        _ => true,
-    }
+    Ready::new(condition).passes(cell)
+}
+
+/// Where the time of a search goes (the measure of tests::measure_two_days; the app gives None: no clock is read)
+#[derive(Default, Debug)]
+pub(crate) struct Profile {
+    read: Duration,   // the file into the buffer
+    scan: Duration,   // the ends of the rows (scan_row_ends)
+    quick: Duration,  // the quick look at the bytes (a text)
+    parse: Duration,  // the rows cut into cells (read_row)
+    test: Duration,   // the cells tested (Test::passes)
+    keep: Duration,   // the found rows kept, the events
+    rows_looked: u64, // the rows cut into cells
+    first_found: Option<Duration>,
 }
 
 /// The thread of the search: every row of the file, from its first one. Its answer: the count of the rows found.
+/// progress(found, bytes) runs at most every PROGRESS_INTERVAL and at the end.
 fn search(
-    app: &AppHandle,
     run: &Find,
     text: &str,
     column: Option<usize>,
     condition: Option<&Condition>,
+    progress: &mut dyn FnMut(u64, u64),
+    mut profile: Option<&mut Profile>,
 ) -> io::Result<u64> {
+    let started = Instant::now();
+    let clock = |profile: &Option<&mut Profile>| profile.as_ref().map(|_| Instant::now());
     let source = &run.source;
     let test = Test {
         text: text.to_lowercase(),
@@ -272,6 +361,7 @@ fn search(
     let quick = (!test.text.is_empty() && test.text.is_ascii() && !test.text.contains('"'))
         .then(|| memmem::Finder::new(test.text.as_bytes()).into_owned());
     let has_letters = test.text.bytes().any(|byte| byte.is_ascii_alphabetic());
+    let ready = condition.map(Ready::new);
 
     let data_start = source
         .index
@@ -295,6 +385,7 @@ fn search(
             // A row longer than the buffer
             buffer.resize(buffer.len() * 2, 0);
         }
+        let clock_read = clock(&profile);
         let read = match file.read(&mut buffer[filled..]) {
             Ok(read) => read,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -302,7 +393,11 @@ fn search(
         };
         let is_end = read == 0;
         filled += read;
+        if let (Some(p), Some(t)) = (profile.as_deref_mut(), clock_read) {
+            p.read += t.elapsed();
+        }
 
+        let clock_scan = clock(&profile);
         ends.clear();
         let mut is_quoted = false;
         scan_row_ends(&buffer[..filled], &mut is_quoted, |end| {
@@ -312,8 +407,12 @@ fn search(
         if is_end && ends.last().copied().unwrap_or(0) < filled {
             ends.push(filled); // a last row without a line break
         }
+        if let (Some(p), Some(t)) = (profile.as_deref_mut(), clock_scan) {
+            p.scan += t.elapsed();
+        }
 
         // The rows that may hold the text
+        let clock_quick = clock(&profile);
         let mut candidates: Vec<usize> = Vec::new();
         let complete = ends.last().copied().unwrap_or(0);
         match &quick {
@@ -334,19 +433,49 @@ fn search(
             }
             None => candidates.extend(0..ends.len()),
         }
+        if let (Some(p), Some(t)) = (profile.as_deref_mut(), clock_quick) {
+            p.quick += t.elapsed();
+        }
 
         for index in candidates {
             let start = if index == 0 { 0 } else { ends[index - 1] };
             let mut bytes = &buffer[start..ends[index]];
-            let Some((cells, _)) = read_row(&mut bytes, source.delimiter)? else {
-                continue;
-            };
-            if !test.passes(&cells) {
+            // WHY one cell first: a condition looks at one column, and most rows do not pass it; only a row that
+            // passes is cut into all of its cells (the measure: cutting every row was 2.9 s of 5.0 s)
+            if let (Some(condition), Some(ready)) = (condition, &ready) {
+                let clock_cell = clock(&profile);
+                let cell = cell_at(bytes, source.delimiter, condition.column);
+                let clock_cell_test = clock(&profile);
+                let is_in = ready.passes(&cell);
+                if let (Some(p), Some(t1), Some(t2)) =
+                    (profile.as_deref_mut(), clock_cell, clock_cell_test)
+                {
+                    p.parse += t2 - t1;
+                    p.test += t2.elapsed();
+                }
+                if !is_in {
+                    continue;
+                }
+            }
+            let clock_parse = clock(&profile);
+            let parsed = read_row(&mut bytes, source.delimiter)?;
+            let clock_test = clock(&profile);
+            let passes = parsed.as_ref().is_some_and(|(cells, _)| test.passes(cells));
+            if let (Some(p), Some(t1), Some(t2)) = (profile.as_deref_mut(), clock_parse, clock_test)
+            {
+                p.parse += t2 - t1;
+                p.test += t2.elapsed();
+                p.rows_looked += 1;
+            }
+            if !passes {
                 continue;
             }
             found_count += 1;
             if found_count as usize <= MAX_FOUND {
                 new_found.push((row + index as u64, position + start as u64));
+            }
+            if let Some(p) = profile.as_deref_mut() {
+                p.first_found.get_or_insert(started.elapsed());
             }
         }
 
@@ -359,20 +488,16 @@ fn search(
             return Ok(found_count);
         }
         if last_progress.elapsed() >= PROGRESS_INTERVAL || is_end {
+            let clock_keep = clock(&profile);
             last_progress = Instant::now();
             run.found
                 .write()
                 .map_err(|error| io::Error::other(error.to_string()))?
                 .append(&mut new_found);
-            let _ = app.emit(
-                "find-progress",
-                Progress {
-                    find: run.id,
-                    found: found_count,
-                    bytes: position,
-                    size: source.size,
-                },
-            );
+            progress(found_count, position);
+            if let (Some(p), Some(t)) = (profile.as_deref_mut(), clock_keep) {
+                p.keep += t.elapsed();
+            }
         }
         if is_end {
             return Ok(found_count);
@@ -383,6 +508,120 @@ fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The most memory the process held (the peak working set of Windows), in MB
+    #[cfg(windows)]
+    fn peak_memory_mb() -> f64 {
+        #[repr(C)]
+        #[derive(Default)]
+        struct Counters {
+            cb: u32,
+            page_fault_count: u32,
+            peak_working_set_size: usize,
+            working_set_size: usize,
+            quota_peak_paged_pool_usage: usize,
+            quota_paged_pool_usage: usize,
+            quota_peak_non_paged_pool_usage: usize,
+            quota_non_paged_pool_usage: usize,
+            pagefile_usage: usize,
+            peak_pagefile_usage: usize,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn K32GetProcessMemoryInfo(process: isize, counters: *mut Counters, cb: u32) -> i32;
+        }
+        let mut counters = Counters {
+            cb: std::mem::size_of::<Counters>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: the struct is PROCESS_MEMORY_COUNTERS, and cb is its size
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+        counters.peak_working_set_size as f64 / 1_000_000.0
+    }
+
+    #[cfg(not(windows))]
+    fn peak_memory_mb() -> f64 {
+        0.0
+    }
+
+    /// One search of the rides: its time, its rows (a fingerprint of all of them) and, with a profile, its steps
+    fn measure(
+        source: &Arc<Source>,
+        text: &str,
+        column: Option<usize>,
+        condition: Option<&Condition>,
+        with_clocks: bool,
+    ) {
+        let run = Find {
+            id: 1,
+            stop: AtomicBool::new(false),
+            source: Arc::clone(source),
+            found: RwLock::new(Vec::new()),
+        };
+        let mut profile = Profile::default();
+        let started = Instant::now();
+        let found = search(
+            &run,
+            text,
+            column,
+            condition,
+            &mut |_, _| {},
+            with_clocks.then_some(&mut profile),
+        )
+        .unwrap();
+        let total = started.elapsed();
+        let rows = run.found.read().unwrap();
+        let fingerprint = rows.iter().fold(0u64, |sum, (row, offset)| {
+            sum.wrapping_mul(1_000_003)
+                .wrapping_add(row ^ (offset << 1))
+        });
+        println!(
+            "{:<8} {:>8.0} ms  found {}  first row {}  last row {}  fingerprint {:016x}",
+            if with_clocks { "clocks" } else { "plain" },
+            total.as_secs_f64() * 1000.0,
+            found,
+            rows.first().map_or(0, |it| it.0 + 1),
+            rows.last().map_or(0, |it| it.0 + 1),
+            fingerprint
+        );
+        if with_clocks {
+            let ms = |it: Duration| it.as_secs_f64() * 1000.0;
+            println!(
+                "         read {:.0} ms | row ends {:.0} ms | quick look {:.0} ms | cut into cells {:.0} ms ({} rows) | test {:.0} ms | keep {:.0} ms | first found after {:.0} ms",
+                ms(profile.read), ms(profile.scan), ms(profile.quick), ms(profile.parse), profile.rows_looked,
+                ms(profile.test), ms(profile.keep), profile.first_found.map_or(0.0, ms)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "measures the rides of make-rides: cargo test --release measure_two_days -- --ignored --nocapture"]
+    fn measure_two_days() {
+        let path = std::env::temp_dir().join("long-table").join("rides.csv");
+        let meta = std::fs::metadata(&path).expect("run make-rides first");
+        let source = Arc::new(Source::open(path, &meta, 1).unwrap());
+        let days = condition(1, "between", "2026-02-25", "2026-02-26");
+        println!("start between 2026-02-25 and 2026-02-26, no text:");
+        measure(&source, "", None, Some(&days), true);
+        measure(&source, "", None, Some(&days), true);
+        measure(&source, "", None, Some(&days), false);
+        println!("0417 in every column:");
+        measure(&source, "0417", None, None, false);
+        println!("minutes over 60, no text:");
+        measure(
+            &source,
+            "",
+            None,
+            Some(&condition(5, "over", "60", "")),
+            false,
+        );
+        println!("pier in every column (a text in many rows):");
+        measure(&source, "pier", None, None, false);
+        println!("e in every column (a text in nearly every row):");
+        measure(&source, "e", None, None, false);
+        println!("peak memory of the process: {:.0} MB", peak_memory_mb());
+    }
 
     fn condition(column: usize, kind: &str, from: &str, to: &str) -> Condition {
         Condition {

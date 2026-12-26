@@ -17,6 +17,7 @@
 
 use memchr::memchr2;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -178,7 +179,7 @@ pub fn read_rows(tables: State<Tables>, job: u32, start: u64, count: u64) -> Res
 }
 
 impl Source {
-    fn open(path: PathBuf, meta: &fs::Metadata, job: u32) -> io::Result<Source> {
+    pub(crate) fn open(path: PathBuf, meta: &fs::Metadata, job: u32) -> io::Result<Source> {
         let mut reader = BufReader::with_capacity(READ_BUFFER, File::open(&path)?);
         // WHY: a file saved by a spreadsheet on Windows often starts with the byte order mark of UTF-8
         let bom = {
@@ -451,6 +452,82 @@ pub(crate) fn read_row(
     }
 }
 
+/// The cell `column` of one row (its bytes, as scan_row_ends cut them): the same text read_row gives in that place,
+/// "" when the row has fewer cells. Only that cell is made (find.rs: a condition looks at one column).
+pub(crate) fn cell_at(row: &[u8], delimiter: u8, column: usize) -> Cow<'_, str> {
+    if column >= MAX_COLUMNS {
+        return Cow::Borrowed("");
+    }
+    // WHY a way without a copy: in a row with no quote a cell is the bytes between two delimiters (the measure: making
+    // a copy of one cell of every row was 1.3 s of 1.5 s). A cell that read_row would cut, or that is not UTF-8,
+    // takes the long way, so the text is always the same.
+    if memchr::memchr(b'"', row).is_none() {
+        let line = row.strip_suffix(b"\n").unwrap_or(row);
+        let Some(bytes) = line.split(|&byte| byte == delimiter).nth(column) else {
+            return Cow::Borrowed("");
+        };
+        let is_last = bytes.as_ptr_range().end == line.as_ptr_range().end;
+        let bytes = if is_last {
+            bytes.strip_suffix(b"\r").unwrap_or(bytes)
+        } else {
+            bytes
+        };
+        if bytes.len() <= MAX_CELL_BYTES {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                return Cow::Borrowed(text);
+            }
+        }
+    }
+    Cow::Owned(cell_of_any_row(row, delimiter, column))
+}
+
+/// cell_at for any row: quotes, a long cell, bytes that are not UTF-8
+fn cell_of_any_row(row: &[u8], delimiter: u8, column: usize) -> String {
+    let mut cell: Vec<u8> = Vec::new();
+    let mut is_cut = false;
+    let mut is_quoted = false;
+    let mut was_closed = false;
+    let mut index = 0; // the cell of the byte
+    let mut is_row_end = true; // the cell ends with the row (\r at its end is dropped), not with a delimiter
+    for &byte in row {
+        if byte == b'"' {
+            if is_quoted {
+                is_quoted = false;
+                was_closed = true;
+            } else {
+                if was_closed && index == column {
+                    push_byte(&mut cell, &mut is_cut, b'"');
+                }
+                is_quoted = true;
+                was_closed = false;
+            }
+            continue;
+        }
+        was_closed = false;
+        if is_quoted {
+            if index == column {
+                push_byte(&mut cell, &mut is_cut, byte);
+            }
+        } else if byte == delimiter {
+            if index == column {
+                is_row_end = false;
+                break;
+            }
+            index += 1;
+        } else if byte == b'\n' {
+            break;
+        } else if index == column {
+            push_byte(&mut cell, &mut is_cut, byte);
+        }
+    }
+    if index < column {
+        return String::new();
+    }
+    let mut cells = Vec::new();
+    end_cell(&mut cell, &mut is_cut, &mut cells, is_row_end);
+    cells.pop().unwrap_or_default()
+}
+
 fn end_cell(cell: &mut Vec<u8>, is_cut: &mut bool, cells: &mut Vec<String>, is_row_end: bool) {
     if is_row_end && cell.last() == Some(&b'\r') {
         cell.pop();
@@ -539,6 +616,34 @@ mod tests {
         assert_eq!(rows[2], ["last"]);
         // The count finds the same row ends as the reader (the last row has no line break)
         assert_eq!(row_ends_of(text), 2);
+    }
+
+    #[test]
+    fn one_cell_is_the_same_as_in_the_whole_row() {
+        let long = format!("{},end\n", "é".repeat(MAX_CELL_BYTES));
+        let rows = [
+            "a,\"b, c\",\"say \"\"hi\"\"\"\r\n",
+            "\"two\nlines\",,end\r\n",
+            "x,y\"q\"z,last",
+            "plain,row,\r\n",
+            "a,b\r,c\r\n",
+            "no,line,end\r",
+            "bad \u{FFFD},x\n",
+            "only\r\n",
+            "\r\n",
+            long.as_str(),
+        ];
+        for row in rows {
+            let (cells, _) = read_row(&mut row.as_bytes(), b',').unwrap().unwrap();
+            for column in 0..cells.len() + 2 {
+                let expected = cells.get(column).cloned().unwrap_or_default();
+                assert_eq!(
+                    cell_at(row.as_bytes(), b',', column),
+                    expected,
+                    "{row:?} column {column}"
+                );
+            }
+        }
     }
 
     #[test]
