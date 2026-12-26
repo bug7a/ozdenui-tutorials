@@ -1,114 +1,40 @@
-# Long Table
+# A viewer for very large CSV files
 
-A desktop app that opens very large CSV files: five million rows and more, past the one million row limit of a
-spreadsheet. The first rows show at once, the table scrolls to the very last row, and **the file is never changed**:
-Long Table only reads it.
+A desktop app for very large CSV files, made with four requests and no line of code by hand. It opens five million rows in a tenth of a second. Then one quote mark in one note hid four million of them, with no error. Four rules: the large file first, say fast as a number, measure before you repair, never silent.
 
-<p align="center">
-  <img src="images/app.png" width="800"
-       alt="The window of Long Table: a top bar with an Open button, the name and the facts of rides.csv, a table of bicycle rides with a row number column, and a status bar: Rows 1 - 18 of 5,000,000, 5,000,000 rows, counted in 1.8 s">
-</p>
+- **Its window in your browser:** https://bug7a.github.io/ozdenui-tutorials/csv-viewer/ (sample data: only the real app reads and writes files)
+- **The video:** "One quote mark hid 4 million rows. My AI-built app said nothing", soon on [@js-components](https://www.youtube.com/@js-components)
 
-- **Open...**, Ctrl + O (Cmd + O on macOS), or drop a file on the window. A comma, a semicolon, a tab or `|` between
-  the cells is found by itself; quoted cells with commas, quotes and line breaks are read right; UTF-8, with or
-  without a byte order mark.
-- **Scroll:** the mouse wheel, the scroll bar at the right (drag it, or press above or below it), ↑ ↓, Page Up /
-  Page Down, Home / End. A wide file scrolls sideways (Shift + wheel, or the bar at the bottom).
-- The status bar shows the rows on the screen and the count of the file. The count goes on in the background (about
-  2 s for 5,000,000 rows / 383 MB); the rows counted so far can be read meanwhile.
-- **Files people make:** a quote inside a cell (26") is a letter of the text, and a quote that never closes spoils
-  only its own row. A row that does not look like the others (such a quote, or another count of cells than the
-  header) is counted beside the count of rows; a click on it shows the first one. A file of an old Windows program
-  (Windows-1252) shows its letters (Café).
-- The light and the dark look: the button at the top right (System, Light, Dark).
+An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 4 requests, 70 minutes of its work. The code is as the tool left it; only this README and the license were added.
 
-- **Find:** type over the table (0417), in every column or in one; only the rows found stay, each with its own row
-  number in the file. A second condition on top: a column over, under or between values (minutes over 60, a start
-  between two days). One line says how many were found. The search runs in Rust while you go on typing; a click on a
-  found row shows it in its place, between the rows before and after it (Escape goes back).
+## The requests
 
-Made with [OzdenUI for Tauri](https://bug7a.github.io/ozdenui-tauri-template/): the window is a page written with
-basic.js in plain JavaScript (`ui/`), the file is read by Rust (`src-tauri/src/table.rs`).
+Each request is one commit, so you can see what it changed.
 
-## What you need (once)
+**1.** Build a desktop app with OzdenUI that opens very large CSV files. I work on Windows. I rent out bicycles in a city, my file has five million rides, and my spreadsheet stops at one million rows. So make the large file first, before the app: a small program in the project that writes five million rides into the temp folder of the computer, never into the project. Ride number, start, from, to, bicycle, minutes, price, note. Everything in it is made up: no real place, no person, no brand, no e-mail. Bicycle 0417 is lost, and you know the row of its last ride. Then the app, called Long Table: I open the file, I see its first rows at once, and I can scroll to the very last one. It never changes my file. No search yet. No questions.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/766df9813428f638681d698c02285f8cdcd72b1e) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/766df9813428f638681d698c02285f8cdcd72b1e/csv-viewer)
 
-1. **Rust** 1.90 or newer: https://rustup.rs/
-2. **The tools of your system:**
-   - Windows: "Desktop development with C++" of the Microsoft C++ Build Tools, and WebView2 (it is in Windows 11, and
-     in Windows 10 from version 1803).
-   - macOS: `xcode-select --install`
-   - Linux and others: https://tauri.app/start/prerequisites/
-3. **The Tauri CLI:** `cargo install tauri-cli --version "^2" --locked` (it compiles for some minutes).
+**2.** Five million rides open in a tenth of a second, and the last one is there. Now find my bicycle. Over the table I write 0417, and only the rides that match stay, each with its own row number in the file. I can look in one column or in all of them. I can put a second condition on top: minutes over 60, or a start between two days. One line says how many were found. I can go on typing at any moment, and the search never stops my window. A click on a ride that was found shows it in its place, between the rides before and after it. The identifier is io.github.bug7a.long-table. Change nothing else, and run the checks once, at the end.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/4f46300962356bc5c56091eefc7b021b269b78ff) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/4f46300962356bc5c56091eefc7b021b269b78ff/csv-viewer)
 
-## A big file to try: five million rides
+**3.** I measured it in the built app. 0417 takes a tenth of a second in five million rides. But the rides of two days, start between 2026-02-25 and 2026-02-26 with no text, take 5.3 seconds, and the first one shows up after 5.1. Fast is a number: I want every search to end in one second, with less than 100 MB of memory. Don't guess, and don't repair anything yet. Measure first where the five seconds go, step by step, and write the list with its times into your answer. Then change only the largest piece, measure again, and stop as soon as my number is there. The rides that are found must stay the same, to the last one: show me the count before and after.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/a20b968e17f7dd12b322782780f44a511b1de144) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/a20b968e17f7dd12b322782780f44a511b1de144/csv-viewer)
 
-`src-tauri/examples/make-rides.rs` writes five million made-up bicycle rides (ride number, start, from, to,
-bicycle, minutes, price, note) into the **temp folder of the computer**, never into the project:
-
-```sh
-cd src-tauri
-cargo run --release --example make-rides
-```
-
-```text
-Written: C:\Users\<you>\AppData\Local\Temp\long-table\rides.csv
-5,000,000 rides, 383.2 MB, in 2.1 s
-Bicycle 0417 is lost: its last ride is data row 4,812,377 (ride 4,812,377, line 4,812,378 of the file with its header).
-```
-
-Everything in it is made up: the stations are invented words; no real place, no person, no brand, no e-mail. The same
-file comes out at every run. Bicycle 0417 is lost: its last ride is **row 4,812,377** (the `#` column of Long Table;
-the ride number is the same), from Calloquay Pier to Grisdane Park, with the note "Not docked at the end, lock open;
-bicycle not found". It never rides again after it. `cargo run --release --example make-rides -- 20000` writes a smaller file.
+**4.** Fast enough, leave the rest. Now the files that people make. In row 1,000,000 of the large file I typed one quote mark into a note: New tyre 26" wide. The app says 1,000,000 rows, and nothing else. Four million rides are gone, with no error. A mark that opens a note and never closes does the same. One wrong mark may spoil one row, never the rest of my file. And the app must never be silent: when a row does not look like the others, count it, say so beside the number of rows, and a click brings me to the first one. I know the answer: 5,000,000 rides. Then three small things. A file with only six rides says "Counting the rows... 100%" and never ends. A file from an old Windows program shows Caf� instead of Café. And on my Windows the title minutes is cut: "minut...". Run the checks once, at the end.<br>
+[What it changed](https://github.com/bug7a/ozdenui-tutorials/commit/b4e93f53bc664a2cf70d9c14e5144275ee12cc6e) · [The project after it](https://github.com/bug7a/ozdenui-tutorials/tree/b4e93f53bc664a2cf70d9c14e5144275ee12cc6e/csv-viewer)
 
 ## Run it
 
-In the folder of the project:
+It needs [Rust and the tools of Tauri](https://tauri.app/start/prerequisites/) and the Tauri CLI (`cargo install tauri-cli --locked`).
 
 ```sh
+npx degit bug7a/ozdenui-tutorials/csv-viewer csv-viewer
+cd csv-viewer
 cargo tauri dev
 ```
 
-The first run compiles about 250 to 290 crates (some minutes); the next runs take seconds. The page opens in a
-browser too, without Rust: `node _basic/tools/serve.js`, with a sample file of five million rides made in the page.
+Only the page, in a browser, with sample data: `node _basic/tools/serve.js`.
 
-## Build the app
+To go on with it, open the folder in your AI coding tool and ask for the next thing. The tool reads `AGENTS.md`; the library, the components and their documents are in `_basic/`.
 
-```sh
-cargo tauri build
-```
-
-The installers (`-setup.exe`, `.msi` on Windows) are in `src-tauri/target/release/bundle/`. Before a release, write a
-domain or an account of yours in place of `com.example` in the `identifier` of `src-tauri/tauri.conf.json`: it is the
-address of the data of the app on a computer (the chosen theme), and stays after the first release.
-
-## Tests
-
-In `src-tauri/`:
-
-```sh
-cargo fmt --check
-cargo clippy --all-targets --features window-check -- -D warnings
-cargo test                              # the reader of CSV and the project tests
-cargo run --features window-check       # the page in its real window: PASS / FAIL lines
-```
-
-The window check opens a CSV file made for it (quoted commas, quotes and line breaks, a cell that is an HTML tag,
-70,000 rows), and the rides of `make-rides` when they are in the temp folder: the first rows, the count, the last row,
-row 4,812,377 of bicycle 0417, the keys, the theme. At its end it checks that both files are byte for byte (the rides:
-size and time) as they were.
-
-## How it reads a big file
-
-- Rust opens the file read only, reads the header and the first 200 rows, and answers: the page shows them at once.
-- A thread counts the rows (a line break outside quotes ends a row) and keeps the byte offset of every 256th row: 160 KB
-  for five million rows.
-- The page draws only the rows on the screen and asks Rust for blocks of 200 rows; Rust seeks to the nearest kept
-  offset and reads at most 455 rows. A jump to any row takes some milliseconds.
-- Another program writes the file while it is open: the next read says so; open it again to see it as it is now.
-
-The handbook of the template: [handbook/](handbook/README.md). The rules for an AI assistant: [AGENTS.md](AGENTS.md).
-
-## License
-
-Apache License 2.0: [LICENSE](LICENSE), [NOTICE](NOTICE).
+[PROJECT.md](PROJECT.md) is the README the project had. License: [Apache 2.0](LICENSE).

@@ -15,6 +15,7 @@ requested, what came back, what was wrong, and what to say next.
 | [A drag-and-drop board for a small band](kanban-board) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/kanban-board/) | 8 | "Build a drag-and-drop board with AI: first ask how a drag can end", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [A shelf for the things you copy](clipboard-shelf) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/clipboard-shelf/) | 5 | "This AI-built app sees all I copy. Did it keep my password?", soon on [@js-components](https://www.youtube.com/@js-components) |
 | [An invoice maker for a bicycle repair shop](invoice-maker) | Web | [Try it](https://bug7a.github.io/ozdenui-tutorials/invoice-maker/) | 7 | "My AI-built invoice app was 7 dollars off, and it made no mistake", soon on [@js-components](https://www.youtube.com/@js-components) |
+| [A viewer for very large CSV files](csv-viewer) | Desktop app (Tauri) | [Its window](https://bug7a.github.io/ozdenui-tutorials/csv-viewer/) | 4 | "One quote mark hid 4 million rows. My AI-built app said nothing", soon on [@js-components](https://www.youtube.com/@js-components) |
 
 ## How to read a project
 
