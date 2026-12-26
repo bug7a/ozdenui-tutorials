@@ -36,6 +36,8 @@ ui/basic/, ui/comp/      the library and the components of the page (copies: do 
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
 src-tauri/src/table.rs   open_file, read_rows and the count of the rows in a thread (events count-progress, count-done)
+src-tauri/src/find.rs    find_rows, read_found, stop_find: the search in a thread (events find-progress, find-done)
+ui/search.js             the search bar, the found rows (Search.rows) and a found row shown in its place
 src-tauri/examples/make-rides.rs   writes five million made-up rides into the temp folder (never into the project)
 src-tauri/src/theme.rs   opens the window in the color of the page (PAGE_COLOR of ui/app.js), keeps a chosen theme
 src-tauri/app-icon.svg   the icon, drawn from edge to edge; examples/make-icons.rs makes the files of icons/ from it

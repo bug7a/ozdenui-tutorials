@@ -36,6 +36,8 @@ const LINE_COLOR = IS_DARK ? White(0.1) : Black(0.09);
 const TEXT_COLOR = IS_DARK ? White(0.88) : Black(0.85);
 const SOFT_TEXT_COLOR = IS_DARK ? White(0.55) : Black(0.5);
 const STRIPE_COLOR = IS_DARK ? White(0.03) : Black(0.022);
+const HOVER_COLOR = IS_DARK ? White(0.07) : Black(0.05); // a found row under the mouse: a click shows it in its place
+const MARK_COLOR = IS_DARK ? "rgba(138, 180, 255, 0.22)" : "rgba(47, 111, 237, 0.14)"; // the found row in its place
 const ACCENT_COLOR = IS_DARK ? "#8AB4FF" : "#2F6FED";
 const THUMB_COLOR = IS_DARK ? White(0.28) : Black(0.26);
 const THUMB_HOVER_COLOR = IS_DARK ? White(0.45) : Black(0.42);
@@ -83,8 +85,22 @@ let totalRows = 0; // the rows that can be shown now (the count goes on: it grow
 let topRow = 0; // the row at the top of the table (0: the first row under the header)
 let columns = []; // { left, width, isNumber }; columns[0] is the row number
 let sheetWidth = 0;
-let blocks = new Map(); // block number -> its rows (a Map keeps the order of use: the first one is the oldest)
-let askedBlocks = new Set();
+// THE ROWS THE TABLE SHOWS: the rows of the file, or the found rows (search.js: Search.rows, the same shape).
+// blocks: block number -> its items (a Map keeps the order of use: the first one is the oldest); version: the number of
+// the file or of the search, an answer of an older one is dropped.
+const fileRows = {
+    blocks: new Map(),
+    asked: new Set(),
+    version: 0,
+    count: function () { return totalRows; },
+    read: function (start, count) {
+        return Backend.readRows(file.job, start, count).then(function (answer) { return answer.rows; });
+    },
+    numberOf: function (index) { return index; }, // the row of the file (0: the first one under the header)
+    cellsOf: function (item) { return item; },
+};
+let markedRow = null; // a found row shown in its place (search.js): its line has MARK_COLOR
+let waitingRow = null; // a found row not counted yet: shown in its place when the count comes to it
 let headLabels = [];
 let rowPool = []; // the boxes of the rows on the screen: { box, cells: [Label], shownRow }
 let wheelRest = 0; // px of the wheel that are not a whole row yet
@@ -99,6 +115,7 @@ const start = function () {
     Toast.setOptions({ theme: STYLE_NAME, offsetTop: TOP_BAR_HEIGHT + SPACE });
 
     createTopBar();
+    Search.createBar();
     createTable();
     createStatusBar();
 
@@ -111,10 +128,14 @@ const start = function () {
     Backend.listen("count-progress", onCountProgress);
     Backend.listen("count-done", onCountDone);
     Backend.onFileDrop(openFile);
+    Search.listen();
     Theme.listen();
 
     const kept = Theme.takeOpenFile();
-    if (kept) openFile(kept.path, kept.topRow);
+    if (kept) {
+        Search.keptSearch = kept.search || null;
+        openFile(kept.path, kept.topRow);
+    }
 
 };
 
@@ -153,6 +174,7 @@ const createTable = function () {
 
     // BOX: The place of the table (the wheel scrolls its rows)
     tableArea = startBox(0, TOP_BAR_HEIGHT, "100%", "calc(100% - " + (TOP_BAR_HEIGHT + STATUS_BAR_HEIGHT) + "px)", { color: "transparent" });
+    placeTable();
 
         // BOX: The columns scroll sideways here (the rows go up and down with the scroll bar of the page)
         viewport = startBox(0, 0, "calc(100% - " + SCROLL_WIDTH + "px)", "100%", { color: "transparent", scrollX: 1, visible: 0 });
@@ -188,6 +210,15 @@ const createTable = function () {
         thumb.color = (isOver || thumb.dragFrom) ? THUMB_HOVER_COLOR : THUMB_COLOR;
     });
 
+};
+
+// The table under the search bar (its height changes: search.js shows the line of the condition)
+const placeTable = function () {
+    // (search.js makes its bar before the table)
+    if (!tableArea) return;
+    const top = TOP_BAR_HEIGHT + Search.height();
+    tableArea.top = top;
+    tableArea.height = "calc(100% - " + (top + STATUS_BAR_HEIGHT) + "px)";
 };
 
 // Before a file is open: what to do
@@ -247,12 +278,14 @@ const openFile = function (path, firstRow = 0) {
 const showFile = function (opened, firstRow) {
 
     file = opened;
-    blocks = new Map();
-    askedBlocks = new Set();
+    resetRows(fileRows, opened.job);
     isChangedSaid = false;
-    blocks.set(0, opened.firstRows);
+    markedRow = null;
+    waitingRow = null;
+    fileRows.blocks.set(0, opened.firstRows);
     totalRows = Math.max(opened.rows, opened.firstRows.length);
     if (opened.done) totalRows = opened.rows;
+    Search.onFileOpened(opened);
 
     emptyView.visible = 0;
     viewport.visible = 1;
@@ -424,7 +457,41 @@ const createRowLine = function (index) {
             });
         });
     });
-    return { box: box, cells: cells, shownRow: -1, shownBlock: null };
+    const line = { box: box, cells: cells, shownRow: -1, shownBlock: null, shownRows: null, rowInFile: null, isOver: false };
+    // A found row: a click shows it in its place, between the rows before and after it (search.js)
+    box.on("click", function () {
+        if (shownRows() === Search.rows && line.rowInFile !== null) Search.showInPlace(line.rowInFile);
+    });
+    box.onHoverChange(function (self, isOver) {
+        line.isOver = isOver;
+        paintLine(line);
+    });
+    return line;
+};
+
+// The rows the table shows now: the found rows (search.js), or the rows of the file
+const shownRows = function () {
+    return Search.isShown() ? Search.rows : fileRows;
+};
+
+const shownCount = function () {
+    return shownRows().count();
+};
+
+const resetRows = function (rows, version) {
+    rows.blocks = new Map();
+    rows.asked = new Set();
+    rows.version = version;
+};
+
+// The color of a line: the found row in its place, a found row under the mouse, a stripe every second row
+const paintLine = function (line) {
+    const isFound = shownRows() === Search.rows;
+    let color = line.shownRow % 2 ? STRIPE_COLOR : "transparent";
+    if (isFound && line.isOver && line.rowInFile !== null) color = HOVER_COLOR;
+    if (!isFound && markedRow !== null && line.rowInFile === markedRow) color = MARK_COLOR;
+    line.box.color = color;
+    line.box.cursor = isFound ? "pointer" : "default";
 };
 
 // The rows of topRow .. on the screen: from the blocks of the page; a block that is not here is asked from Rust
@@ -432,25 +499,34 @@ const drawRows = function () {
 
     if (!file) return;
     const lineCount = visibleRowCount() + 1;
+    const rows = shownRows();
+    const count = rows.count();
 
     rowPool.forEach(function (line, index) {
         if (index >= lineCount) return;
         const rowIndex = topRow + index;
-        if (rowIndex >= totalRows) {
+        if (rowIndex >= count) {
             line.box.visible = 0;
             line.shownRow = -1;
             return;
         }
         line.box.visible = 1;
-        const block = blockOf(rowIndex);
+        const block = blockOf(rows, rowIndex);
         // WHY shownBlock: a line already shows this row of this block; nothing to write
-        if (line.shownRow == rowIndex && line.shownBlock === block) return;
+        if (line.shownRow == rowIndex && line.shownBlock === block && line.shownRows === rows) {
+            paintLine(line);
+            return;
+        }
         line.shownRow = rowIndex;
         line.shownBlock = block;
-        line.box.color = rowIndex % 2 ? STRIPE_COLOR : "transparent";
-        const row = block ? block[rowIndex % BLOCK_ROWS] || [] : [];
+        line.shownRows = rows;
+        const item = block ? block[rowIndex % BLOCK_ROWS] : undefined;
+        // The number of the row in the file: a found row keeps its own one
+        line.rowInFile = item !== undefined || rows === fileRows ? rows.numberOf(rowIndex, item) : null;
+        const cells = item !== undefined ? rows.cellsOf(item) : [];
         line.cells.forEach(function (cell, columnIndex) {
-            const text = columnIndex == 0 ? formatNumber(rowIndex + 1) : (row[columnIndex - 1] || "");
+            let text = cells[columnIndex - 1] || "";
+            if (columnIndex == 0) text = line.rowInFile === null ? "" : formatNumber(line.rowInFile + 1);
             if (cell.shownText !== text) {
                 cell.shownText = text;
                 cell.plainText = text;
@@ -458,48 +534,58 @@ const drawRows = function () {
                 cell.elem.title = text.length > 20 ? text : "";
             }
         });
+        paintLine(line);
     });
 
-    lblNoRows.visible = (totalRows == 0 && file.done) ? 1 : 0;
-    askBlocks();
+    const isOver = rows === fileRows ? file.done : Search.isDone();
+    lblNoRows.plainText = rows === fileRows ? "No rows under the header." : "Nothing found.";
+    lblNoRows.visible = (count == 0 && isOver) ? 1 : 0;
+    askBlocks(rows);
     drawScrollBar();
     showRowsText();
 
 };
 
-// The rows of a block, or null when it is not in the page (it is asked)
-const blockOf = function (rowIndex) {
+// The items of a block, or null when it is not in the page (it is asked)
+const blockOf = function (rows, rowIndex) {
     const number = Math.floor(rowIndex / BLOCK_ROWS);
-    const rows = blocks.get(number);
-    if (!rows) return null;
+    const items = rows.blocks.get(number);
+    if (!items) return null;
     // WHY again: a Map keeps the order of the keys, so the block used now goes to the end and the oldest is first
-    blocks.delete(number);
-    blocks.set(number, rows);
-    return rows;
+    rows.blocks.delete(number);
+    rows.blocks.set(number, items);
+    return items;
 };
 
-const askBlocks = function () {
+// A block that came while its rows were still found: more of them are there now
+const isShortBlock = function (rows, number) {
+    const items = rows.blocks.get(number);
+    return items.length < BLOCK_ROWS && number * BLOCK_ROWS + items.length < rows.count();
+};
+
+const askBlocks = function (rows) {
     const first = Math.floor(topRow / BLOCK_ROWS);
-    const last = Math.floor(Math.min(totalRows - 1, topRow + visibleRowCount()) / BLOCK_ROWS);
-    for (let number = first; number <= last; number++) askBlock(number);
+    const last = Math.floor(Math.min(rows.count() - 1, topRow + visibleRowCount()) / BLOCK_ROWS);
+    for (let number = first; number <= last; number++) askBlock(rows, number);
 };
 
-const askBlock = function (number) {
-    if (blocks.has(number) || askedBlocks.has(number)) return;
-    askedBlocks.add(number);
-    const job = file.job;
-    Backend.readRows(job, number * BLOCK_ROWS, BLOCK_ROWS)
-        .then(function (answer) {
-            if (!file || answer.job != file.job) return;
-            askedBlocks.delete(number);
-            blocks.set(number, answer.rows);
-            while (blocks.size > MAX_BLOCKS) blocks.delete(blocks.keys().next().value);
-            widenColumns(answer.rows);
+const askBlock = function (rows, number) {
+    if (rows.asked.has(number)) return;
+    if (rows.blocks.has(number) && !isShortBlock(rows, number)) return;
+    rows.asked.add(number);
+    const version = rows.version;
+    rows.read(number * BLOCK_ROWS, BLOCK_ROWS)
+        .then(function (items) {
+            if (!file || rows.version != version) return;
+            rows.asked.delete(number);
+            rows.blocks.set(number, items);
+            while (rows.blocks.size > MAX_BLOCKS) rows.blocks.delete(rows.blocks.keys().next().value);
+            widenColumns(items.map(rows.cellsOf));
             drawRows();
         })
         .catch(function (error) {
-            if (!file || job != file.job) return;
-            askedBlocks.delete(number);
+            if (!file || rows.version != version) return;
+            rows.asked.delete(number);
             // WHY once: every block on the screen gets the same error
             if (isChangedSaid) return;
             isChangedSaid = true;
@@ -507,10 +593,18 @@ const askBlock = function (number) {
         });
 };
 
+// A row of the file in the middle of the table, in MARK_COLOR (search.js: a found row in its place)
+const showRowInPlace = function (row) {
+    markedRow = row;
+    // WHY: a row the count did not come to yet can not be read; it is shown when the count comes to it
+    waitingRow = row >= totalRows ? row : null;
+    scrollTo(row - Math.floor(visibleRowCount() / 2));
+};
+
 // *** SCROLLING:
 
 const lastTopRow = function () {
-    return Math.max(0, totalRows - visibleRowCount());
+    return Math.max(0, shownCount() - visibleRowCount());
 };
 
 // USAGE: scrollTo(0) the first row, scrollTo(Infinity) the last one
@@ -538,7 +632,8 @@ const onWheel = function (self, event) {
 const thumbMetrics = function () {
     const trackHeight = track.elem.clientHeight;
     const shown = visibleRowCount();
-    const height = totalRows <= shown ? trackHeight : Math.max(MIN_THUMB_HEIGHT, Math.round(trackHeight * shown / totalRows));
+    const count = shownCount();
+    const height = count <= shown ? trackHeight : Math.max(MIN_THUMB_HEIGHT, Math.round(trackHeight * shown / count));
     return { trackHeight: trackHeight, height: height, room: Math.max(0, trackHeight - height) };
 };
 
@@ -586,6 +681,7 @@ const onCountProgress = function (progress) {
     if (!file || progress.job != file.job) return;
     totalRows = Math.max(totalRows, progress.rows);
     showCount(false, progress.rows, 0, progress.bytes, progress.size);
+    if (waitingRow !== null && waitingRow < totalRows && !Search.isShown()) showRowInPlace(waitingRow);
     drawRows();
 };
 
@@ -596,7 +692,8 @@ const onCountDone = function (done) {
     file.millis = done.millis;
     totalRows = done.rows;
     showCount(true, done.rows, done.millis, 0, 0);
-    scrollTo(topRow);
+    if (waitingRow !== null && waitingRow < totalRows && !Search.isShown()) showRowInPlace(waitingRow);
+    else scrollTo(topRow);
     if (done.error) showError(done.error, "The file could not be read to its end");
 };
 
@@ -613,13 +710,16 @@ const showCount = function (isDone, rows, millis, bytes, size) {
 
 // "Rows 1 - 23 of 5,000,000" (while the count goes on: "of 1,200,000 so far")
 const showRowsText = function () {
-    if (totalRows == 0) {
-        lblRows.plainText = file.done ? "No rows" : "";
+    const isFound = shownRows() === Search.rows;
+    const count = shownCount();
+    const isOver = isFound ? Search.isDone() : file.done;
+    if (count == 0) {
+        lblRows.plainText = isOver ? (isFound ? "Nothing found" : "No rows") : "";
         return;
     }
-    const last = Math.min(totalRows, topRow + visibleRowCount());
-    const ofText = formatNumber(totalRows) + (file.done ? "" : " so far");
-    lblRows.plainText = "Rows " + formatNumber(topRow + 1) + " - " + formatNumber(last) + " of " + ofText;
+    const last = Math.min(count, topRow + visibleRowCount());
+    const ofText = formatNumber(count) + (isOver ? "" : " so far");
+    lblRows.plainText = (isFound ? "Found rows " : "Rows ") + formatNumber(topRow + 1) + " - " + formatNumber(last) + " of " + ofText;
 };
 
 // *** EVENTS:
@@ -636,7 +736,13 @@ const onKeyDown = function (event) {
         chooseFile();
         return;
     }
-    if (!file || (Theme.menu && Theme.menu.isOpen())) return;
+    if (!file || (Theme.menu && Theme.menu.isOpen()) || Search.isMenuOpen()) return;
+    // WHY: in a field of the search the keys move the text, not the table
+    if (event.target && event.target.tagName == "INPUT") return;
+    if (event.key == "Escape" && Search.isInPlace()) {
+        Search.backToFound();
+        return;
+    }
     const pageRows = visibleRowCount();
     const moves = {
         ArrowDown: function () { scrollBy(1); },

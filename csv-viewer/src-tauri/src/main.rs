@@ -12,6 +12,7 @@
 
 #[cfg(feature = "window-check")]
 mod check;
+mod find;
 mod table;
 mod theme;
 
@@ -53,6 +54,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             table::open_file,
             table::read_rows,
+            find::find_rows,
+            find::read_found,
+            find::stop_find,
             theme::get_theme,
             theme::set_theme
         ]);

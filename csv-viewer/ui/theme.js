@@ -90,8 +90,8 @@ Theme.drawAgain = function () {
     // stop the first one in its middle
     if (Theme.isDrawnAgain) return;
     Theme.isDrawnAgain = true;
-    // WHY: Rust keeps the count of the open file, so it opens again at once, at the same row
-    if (file) sessionStorage.setItem(Theme.FILE_KEY, JSON.stringify({ path: file.path, topRow: topRow }));
+    // WHY: Rust keeps the count of the open file, so it opens again at once, at the same row, with its search
+    if (file) sessionStorage.setItem(Theme.FILE_KEY, JSON.stringify({ path: file.path, topRow: Search.fileTopRow(), search: Search.keep() }));
     location.reload();
 };
 

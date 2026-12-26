@@ -44,6 +44,25 @@ Backend.readRows = function (job, start, count) {
     return window.__TAURI__.core.invoke("read_rows", { job: job, start: start, count: count });
 };
 
+// THE SEARCH (src-tauri/src/find.rs): starts at once, the found rows come with events ("find-progress"
+// { find, found, bytes, size }, "find-done" { find, found, millis, error }). find: a number of the page for this search.
+// column: -1 every column, 0.. one column. condition: null, or { column, kind: "over" | "under" | "between", from, to }.
+Backend.findRows = function (job, find, text, column, condition) {
+    if (!Backend.isInApp()) return Backend.findSampleRows(find, text, column, condition);
+    return window.__TAURI__.core.invoke("find_rows", { job: job, find: find, text: text, column: column, condition: condition });
+};
+
+// The found rows start .. start + count. The answer: { find, start, rows: [{ row, cells }] } (row: in the file, from 0)
+Backend.readFound = function (find, start, count) {
+    if (!Backend.isInApp()) return Backend.readSampleFound(find, start, count);
+    return window.__TAURI__.core.invoke("read_found", { find: find, start: start, count: count });
+};
+
+Backend.stopFind = function () {
+    if (!Backend.isInApp()) return Backend.stopSampleFind();
+    return window.__TAURI__.core.invoke("stop_find");
+};
+
 // handler(payload) runs for every event of this name that Rust sends: "count-progress" { job, rows, bytes, size },
 // "count-done" { job, rows, millis, error }. USAGE: Backend.listen("count-done", showCountDone)
 Backend.listen = function (eventName, handler) {
@@ -185,6 +204,72 @@ Backend.openSampleFile = function (path, job) {
 
 Backend.readSampleRows = function (job, start, count) {
     return Promise.resolve({ job: job, start: start, rows: Backend.sampleRows(start, count) });
+};
+
+// *** A SAMPLE SEARCH (in a browser): the same test as find.rs, over the sample rows, a part at every step
+
+Backend.SAMPLE_FIND_STEP = 100000; // rows looked at in one step
+Backend.sampleFind = null; // { find, found: [row], timer }
+
+Backend.sampleCompare = function (cell, value) {
+    const number = function (text) { const it = Number(String(text).trim().replace(",", ".")); return String(text).trim() !== "" && isFinite(it) ? it : null; };
+    const a = number(cell);
+    const b = number(value);
+    if (b !== null) return a === null ? null : Math.sign(a - b);
+    return cell.trim() < value.trim() ? -1 : cell.trim() > value.trim() ? 1 : 0;
+};
+
+Backend.samplePasses = function (cells, text, column, condition) {
+    const holds = function (cell) { return (cell || "").toLowerCase().includes(text); };
+    const hasText = !text || (column >= 0 ? holds(cells[column]) : cells.some(holds));
+    if (!hasText || !condition) return hasText;
+    const cell = cells[condition.column] || "";
+    const from = condition.from.trim();
+    const to = condition.to.trim();
+    if (condition.kind == "over") return Backend.sampleCompare(cell, from) === 1;
+    if (condition.kind == "under") return Backend.sampleCompare(cell, from) === -1;
+    const low = Backend.sampleCompare(to, from) === -1 ? to : from;
+    const high = low === to ? from : to;
+    const above = [0, 1].includes(Backend.sampleCompare(cell, low));
+    const isText = !isFinite(Number(high.replace(",", ".")));
+    const below = [-1, 0].includes(Backend.sampleCompare(cell, high)) || (isText && cell.trim().startsWith(high));
+    return above && below;
+};
+
+Backend.findSampleRows = function (find, text, column, condition) {
+    Backend.stopSampleFind();
+    const run = { find: find, found: [], timer: null };
+    Backend.sampleFind = run;
+    const lowerText = text.toLowerCase();
+    const started = Date.now();
+    let next = 0;
+    const step = function () {
+        const end = Math.min(Backend.SAMPLE_ROWS, next + Backend.SAMPLE_FIND_STEP);
+        for (let index = next; index < end; index++) {
+            if (Backend.samplePasses(Backend.sampleRow(index), lowerText, column, condition)) run.found.push(index);
+        }
+        next = end;
+        if (next < Backend.SAMPLE_ROWS) {
+            Backend.emitSample("find-progress", { find: find, found: run.found.length, bytes: Math.round(Backend.SAMPLE_SIZE * next / Backend.SAMPLE_ROWS), size: Backend.SAMPLE_SIZE });
+            run.timer = setTimeout(step, 0);
+            return;
+        }
+        Backend.emitSample("find-done", { find: find, found: run.found.length, millis: Date.now() - started, error: null });
+    };
+    run.timer = setTimeout(step, 0);
+    return Promise.resolve(null);
+};
+
+Backend.readSampleFound = function (find, start, count) {
+    const run = Backend.sampleFind;
+    if (!run || run.find != find) return Promise.reject("Another search runs");
+    const rows = run.found.slice(start, start + count).map(function (row) { return { row: row, cells: Backend.sampleRow(row) }; });
+    return Promise.resolve({ find: find, start: start, rows: rows });
+};
+
+Backend.stopSampleFind = function () {
+    if (Backend.sampleFind) clearTimeout(Backend.sampleFind.timer);
+    return Promise.resolve(null);
 };
 
 // *** A SAMPLE THEME (in a browser): kept until the tab is closed

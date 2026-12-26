@@ -128,7 +128,11 @@ WindowCheck.run = async function () {
     WindowCheck.expect(emptyView.visible == 1, "before a file is open, the page says how to open one");
 
     await WindowCheck.checkSmallFile();
-    if (CHECK.rides) await WindowCheck.checkRides();
+    await WindowCheck.checkSearch();
+    if (CHECK.rides) {
+        await WindowCheck.checkRides();
+        await WindowCheck.checkLostBicycle();
+    }
     else WindowCheck.expect(true, "(the rides are not in the temp folder: run make-rides to check five million rows)");
 
     // Errors of Rust: a file that is not there, a folder
@@ -217,6 +221,124 @@ WindowCheck.checkRides = async function () {
     scrollTo(2500000);
     await WindowCheck.until(function () { return WindowCheck.lineOf(2500000) && WindowCheck.lineOf(2500000)[1] == "2500001"; }, "the row in the middle");
     WindowCheck.expect(Boolean(WindowCheck.lineOf(2500000)), "a jump to row 2,500,001 shows it in " + Math.round(performance.now() - jumpStarted) + " ms");
+
+};
+
+// *** THE SEARCH (search.js, find.rs)
+
+// Types a text (and a condition: null, or { column, kind, from, to }) and waits for the end of its search
+WindowCheck.search = async function (text, column, condition, limit = WindowCheck.WAIT_LIMIT) {
+    Search.chooseColumn(column);
+    Search.isConditionShown = Boolean(condition);
+    if (condition) {
+        Search.chooseConditionColumn(condition.column);
+        Search.chooseKind(condition.kind);
+        Search.inputFrom.inputElement.value = condition.from;
+        Search.inputTo.inputElement.value = condition.to || "";
+    }
+    Search.showCondition();
+    Search.input.setValue(text, 1);
+    Search.runNow();
+    const findId = Search.findId;
+    await WindowCheck.until(function () { return Search.findId == findId && Search.isDone(); }, "the search of " + JSON.stringify(text), limit);
+};
+
+// The numbers of the "#" column of the lines on the screen (the rows of the file, from 1)
+WindowCheck.shownNumbers = function () {
+    return rowPool.filter(function (line) { return line.box.visible && line.shownRow >= 0; }).map(function (line) { return line.cells[0].elem.textContent; });
+};
+
+WindowCheck.clickLine = function (index) {
+    rowPool[index].box.elem.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+};
+
+WindowCheck.checkSearch = async function () {
+
+    const fileTop = topRow;
+    await WindowCheck.search("name, 6999", -1, null);
+    await WindowCheck.until(function () { return WindowCheck.shownNumbers()[1] == "69,991"; }, "the found rows");
+    WindowCheck.expect(Search.isShown() && Search.found == 11, "the search: only the found rows stay (11): " + Search.lblFound.elem.textContent);
+    WindowCheck.expect(WindowCheck.shownNumbers().slice(0, 3).join(" ") == "7,000 69,991 69,992", "each found row has its own row number in the file: " + WindowCheck.shownNumbers().slice(0, 3).join(" "));
+    WindowCheck.expect(Search.lblFound.elem.textContent.startsWith("11 rows found in 70,000 rows"), "one line says how many were found");
+
+    await WindowCheck.search("name, 6999", 0, null);
+    WindowCheck.expect(Search.found == 0 && lblNoRows.visible == 1, "in one column only: the text is not in the column n");
+
+    await WindowCheck.search("", -1, { column: 0, kind: "between", from: "105", to: "100" });
+    WindowCheck.expect(Search.found == 6, "a condition alone: n between 105 and 100 gives 6 rows: " + Search.found);
+    await WindowCheck.search("name, 6999", -1, { column: 0, kind: "over", from: "69995" });
+    WindowCheck.expect(Search.found == 5, "a text and a condition on top of it (n over 69995): " + Search.found);
+
+    // A click on a found row: it is shown in its place, between the rows before and after it
+    await WindowCheck.until(function () { return rowPool[0].rowInFile !== null; }, "the first found row");
+    const row = rowPool[0].rowInFile;
+    WindowCheck.clickLine(0);
+    await WindowCheck.until(function () { return WindowCheck.lineOf(row - 1) && WindowCheck.lineOf(row + 1); }, "the found row in its place");
+    const before = WindowCheck.lineOf(row - 1);
+    const after = WindowCheck.lineOf(row + 1);
+    WindowCheck.expect(Search.isInPlace() && markedRow == row && before && after && before[1] == String(row) && after[1] == String(row + 2), "a click shows the found row " + formatNumber(row + 1) + " in its place, between rows " + formatNumber(row) + " and " + formatNumber(row + 2));
+    WindowCheck.expect(Search.btnBack.visible == 1, "a button goes back to the found rows");
+    WindowCheck.press("Escape");
+    WindowCheck.expect(Search.isShown() && shownCount() == 5, "Escape goes back to the found rows");
+
+    // The fields are emptied: the file comes back at the row it was
+    Search.isConditionShown = false;
+    Search.showCondition();
+    Search.input.setValue("", 1);
+    Search.runNow();
+    WindowCheck.expect(!Search.isShown() && topRow == fileTop && shownCount() == CHECK.rows, "an empty search shows the file again, at the row it was");
+
+};
+
+WindowCheck.checkLostBicycle = async function () {
+
+    // Typing goes on while a search runs: the newer text stops the older search
+    Search.chooseColumn(-1);
+    Search.input.setValue("04", 1);
+    Search.runNow();
+    await new Promise(function (resolve) { setTimeout(resolve, 150); });
+
+    // The window answers while Rust searches: the longest wait between two timer steps of 16 ms
+    let longestGap = 0;
+    let last = performance.now();
+    const timer = setInterval(function () {
+        const now = performance.now();
+        longestGap = Math.max(longestGap, now - last);
+        last = now;
+    }, 16);
+    const started = performance.now();
+    await WindowCheck.search("0417", 4, null, WindowCheck.COUNT_LIMIT);
+    clearInterval(timer);
+    WindowCheck.expect(Search.found > 0 && Search.input.getValue() == "0417", "0417 in the bicycle column: " + Search.lblFound.elem.textContent + " (" + formatMillis(performance.now() - started) + " in a debug build)");
+    WindowCheck.expect(longestGap < 300, "the window answers while the search runs (the longest wait: " + Math.round(longestGap) + " ms)");
+
+    const first = await Backend.readFound(Search.findId, 0, 200);
+    WindowCheck.expect(first.rows.length > 0 && first.rows.every(function (item) { return item.cells[4] == "0417" && item.cells[0] == String(item.row + 1); }), "every found ride is of bicycle 0417, with its own row number");
+    const lastFound = await Backend.readFound(Search.findId, Search.found - 1, 1);
+    const lastRow = lastFound.rows[0] || { row: -1, cells: [] };
+    WindowCheck.expect(lastRow.row == WindowCheck.LOST_ROW - 1, "the last ride of 0417 is row " + formatNumber(lastRow.row + 1) + ": " + lastRow.cells.join(" | "));
+
+    // The last found ride, shown in its place
+    scrollTo(Infinity);
+    await WindowCheck.until(function () { return rowPool.some(function (line) { return line.box.visible && line.rowInFile == WindowCheck.LOST_ROW - 1; }); }, "the last found ride on the screen");
+    const lineIndex = rowPool.findIndex(function (line) { return line.box.visible && line.rowInFile == WindowCheck.LOST_ROW - 1; });
+    if (lineIndex >= 0) WindowCheck.clickLine(lineIndex);
+    const lost = WindowCheck.LOST_ROW - 1;
+    // WHY the texts: a line shows its row number at once, its cells when the block of rows came from Rust
+    await WindowCheck.until(function () { return WindowCheck.lineOf(lost - 1) && WindowCheck.lineOf(lost + 1) && WindowCheck.lineOf(lost)[5] == "0417" && WindowCheck.lineOf(lost + 1)[1] != ""; }, "the lost ride in its place");
+    WindowCheck.expect(Search.isInPlace() && WindowCheck.lineOf(lost) && WindowCheck.lineOf(lost)[5] == "0417", "the lost ride in its place, between rides " + formatNumber(lost) + " and " + formatNumber(lost + 2));
+    Search.backToFound();
+
+    // The second condition on top: minutes over 60
+    const allRides = Search.found;
+    await WindowCheck.search("0417", 4, { column: 5, kind: "over", from: "60" }, WindowCheck.COUNT_LIMIT);
+    const long = await Backend.readFound(Search.findId, 0, 200);
+    WindowCheck.expect(Search.found > 0 && Search.found < allRides && long.rows.every(function (item) { return item.cells[4] == "0417" && Number(item.cells[5]) > 60; }), "0417 and minutes over 60: " + formatNumber(Search.found) + " of " + formatNumber(allRides) + " rides");
+
+    Search.isConditionShown = false;
+    Search.showCondition();
+    Search.input.setValue("", 1);
+    Search.runNow();
 
 };
 

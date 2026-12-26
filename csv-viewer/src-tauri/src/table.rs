@@ -26,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, State};
 
 pub const STEP: u64 = 256; // a known offset every STEP rows
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(120);
+pub(crate) const PROGRESS_INTERVAL: Duration = Duration::from_millis(120);
 const COUNT_BUFFER: usize = 1 << 20; // bytes read at a time by the count
 const READ_BUFFER: usize = 64 << 10;
 const FIRST_ROWS: u64 = 200; // sent with the answer of open_file: the page shows them at once (BLOCK_ROWS of app.js)
@@ -35,28 +35,29 @@ const MAX_CELL_BYTES: usize = 2000; // a longer cell is cut, with "…" at its e
 const MAX_COLUMNS: usize = 1000;
 const MAX_HEADER_BYTES: u64 = 16 << 20;
 const DELIMITERS: [u8; 4] = *b",;\t|";
-const CHANGED: &str = "The file was changed by another program after it was opened. Open it again to see it as it is now.";
+pub(crate) const CHANGED: &str = "The file was changed by another program after it was opened. Open it again to see it as it is now.";
 
-/// The open file: kept by Tauri (.manage() in main.rs)
+/// The open file and its search (find.rs): kept by Tauri (.manage() in main.rs)
 #[derive(Default)]
 pub struct Tables {
-    current: Mutex<Option<Arc<Source>>>,
+    pub(crate) current: Mutex<Option<Arc<Source>>>,
+    pub(crate) find: Mutex<Option<Arc<crate::find::Find>>>,
 }
 
-struct Source {
-    job: AtomicU32, // the number of the page for this file; the events carry it
+pub(crate) struct Source {
+    pub(crate) job: AtomicU32, // the number of the page for this file; the events carry it
     stop: AtomicBool,
-    path: PathBuf,
-    size: u64,
+    pub(crate) path: PathBuf,
+    pub(crate) size: u64,
     modified: Option<SystemTime>,
-    delimiter: u8,
+    pub(crate) delimiter: u8,
     header: Vec<String>,
-    index: RwLock<Index>,
+    pub(crate) index: RwLock<Index>,
 }
 
-struct Index {
-    starts: Vec<u64>, // starts[k]: the byte offset of data row k * STEP (row 0: the first row under the header)
-    rows: u64,        // the rows counted so far
+pub(crate) struct Index {
+    pub(crate) starts: Vec<u64>, // starts[k]: the byte offset of data row k * STEP (row 0: the first row under the header)
+    rows: u64,                   // the rows counted so far
     done: bool,
     millis: f64, // the time of the count, when it is done
     error: Option<String>,
@@ -131,6 +132,7 @@ pub fn open_file(
             if let Some(old) = current.take() {
                 old.stop.store(true, Ordering::SeqCst);
             }
+            crate::find::stop(&tables);
             let source = Arc::new(Source::open(file_path, &meta, job).map_err(with_path)?);
             let counted = Arc::clone(&source);
             std::thread::spawn(move || count_rows(&app, &counted));
@@ -217,7 +219,7 @@ impl Source {
     }
 
     /// Another program wrote the file, or it is not there any more: its offsets are not right now
-    fn is_changed(&self) -> bool {
+    pub(crate) fn is_changed(&self) -> bool {
         match fs::metadata(&self.path) {
             Ok(meta) => meta.len() != self.size || meta.modified().ok() != self.modified,
             Err(_) => true,
@@ -353,7 +355,7 @@ fn lock_error(error: impl std::fmt::Display) -> io::Error {
 }
 
 /// Calls found(index after the \n) for every row end in bytes (a \n outside quotes); stops when it returns false
-fn scan_row_ends(
+pub(crate) fn scan_row_ends(
     bytes: &[u8],
     is_quoted: &mut bool,
     mut found: impl FnMut(usize) -> bool,
@@ -391,7 +393,10 @@ fn skip_rows(reader: &mut impl BufRead, count: u64) -> io::Result<()> {
 }
 
 /// One row: its cells and the bytes it took. None at the end of the file.
-fn read_row(reader: &mut impl BufRead, delimiter: u8) -> io::Result<Option<(Vec<String>, u64)>> {
+pub(crate) fn read_row(
+    reader: &mut impl BufRead,
+    delimiter: u8,
+) -> io::Result<Option<(Vec<String>, u64)>> {
     let mut cells: Vec<String> = Vec::new();
     let mut cell: Vec<u8> = Vec::new();
     let mut is_cut = false;

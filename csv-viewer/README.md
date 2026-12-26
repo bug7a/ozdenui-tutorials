@@ -18,7 +18,10 @@ Long Table only reads it.
   2 s for 5,000,000 rows / 383 MB); the rows counted so far can be read meanwhile.
 - The light and the dark look: the button at the top right (System, Light, Dark).
 
-No search yet.
+- **Find:** type over the table (0417), in every column or in one; only the rows found stay, each with its own row
+  number in the file. A second condition on top: a column over, under or between values (minutes over 60, a start
+  between two days). One line says how many were found. The search runs in Rust while you go on typing; a click on a
+  found row shows it in its place, between the rows before and after it (Escape goes back).
 
 Made with [OzdenUI for Tauri](https://bug7a.github.io/ozdenui-tauri-template/): the window is a page written with
 basic.js in plain JavaScript (`ui/`), the file is read by Rust (`src-tauri/src/table.rs`).
