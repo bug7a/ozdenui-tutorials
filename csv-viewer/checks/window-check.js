@@ -129,6 +129,7 @@ WindowCheck.run = async function () {
 
     await WindowCheck.checkSmallFile();
     await WindowCheck.checkSearch();
+    await WindowCheck.checkFilesOfPeople();
     if (CHECK.rides) {
         await WindowCheck.checkRides();
         await WindowCheck.checkLostBicycle();
@@ -290,7 +291,43 @@ WindowCheck.checkSearch = async function () {
 
 };
 
+// *** THE FILES PEOPLE MAKE (check.rs: odd.csv, six.csv, old.csv)
+
+WindowCheck.openAndCount = async function (path) {
+    openFile(path);
+    await WindowCheck.until(function () { return WindowCheck.isOpen(path) && file.done; }, "the count of " + path);
+};
+
+WindowCheck.checkFilesOfPeople = async function () {
+
+    // A quote inside a note (row 1,000), a quote that never closes (row 3,000), a cell less (row 4,000)
+    await WindowCheck.openAndCount(CHECK.odd);
+    WindowCheck.expect(file.rows == 5000, "a wrong quote spoils one row, never the rest: " + formatNumber(file.rows) + " of 5,000 rows");
+    WindowCheck.expect(file.odd == 3 && file.firstOdd == 999 && lblOdd.visible == 1, "the odd rows are counted and said beside the count: " + lblCount.elem.textContent + " " + lblOdd.elem.textContent);
+    const after = await Backend.readRows(file.job, 3000, 1);
+    WindowCheck.expect(after.rows[0] && after.rows[0][0] == "3001" && after.rows[0][1] == "note, 3001", "the row after a quote that never closes is read as it is: " + JSON.stringify(after.rows[0]));
+    lblOdd.elem.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await WindowCheck.until(function () { return WindowCheck.lineOf(999) && WindowCheck.lineOf(999)[1] == "1000"; }, "the first odd row");
+    WindowCheck.expect(markedRow == 999 && WindowCheck.lineOf(999)[2] == "New tyre 26\" wide", "a click on the count shows the first odd row in its place: " + (WindowCheck.lineOf(999) || []).join(" | "));
+
+    // Six rides: the count ends before the page has the answer of the file
+    await WindowCheck.openAndCount(CHECK.six);
+    WindowCheck.expect(file.rows == 6 && progressLine.visible == 0 && lblCount.elem.textContent.startsWith("6 rows, counted"), "a file of six rows ends its count: " + lblCount.elem.textContent);
+    WindowCheck.expect(lblOdd.visible == 0, "a file with no odd row says nothing of them");
+
+    // A file of an old Windows program
+    await WindowCheck.openAndCount(CHECK.old);
+    await WindowCheck.until(function () { return WindowCheck.lineOf(0) && WindowCheck.lineOf(0)[1] != ""; }, "the row of old.csv");
+    WindowCheck.expect(WindowCheck.lineOf(0)[1] == "Café" && file.encoding == "Windows-1252", "Windows-1252 letters are shown: " + WindowCheck.lineOf(0)[1] + " (" + file.encoding + ")");
+
+};
+
 WindowCheck.checkLostBicycle = async function () {
+
+    // No title is cut ("minut...")
+    const cutTitles = columns.filter(function (column) { return column.headLabel.elem.scrollWidth > column.headLabel.elem.clientWidth; }).map(function (column) { return column.title; });
+    WindowCheck.expect(cutTitles.length == 0, "no title of a column is cut" + (cutTitles.length ? ": " + cutTitles.join(", ") : ""));
+    WindowCheck.expect(file.odd == 0 && lblOdd.visible == 0, "the rides have no odd row: " + lblCount.elem.textContent);
 
     // Typing goes on while a search runs: the newer text stops the older search
     Search.chooseColumn(-1);

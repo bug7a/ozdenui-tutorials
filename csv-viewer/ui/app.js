@@ -37,7 +37,8 @@ const TEXT_COLOR = IS_DARK ? White(0.88) : Black(0.85);
 const SOFT_TEXT_COLOR = IS_DARK ? White(0.55) : Black(0.5);
 const STRIPE_COLOR = IS_DARK ? White(0.03) : Black(0.022);
 const HOVER_COLOR = IS_DARK ? White(0.07) : Black(0.05); // a found row under the mouse: a click shows it in its place
-const MARK_COLOR = IS_DARK ? "rgba(138, 180, 255, 0.22)" : "rgba(47, 111, 237, 0.14)"; // the found row in its place
+const ODD_COLOR = IS_DARK ? "#FFB86B" : "#B4540A"; // the count of the rows that do not look like the others
+const MARK_COLOR =IS_DARK ? "rgba(138, 180, 255, 0.22)" : "rgba(47, 111, 237, 0.14)"; // the found row in its place
 const ACCENT_COLOR = IS_DARK ? "#8AB4FF" : "#2F6FED";
 const THUMB_COLOR = IS_DARK ? White(0.28) : Black(0.26);
 const THUMB_HOVER_COLOR = IS_DARK ? White(0.45) : Black(0.42);
@@ -105,6 +106,8 @@ let headLabels = [];
 let rowPool = []; // the boxes of the rows on the screen: { box, cells: [Label], shownRow }
 let wheelRest = 0; // px of the wheel that are not a whole row yet
 let isChangedSaid = false;
+let lastCountDone = null; // a "count-done" that came before the answer of its file (a small file)
+let lblOdd = null;
 let lblName, lblFacts, progressLine, tableArea, viewport, sheet, headRow, corner, track, thumb, emptyView, lblNoRows, lblRows, lblCount;
 
 // *** START:
@@ -243,6 +246,14 @@ const createStatusBar = function () {
         Box({ width: 1, height: 1, color: "transparent", grow: 1 });
         lblCount = Label({ fontSize: SMALL_FONT_SIZE, textColor: SOFT_TEXT_COLOR });
         lblCount.shrink = 0;
+        // LABEL: The rows that do not look like the others: a click shows the first one in its place
+        lblOdd = Label({ fontSize: SMALL_FONT_SIZE, textColor: ODD_COLOR, bold: 1, cursor: "pointer", visible: 0, role: "button", tabIndex: 0 });
+        lblOdd.shrink = 0;
+        lblOdd.elem.title = "Show the first one";
+        lblOdd.on("click", showFirstOdd);
+        lblOdd.elem.addEventListener("keydown", function (event) {
+            if (event.key == "Enter" || event.key == " ") showFirstOdd();
+        });
     endGroup();
 
 };
@@ -299,7 +310,12 @@ const showFile = function (opened, firstRow) {
     topRow = 0;
     scrollTo(firstRow);
     showCount(opened.done, opened.rows, opened.millis, opened.size, opened.size);
+    showOdd(opened.odd, opened.firstOdd);
     if (opened.error) showError(opened.error, "The file could not be read to its end");
+    // WHY: the count of a small file can end before this answer came; its event was kept for it
+    const early = lastCountDone;
+    lastCountDone = null;
+    if (early && early.job == opened.job && !opened.done) onCountDone(early);
 
 };
 
@@ -311,6 +327,8 @@ const showFileFacts = function () {
     }
     const columnCount = Math.max(file.header.length, firstRowWidth(file));
     let text = file.path + "  ·  " + formatSize(file.size) + "  ·  " + delimiterName(file.delimiter) + "  ·  " + countText(columnCount, "column");
+    // A file of an old Windows program: its letters are read as Windows-1252 (Café, not Caf�)
+    if (file.encoding && file.encoding != "UTF-8") text += "  ·  " + file.encoding + " text";
     if (columnCount > MAX_SHOWN_COLUMNS) text += " (the first " + MAX_SHOWN_COLUMNS + " are shown)";
     lblFacts.plainText = text + "  ·  read only";
 };
@@ -361,6 +379,7 @@ const createColumns = function (opened) {
     rowPool.forEach(function (line) { line.box.remove(); });
     rowPool = [];
     createHead();
+    fitTitles();
     layoutColumns();
     fitRowPool();
 
@@ -384,6 +403,26 @@ const createHead = function () {
 };
 
 // The places of the columns: each one as wide as its text needs, the last one takes the width that is left
+// A title is never cut: its column is as wide as the title drawn on the page needs.
+// WHY the page and not the canvas measure: on Windows the font of the title can be another one, or come later, than
+// the one the canvas measured ("minut..." was cut there)
+const fitTitles = function () {
+    let isWider = false;
+    columns.forEach(function (column) {
+        const needed = Math.ceil(column.headLabel.elem.scrollWidth) + 2;
+        if (needed > column.headLabel.elem.clientWidth && column.natural < MAX_COLUMN_WIDTH) {
+            column.natural = Math.min(MAX_COLUMN_WIDTH, Math.max(column.natural, needed));
+            isWider = true;
+        }
+    });
+    return isWider;
+};
+
+// The fonts came after the columns were made: the titles are measured again
+document.fonts.ready.then(function () {
+    if (columns.length && fitTitles()) layoutColumns();
+});
+
 const layoutColumns = function () {
     if (columns.length == 0) return;
     let left = 0;
@@ -681,20 +720,41 @@ const onCountProgress = function (progress) {
     if (!file || progress.job != file.job) return;
     totalRows = Math.max(totalRows, progress.rows);
     showCount(false, progress.rows, 0, progress.bytes, progress.size);
+    showOdd(progress.odd, progress.firstOdd);
     if (waitingRow !== null && waitingRow < totalRows && !Search.isShown()) showRowInPlace(waitingRow);
     drawRows();
 };
 
 const onCountDone = function (done) {
-    if (!file || done.job != file.job) return;
+    if (!file || done.job != file.job) {
+        // The end of the count of the file that is being opened: its answer comes after this event
+        if (done.job == lastJob) lastCountDone = done;
+        return;
+    }
     file.done = true;
     file.rows = done.rows;
     file.millis = done.millis;
     totalRows = done.rows;
     showCount(true, done.rows, done.millis, 0, 0);
+    showOdd(done.odd, done.firstOdd);
     if (waitingRow !== null && waitingRow < totalRows && !Search.isShown()) showRowInPlace(waitingRow);
     else scrollTo(topRow);
     if (done.error) showError(done.error, "The file could not be read to its end");
+};
+
+// "2 rows do not look like the others" beside the count of the rows (never silent: a wrong quote, a missing cell)
+const showOdd = function (odd, firstOdd) {
+    file.odd = odd;
+    file.firstOdd = firstOdd;
+    lblOdd.visible = odd > 0 ? 1 : 0;
+    if (odd > 0) lblOdd.plainText = "·  " + (odd == 1 ? "1 row does" : formatNumber(odd) + " rows do") + " not look like the others";
+};
+
+// The first row that does not look like the others, in its place (MARK_COLOR); from the found rows too
+const showFirstOdd = function () {
+    if (!file || file.firstOdd === null || file.firstOdd === undefined) return;
+    if (Search.isShown()) Search.showInPlace(file.firstOdd);
+    else showRowInPlace(file.firstOdd);
 };
 
 const showCount = function (isDone, rows, millis, bytes, size) {

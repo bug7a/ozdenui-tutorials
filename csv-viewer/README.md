@@ -16,6 +16,10 @@ Long Table only reads it.
   Page Down, Home / End. A wide file scrolls sideways (Shift + wheel, or the bar at the bottom).
 - The status bar shows the rows on the screen and the count of the file. The count goes on in the background (about
   2 s for 5,000,000 rows / 383 MB); the rows counted so far can be read meanwhile.
+- **Files people make:** a quote inside a cell (26") is a letter of the text, and a quote that never closes spoils
+  only its own row. A row that does not look like the others (such a quote, or another count of cells than the
+  header) is counted beside the count of rows; a click on it shows the first one. A file of an old Windows program
+  (Windows-1252) shows its letters (Café).
 - The light and the dark look: the button at the top right (System, Light, Dark).
 
 - **Find:** type over the table (0417), in every column or in one; only the rows found stay, each with its own row

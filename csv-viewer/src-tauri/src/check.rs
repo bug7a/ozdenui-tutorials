@@ -97,6 +97,9 @@ pub fn add_to(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
                 "file": check_file_path().display().to_string(),
                 "rows": CHECK_ROWS,
                 "tagText": TAG_TEXT,
+                "odd": check_folder().join("odd.csv").display().to_string(),
+                "six": check_folder().join("six.csv").display().to_string(),
+                "old": check_folder().join("old.csv").display().to_string(),
                 "rides": if rides.is_file() { Some(rides.display().to_string()) } else { None },
             });
             // WHY if: the script runs once in a page. The last step chooses another theme, the page is loaded again
@@ -134,6 +137,33 @@ pub fn settings_folder() -> PathBuf {
 
 /// Row n (0, 1, ...): n+1;"name, n";"a ""quoted"" word";<the tag> and, every 1000 rows, a cell of two lines.
 /// The header: n;name;words;tag (semicolons, as a spreadsheet of Europe writes them), a byte order mark, \r\n.
+/// The files people make:
+/// odd.csv: 5,000 rides; row 1,000 has a quote inside its note (26"), row 3,000 a quote that never closes, row 4,000
+///          a cell less. six.csv: six rides (its count ends before the page has its answer). old.csv: Windows-1252.
+fn make_files_of_people() {
+    let mut odd = String::from("ride,note,bicycle\r\n");
+    for row in 1..=5000 {
+        match row {
+            1000 => odd.push_str("1000,New tyre 26\" wide,0417\r\n"),
+            3000 => odd.push_str("3000,\"Never closed,0417\r\n"),
+            4000 => odd.push_str("4000,0417\r\n"),
+            _ => odd.push_str(&format!("{row},\"note, {row}\",0417\r\n")),
+        }
+    }
+    fs::write(check_folder().join("odd.csv"), odd).unwrap();
+    let six: String = (1..=6).map(|row| format!("{row},ride {row}\r\n")).collect();
+    fs::write(
+        check_folder().join("six.csv"),
+        format!("ride,note\r\n{six}"),
+    )
+    .unwrap();
+    fs::write(
+        check_folder().join("old.csv"),
+        b"name;price\r\nCaf\xE9;3\r\n",
+    )
+    .unwrap();
+}
+
 fn make_check_file() -> PathBuf {
     let mut text = String::from("\u{FEFF}n;name;words;tag\r\n");
     for row in 0..CHECK_ROWS {
@@ -150,6 +180,7 @@ fn make_check_file() -> PathBuf {
     let path = check_file_path();
     fs::create_dir_all(check_folder()).unwrap();
     fs::write(&path, text).unwrap();
+    make_files_of_people();
     path
 }
 

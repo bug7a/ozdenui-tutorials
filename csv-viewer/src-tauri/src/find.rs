@@ -15,12 +15,13 @@
 // WHY a quick look at the bytes first: most rows do not hold the text; only the rows whose bytes hold it (ASCII letters
 // in any case) are cut into cells and looked at again, cell by cell.
 
-use crate::table::{cell_at, read_row, scan_row_ends, Source, Tables, CHANGED, PROGRESS_INTERVAL};
+use crate::csv::{cell_at, cells_of, next_row, RowReader};
+use crate::table::{Source, Tables, CHANGED, PROGRESS_INTERVAL};
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering as Order;
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -188,15 +189,16 @@ pub fn read_found(
         found[first..last].to_vec()
     };
     let with_path = |error: io::Error| format!("{}: {error}", source.path.display());
-    let mut reader =
-        BufReader::with_capacity(16 << 10, File::open(&source.path).map_err(with_path)?);
+    let first_offset = wanted.first().map_or(0, |it| it.1);
+    let mut reader = RowReader::new(&source.path, first_offset, source.delimiter, 16 << 10)
+        .map_err(with_path)?;
     let mut rows = Vec::with_capacity(wanted.len());
     for (row, offset) in wanted {
-        reader.seek(SeekFrom::Start(offset)).map_err(with_path)?;
-        let cells = read_row(&mut reader, source.delimiter)
-            .map_err(with_path)?
-            .map(|(cells, _)| cells)
-            .unwrap_or_default();
+        reader.seek(offset).map_err(with_path)?;
+        let cells = match reader.next_row().map_err(with_path)? {
+            Some((_, _, bytes)) => cells_of(bytes, source.delimiter, source.text),
+            None => Vec::new(),
+        };
         rows.push(FoundRow { row, cells });
     }
     Ok(Found { find, start, rows })
@@ -398,14 +400,12 @@ fn search(
         }
 
         let clock_scan = clock(&profile);
+        // The rows of the buffer, cut by the rules of csv.rs (the same as the count and the table)
         ends.clear();
-        let mut is_quoted = false;
-        scan_row_ends(&buffer[..filled], &mut is_quoted, |end| {
-            ends.push(end);
-            true
-        });
-        if is_end && ends.last().copied().unwrap_or(0) < filled {
-            ends.push(filled); // a last row without a line break
+        let mut at = 0;
+        while let Some(found) = next_row(&buffer[at..filled], source.delimiter, is_end) {
+            at += found.end;
+            ends.push(at);
         }
         if let (Some(p), Some(t)) = (profile.as_deref_mut(), clock_scan) {
             p.scan += t.elapsed();
@@ -439,12 +439,12 @@ fn search(
 
         for index in candidates {
             let start = if index == 0 { 0 } else { ends[index - 1] };
-            let mut bytes = &buffer[start..ends[index]];
+            let bytes = &buffer[start..ends[index]];
             // WHY one cell first: a condition looks at one column, and most rows do not pass it; only a row that
             // passes is cut into all of its cells (the measure: cutting every row was 2.9 s of 5.0 s)
             if let (Some(condition), Some(ready)) = (condition, &ready) {
                 let clock_cell = clock(&profile);
-                let cell = cell_at(bytes, source.delimiter, condition.column);
+                let cell = cell_at(bytes, source.delimiter, condition.column, source.text);
                 let clock_cell_test = clock(&profile);
                 let is_in = ready.passes(&cell);
                 if let (Some(p), Some(t1), Some(t2)) =
@@ -458,9 +458,9 @@ fn search(
                 }
             }
             let clock_parse = clock(&profile);
-            let parsed = read_row(&mut bytes, source.delimiter)?;
+            let cells = cells_of(bytes, source.delimiter, source.text);
             let clock_test = clock(&profile);
-            let passes = parsed.as_ref().is_some_and(|(cells, _)| test.passes(cells));
+            let passes = test.passes(&cells);
             if let (Some(p), Some(t1), Some(t2)) = (profile.as_deref_mut(), clock_parse, clock_test)
             {
                 p.parse += t2 - t1;

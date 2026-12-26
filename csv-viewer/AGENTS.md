@@ -36,6 +36,7 @@ ui/basic/, ui/comp/      the library and the components of the page (copies: do 
 _basic/                  the whole kit: every component, their docs and examples, tools/check.js (do not edit it)
 src-tauri/src/main.rs    the plugins, the state, the list of the commands (generate_handler!)
 src-tauri/src/table.rs   open_file, read_rows and the count of the rows in a thread (events count-progress, count-done)
+src-tauri/src/csv.rs     the rules of a row (where it ends, its cells, odd rows, UTF-8 or Windows-1252) for all of them
 src-tauri/src/find.rs    find_rows, read_found, stop_find: the search in a thread (events find-progress, find-done)
 ui/search.js             the search bar, the found rows (Search.rows) and a found row shown in its place
 src-tauri/examples/make-rides.rs   writes five million made-up rides into the temp folder (never into the project)

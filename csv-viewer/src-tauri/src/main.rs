@@ -12,6 +12,7 @@
 
 #[cfg(feature = "window-check")]
 mod check;
+mod csv;
 mod find;
 mod table;
 mod theme;
