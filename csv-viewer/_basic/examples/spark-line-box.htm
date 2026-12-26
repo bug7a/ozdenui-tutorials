@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Spark Line Box</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/spark-line-box.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/mini-graph-box.js" type="text/javascript" charset="utf-8"></script><!-- Only for the comparison sample -->
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let graphSold, graphUsers, graphCpu, graphWide, graphBars, graphLine;
+        let soldTotal = 1300;
+        let isPaused = 0;
+
+        const ICON_FOLDER = "_basic/assets/tutorial/";
+
+        const start = function () {
+
+            page.color = "white";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Spark Line Box",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Live graphs
+                startCard("1. Live data (a new value every 0.5 seconds)");
+
+                    // GROUP: Graphs
+                    HGroup({ width: "100%", height: "auto", align: "left top", gap: 16, wrap: 1 });
+
+                        graphSold = SparkLineBox({
+                            titleText: "Sold Items",
+                            valueText: "1.3K",
+                            iconFile: ICON_FOLDER + "carrot.png",
+                            lineColor: "tomato",
+                            values: randomList(30, 10, 30),
+                        });
+
+                        graphUsers = SparkLineBox({
+                            titleText: "Active Users",
+                            valueText: "248",
+                            iconFile: ICON_FOLDER + "blueberries.png",
+                            lineColor: "#5B7BD5",
+                            maxPoints: 20,
+                            showMinMax: 1,
+                            values: randomList(12, 150, 300),
+                        });
+
+                        graphCpu = SparkLineBox({
+                            titleText: "CPU",
+                            valueText: "42%",
+                            lineColor: "#65A293",
+                            minValue: 0, // Base line: 0%
+                            maxValue: 100, // Top: 100%
+                            showTrend: 0,
+                            valueFormat: function (value) { return value + "%"; },
+                            style: {
+                                box: { color: "white", borderColor: Black(0.15), round: 8 },
+                                graph: { height: 34, lineWidth: 2.5 },
+                            },
+                        });
+
+                    endGroup();
+
+                    Label({
+                        text: "Move the mouse over a graph to see the values. \"Active Users\" shows the <b>min / max</b> dots. \"CPU\" has <b>minValue: 0, maxValue: 100</b> and marks the values over 80 with a red dot.",
+                        fontSize: 13,
+                        textColor: Black(0.55),
+                    });
+
+                    smallButton("Pause", function (self) {
+                        isPaused = isPaused ? 0 : 1;
+                        self.setLabelText(isPaused ? "Continue" : "Pause");
+                    });
+
+                endCard();
+
+                // SAMPLE 2: Change from outside
+                startCard("2. Change title, text, icon, color and curve");
+
+                    graphWide = SparkLineBox({
+                        width: "100%",
+                        titleText: "Strawberry Orders",
+                        valueText: "86",
+                        iconFile: ICON_FOLDER + "strawberry.png",
+                        lineColor: "#E0457B",
+                        maxPoints: 60,
+                        values: randomList(60, 5, 40),
+                        style: { graph: { height: 36 } },
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 8, wrap: 1 });
+
+                        smallButton("Add value", function () {
+                            const value = random(5, 40);
+                            graphWide.addValue(value);
+                            graphWide.setValueText(String(value));
+                        });
+
+                        smallButton("Add marked value", function () {
+                            graphWide.addValue(random(30, 40), "orange");
+                        });
+
+                        smallButton("Change color", function () {
+                            const colors = ["#E0457B", "#5B7BD5", "#65A293", "#8E6CC9", "#373836"];
+                            graphWide.setLineColor(colors[(colors.indexOf(graphWide.lineColor) + 1) % colors.length]);
+                        });
+
+                        smallButton("Linear / Smooth", function (self) {
+                            graphWide.curve = (graphWide.curve === "smooth") ? "linear" : "smooth";
+                            graphWide.refresh();
+                        });
+
+                        smallButton("Change title & icon", function () {
+                            const isOlive = graphWide.iconFile.includes("olives");
+                            graphWide.setTitleText(isOlive ? "Strawberry Orders" : "Olive Orders");
+                            graphWide.setIcon(ICON_FOLDER + (isOlive ? "strawberry.png" : "olives.png"));
+                        });
+
+                        smallButton("Custom trend", function (self) {
+                            graphWide.setTrendText(graphWide.trendText ? "" : "▲ 12% vs last week");
+                        });
+
+                        smallButton("Clear", function () {
+                            graphWide.clear();
+                        });
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: Comparison with MiniGraphBox
+                startCard("3. The same data: MiniGraphBox (bars) and SparkLineBox (line)");
+
+                    // GROUP: Graphs
+                    HGroup({ width: "100%", height: "auto", align: "left top", gap: 16, wrap: 1 });
+
+                        const data = randomList(30, 20, 60);
+
+                        graphBars = MiniGraphBox({
+                            width: 320,
+                            titleText: "Orders (bars)",
+                            valueText: String(data[data.length - 1]),
+                            barColor: "#8E6CC9",
+                            values: data,
+                            style: { bars: { barWidth: 8, gap: 2 } },
+                        });
+
+                        graphLine = SparkLineBox({
+                            width: 320,
+                            titleText: "Orders (line)",
+                            valueText: String(data[data.length - 1]),
+                            lineColor: "#8E6CC9",
+                            minValue: 0,
+                            maxPoints: 30,
+                            values: data,
+                        });
+
+                    endGroup();
+
+                    Label({
+                        text: "Bars show every value one by one. The line shows the trend, takes less space and has the trend badge and the tooltip.",
+                        fontSize: 13,
+                        textColor: Black(0.55),
+                    });
+
+                endCard();
+
+            endGroup();
+
+            setLoopTimer(500);
+
+        };
+
+        // Runs every 500 ms. (setLoopTimer)
+        const loop = function () {
+
+            if (isPaused) return;
+
+            const sold = random(10, 30);
+            soldTotal += sold;
+            graphSold.addValue(sold);
+            graphSold.setValueText((soldTotal / 1000).toFixed(1) + "K");
+
+            const users = random(150, 300);
+            graphUsers.addValue(users);
+            graphUsers.setValueText(String(users));
+
+            const cpu = random(5, 95);
+            // A value can be marked with a color: red when it is high.
+            graphCpu.addValue(cpu, (cpu > 80) ? "tomato" : "");
+            graphCpu.setValueText(cpu + "%");
+
+            const orders = random(20, 60);
+            graphBars.addValue(orders);
+            graphBars.setValueText(String(orders));
+            graphLine.addValue(orders);
+            graphLine.setValueText(String(orders));
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const randomList = function (count, min, max) {
+            const list = [];
+            for (let i = 0; i < count; i++) list.push(random(min, max));
+            return list;
+        };
+
+        // GROUP: A white card with a title.
+        const startCard = function (title) {
+            VGroup({
+                width: 700,
+                height: "auto",
+                align: "left top",
+                gap: 14,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton, its gray)
+        const smallButton = function (text, onClick) {
+            return SmartButton({ labelText: text, onClick: onClick });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

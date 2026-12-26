@@ -1,0 +1,39 @@
+[package]
+name = "long-table"
+version = "0.1.0"
+description = "Long Table: opens very large CSV files, and never changes them"
+authors = ["Bugra Ozden"]
+license = "Apache-2.0"
+edition = "2021"
+# The oldest Rust that builds Tauri 2 of Cargo.lock: an older one says so, and "rustup update" brings a new one
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+# The file dialog of the system (the "Open..." button): added with "cargo tauri add dialog"
+tauri-plugin-dialog = "2"
+serde_json = { version = "1", optional = true }
+# A fast search for the line breaks and the quotes of a CSV file (table.rs)
+memchr = "2"
+
+[features]
+# cargo run --features window-check: the page is played in its real window (src/check.rs, checks/window-check.js)
+window-check = ["dep:serde_json"]
+
+# A small app (the "App Size" guide of Tauri): the release build takes longer, the app is a few MB.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+# The crates without debug information in a dev build (cargo run, cargo test, the window check): target/ is GBs
+# smaller and links faster. "*" is every crate that is not this package: the code of the app keeps its information,
+# so a panic still shows its line.
+[profile.dev.package."*"]
+debug = false

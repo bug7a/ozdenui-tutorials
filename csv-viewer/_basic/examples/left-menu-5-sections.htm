@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+
+    <title>LeftMenu: titles that move and are renamed</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/basic/scroll-bar.js" type="text/javascript" charset="utf-8"></script>
+
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/text-field.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/dialog.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/context-menu.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/left-menu.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+    /* Bismillah */
+
+    // LeftMenu with sections: a title is dragged with its items, an item goes to another section, an item with a second
+    // line. Right click a title to rename or remove it, right click the empty part of the menu for a new title.
+
+    const STYLE_NAME = "minimal";
+    const MENU_WIDTH = 220;
+    const MIN_PAGE_WIDTH = 520; // (a side bar and a text: smaller on a phone)
+
+    // The items of the menu in one list: a title starts a section, the items over the first title have none
+    let items = [];
+    let nextKey = 1;
+    let menu, titleMenu, lblInfo;
+
+    const dotIcon = function (color) {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="' + color + '"/><\/svg>';
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    };
+
+    const createTitle = function (text) {
+        return { key: "title-" + nextKey++, type: "header", text: text, reorderable: 1 };
+    };
+
+    const createNote = function (text, descriptionText, color) {
+        return { key: "note-" + nextKey++, type: "button", text: text, descriptionText: descriptionText, reorderable: 1, iconFile: dotIcon(color) };
+    };
+
+    const showItems = function (newItems) {
+        items = newItems;
+        menu.setItems(items);
+    };
+
+    // An item, or a title with the items under it
+    const takeSection = function (item) {
+        const start = items.indexOf(item);
+        let end = start + 1;
+        if (item.type === "header") while (items[end] && items[end].type !== "header") end++;
+        return items.slice(start, end);
+    };
+
+    const moveItem = function (item, beforeItem) {
+        const moved = takeSection(item);
+        const list = items.filter(function (other) { return !moved.includes(other); });
+        const index = beforeItem ? list.indexOf(beforeItem) : list.length;
+        list.splice(index, 0, ...moved);
+        showItems(list);
+    };
+
+    const askTitle = async function (titleText, value) {
+        const text = await Dialog.prompt({ styleName: STYLE_NAME, titleText: titleText, value: value });
+        return text ? text.trim() : "";
+    };
+
+    const renameTitle = async function (item) {
+        const text = await askTitle("Rename title", item.text);
+        if (!text) return;
+        showItems(items.map(function (other) { return other === item ? { ...item, text: text } : other; }));
+    };
+
+    const addTitle = async function () {
+        const text = await askTitle("New title", "");
+        if (text) showItems([...items, createTitle(text)]);
+    };
+
+    // The title goes, its items stay in the section over it
+    const removeTitle = function (item) {
+        showItems(items.filter(function (other) { return other !== item; }));
+    };
+
+    const openMenu = function (event, menuItems) {
+        titleMenu.setItems(menuItems);
+        titleMenu.openAt(event.clientX, event.clientY);
+    };
+
+    const start = function () {
+        page.fit(MIN_PAGE_WIDTH);
+        page.color = "white";
+
+        items = [
+            createNote("Inbox", "", "#6F6F6D"),
+            createTitle("Work"),
+            createNote("Meeting plan", "meeting-2026.md", "#3D8BD9"),
+            createNote("Prices", "prices.json", "#C48726"),
+            createTitle("Home"),
+            createNote("Shopping", "list.txt", "#3F9A5B"),
+            createNote("A note with a long name for the side bar", "a-file-with-a-long-name-too.txt", "#8A63D2"),
+        ];
+
+        menu = LeftMenu({
+            styleName: STYLE_NAME,
+            pinned: 1,
+            expandedWidth: MENU_WIDTH,
+            invertIconColor: 0,
+            items: items,
+            onItemClick: function (self, item) {
+                lblInfo.text = item.text;
+            },
+            onReorder: function (self, item, beforeItem) {
+                moveItem(item, beforeItem);
+            },
+            onItemContext: function (self, item, event) {
+                if (item.type !== "header") return;
+                openMenu(event, [
+                    { text: "Rename title", onClick: function () { renameTitle(item); } },
+                    { text: "New title", onClick: addTitle },
+                    { text: "Remove title", onClick: function () { removeTitle(item); } },
+                ]);
+            },
+            onEmptyContext: function (self, event) {
+                openMenu(event, [{ text: "New title", onClick: addTitle }]);
+            },
+        });
+
+        titleMenu = ContextMenu({ styleName: STYLE_NAME, items: [] });
+
+        VGroup({
+            left: MENU_WIDTH,
+            top: 0,
+            width: "calc(100% - " + MENU_WIDTH + "px)",
+            height: "100%",
+            align: "left top",
+            gap: 8,
+            padding: [24, 20],
+        });
+            lblInfo = Label({ text: "Notes", fontSize: 20, bold: 1, textColor: Black(0.85) });
+            Label({ text: "Drag a title: its section moves with it. Drag a note to another section. Right click a title, or the empty part of the menu.",
+                fontSize: 13, textColor: Black(0.55), width: "100%" });
+        endGroup();
+    };
+
+    </script>
+
+</head>
+<body>
+</body>
+</html>

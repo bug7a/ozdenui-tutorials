@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartButton</title>
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENTS: tooltip.js for the bubble of ask -->
+    <script src="_basic/comp/tooltip.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // SMARTBUTTON · THE MODEL PAGE: new pages and projects take their buttons from it.
+        // The look in three steps: styleName (the template), tone (a color of the kit), style (your own).
+        // - SmartButton({ labelText, onClick })                         -> the default: ozden, gray, 44 px high
+        // - SmartButton({ tone: "cyan", labelText, onClick })           -> a color: white, cyan, orange, yellow, green, blue
+        // - SmartButton({ styleName: "ozden2", tone: "white", labelText: "", iconFile, ariaLabel })  -> an icon button (a square)
+        // - button.setTone("green")                                     -> another color after create
+        // - button.setWaiting(1) / setWaiting(0)                        -> it waits while a job runs
+        // - ask: "Click again to delete."                               -> two clicks (load tooltip.js for the bubble)
+        // Every button of this page is one SmartButton({ ... }) call: copy it as it is.
+        // TRY: press Save, then Delete twice, then Replace twice.
+
+        // *** VARIABLES:
+
+        const TRASH_ICON = "../04-templates/todo-app-example/images/trash.svg"; // the trash of the Publish dialog (dialog.htm)
+        const CARD_WIDTH = 520;
+        const SAVE_TIME = 1500; // ms: a job that takes time (the sample)
+        const SAVED_TIME = 1500; // ms: "Saved" is seen this long
+        const DOWNLOAD_TIME = 2000;
+
+        // The icons (24 x 24 lines; the color is in the drawing)
+        const ICON_COLOR = "#1F1F1F";
+        const lineIcon = function (paths) {
+            const svgStart = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ICON_COLOR + '"'
+                + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+            return "data:image/svg+xml;utf8," + encodeURIComponent(svgStart + paths + "<\/svg>");
+        };
+        const ICONS = {
+            save: lineIcon('<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'),
+            check: lineIcon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+            trash: lineIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
+            info: lineIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.3"/>'),
+            replace: lineIcon('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
+            download: lineIcon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+        };
+
+        let lblResult;
+
+        // *** START:
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: Scrolling page
+            ScrollArea({ align: "center top", gap: 24, padding: 40 });
+
+                Label({ text: "SmartButton", fontSize: 24, bold: 1, textColor: Black(0.8) });
+
+                createTonesRow();
+                createProfileCard();
+                createProfileCard2();
+                createFileCard();
+
+                lblResult = Label({ text: "-", fontSize: 14, textColor: Black(0.5) });
+
+            endGroup();
+
+        };
+
+        // *** FUNCTIONS:
+
+        const showResult = function (text) {
+            lblResult.plainText = text;
+        };
+
+        // GROUP: A white card with a title and a text; its footer stays open: the buttons go into it, endCard() closes it
+        const startCard = function (title, text) {
+            VGroup({
+                width: CARD_WIDTH,
+                height: "auto",
+                align: "left top",
+                gap: 0,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.08),
+                clipContent: 0,
+                css: { maxWidth: "100%" },
+            });
+                VGroup({ width: "100%", height: "auto", align: "left top", gap: 6, padding: [24, 20] });
+                    Label({ text: title, fontSize: 18, bold: 1, textColor: Black(0.8) });
+                    Label({ width: "100%", text: text, fontSize: 14, textColor: Black(0.55), css: { whiteSpace: "normal" } });
+                endGroup();
+                // GROUP: Footer
+                HGroup({
+                    width: "100%",
+                    height: "auto",
+                    align: "left center",
+                    gap: 10,
+                    padding: [20, 16],
+                    color: "#F7F7F5",
+                    wrap: 1,
+                    clipContent: 0,
+                    css: { borderTop: "1px solid " + Black(0.06), borderRadius: "0 0 10px 10px" },
+                });
+        };
+
+        const endCard = function () {
+                endGroup();
+            endGroup();
+        };
+
+        // BOX: The free room of a footer (pushes the next buttons to the right)
+        const createSpace = function () {
+            return Box({ width: 1, height: 1, color: "transparent", grow: 1 });
+        };
+
+        // GROUP: The tones side by side, each with its name and its use under it (no tone: the gray of the template)
+        const createTonesRow = function () {
+            HGroup({ hug: 1, align: "center top", gap: 14, wrap: 1, clipContent: 0 });
+
+                startCell();
+                    SmartButton({ labelText: "Default gray" }); // DEFAULT or SECONDARY olarak kullanılabilir
+                endCell("default", "normal button");
+
+                startCell();
+                    SmartButton({ tone: "white", labelText: "Default white" }); // DEFAULT or SECONDARY olarak kullanılabilir.
+                endCell("white", "normal white button");
+
+                startCell();
+                    SmartButton({ tone: "cyan", labelText: "Save", iconFile: ICONS.save });
+                endCell("cyan", "the main action");
+
+                startCell();
+                    SmartButton({ tone: "orange", labelText: "Delete", iconFile: ICONS.trash });
+                endCell("orange", "a delete, a reject");
+
+                startCell();
+                    SmartButton({ tone: "yellow", labelText: "Replace", iconFile: ICONS.replace });
+                endCell("yellow", "go on, but look first");
+
+                startCell();
+                    SmartButton({ tone: "green", labelText: "Done", iconFile: ICONS.check });
+                endCell("green", "after a good result");
+
+                startCell();
+                    SmartButton({ tone: "blue", labelText: "Details", iconFile: ICONS.info });
+                endCell("blue", "nothing changes");
+
+            endGroup();
+        };
+
+        // GROUP: A button with its name and its use under it (the button is made between the two)
+        const startCell = function () {
+            VGroup({ hug: 1, align: "center top", gap: 6, clipContent: 0 });
+        };
+
+        const endCell = function (name, note) {
+                Label({ text: name, fontSize: 12, bold: 1, textColor: Black(0.6) });
+                Label({ text: note, fontSize: 11, textColor: Black(0.45) });
+            endGroup();
+        };
+
+        // A profile: the trash asks again, Save waits and says "Saved" in green
+        const createProfileCard = function () {
+            startCard("Profile", "Ayşe Yılmaz · ayse@example.com. Save waits while the job runs, then it says \"Saved\" in the color of a success for a moment.");
+
+                SmartButton({
+                    styleName: "ozden2",
+                    tone: "white",
+                    labelText: "",
+                    iconFile: TRASH_ICON,
+                    ariaLabel: "Delete the profile",
+                    ask: "Click again to delete the profile.",
+                    onClick: function () { showResult("The profile is deleted."); },
+                });
+
+                createSpace();
+
+                SmartButton({ labelText: "Cancel", onClick: function () { showResult("Canceled."); } });
+
+                SmartButton({ tone: "cyan", labelText: "Save", iconFile: ICONS.save, onClick: save });
+
+            endCard();
+        };
+
+        // Alternative profile style: the trash asks again
+        const createProfileCard2 = function () {
+            startCard("Profile", "Ayşe Yılmaz · ayse@example.com. Save waits while the job runs, then it says \"Saved\" in the color of a success for a moment.");
+
+                SmartButton({
+                    styleName: "ozden3",
+                    tone: "white",
+                    labelText: "",
+                    iconFile: TRASH_ICON,
+                    ariaLabel: "Delete the profile",
+                    ask: "Click again to delete the profile.",
+                    onClick: function () { showResult("The profile is deleted."); },
+                });
+
+                createSpace();
+
+                SmartButton({ styleName: "ozden3", labelText: "Cancel", onClick: function () { showResult("Canceled."); } });
+
+                SmartButton({ tone: "blue", labelText: "Save", iconFile: ICONS.save });
+
+            endCard();
+        };
+
+        // Save -> it waits -> "Saved" (green) -> back to Save (cyan)
+        const save = function (self) {
+            self.setWaiting(1);
+            self.after(SAVE_TIME, function () {
+                self.setWaiting(0);
+                self.setTone("green");
+                self.setLabelText("Saved");
+                self.setIcon(ICONS.check);
+                showResult("Saved.");
+                self.after(SAVED_TIME, function () {
+                    self.setTone("cyan");
+                    self.setLabelText("Save");
+                    self.setIcon(ICONS.save);
+                });
+            });
+        };
+
+        // A file: Details (blue), Replace (a yellow warning that asks), Download (waits with the dots)
+        const createFileCard = function () {
+            startCard("report.pdf", "2.4 MB · changed today. Replace asks again: the old file will be lost.");
+
+                SmartButton({
+                    tone: "blue",
+                    labelText: "Details",
+                    iconFile: ICONS.info,
+                    onClick: function () { showResult("Details: 12 pages, PDF 1.7."); },
+                });
+
+                createSpace();
+
+                SmartButton({
+                    tone: "yellow",
+                    labelText: "Replace",
+                    iconFile: ICONS.replace,
+                    ask: "The old file will be lost. Click again.",
+                    onClick: function () { showResult("The file is replaced."); },
+                });
+
+                SmartButton({
+                    labelText: "Download",
+                    iconFile: ICONS.download,
+                    waitingType: "dots",
+                    onClick: function (self) {
+                        self.setWaiting(1);
+                        self.after(DOWNLOAD_TIME, function () {
+                            self.setWaiting(0);
+                            showResult("Downloaded.");
+                        });
+                    },
+                });
+
+            endCard();
+        };
+
+    </script>
+
+</head>
+
+<body>
+</body>
+
+</html>

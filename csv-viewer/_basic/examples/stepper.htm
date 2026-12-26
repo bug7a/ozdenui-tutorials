@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Stepper</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/stepper.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let lblQuantity, lblWeight, lblHour, lblApi;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Stepper",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default
+                startCard(
+                    "1. Default",
+                    "Click the value to type it. Hold a button to change the value continuously. Arrow keys, PageUp / PageDown, Home / End work when it has the focus."
+                );
+
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 16 });
+
+                        Stepper({
+                            value: 1,
+                            minValue: 1,
+                            maxValue: 10,
+                            onChange: function (self) {
+                                const maxNote = (self.value === self.maxValue) ? " (max)" : "";
+                                lblQuantity.text = "Quantity: " + self.value + maxNote;
+                            },
+                        });
+
+                        lblQuantity = addInfoLabel("Quantity: 1");
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 2: Decimal steps and unit
+                startCard("2. Decimal steps and unit text", "step: 0.5, precision: 1, unitText: \" kg\". PageUp adds 10 steps (5 kg).");
+
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 16 });
+
+                        Stepper({
+                            width: 170,
+                            value: 2.5,
+                            minValue: 0,
+                            maxValue: 20,
+                            step: 0.5,
+                            precision: 1,
+                            unitText: " kg",
+                            onChange: function (self) { lblWeight.text = "Price: $" + (self.value * 4.2).toFixed(2); },
+                        });
+
+                        lblWeight = addInfoLabel("Price: $10.50");
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: Not editable, wrap
+                startCard("3. Percent (not editable) and hours (wrap: 1)", "The percent value can not be typed. The hour goes from 23 back to 0.");
+
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 16, wrap: 1 });
+
+                        Stepper({
+                            value: 50,
+                            minValue: 0,
+                            maxValue: 100,
+                            step: 5,
+                            unitText: "%",
+                            editable: 0,
+                        });
+
+                        Stepper({
+                            value: 9,
+                            minValue: 0,
+                            maxValue: 23,
+                            wrap: 1,
+                            valueFormat: toHourText,
+                            onChange: function (self) { lblHour.text = "Alarm at " + toHourText(self.value); },
+                        });
+
+                        lblHour = addInfoLabel("Alarm at 09:00");
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 4: Compact layout, sizes
+                startCard("4. Compact layout and sizes", "layout: \"compact\" puts both buttons at the right, like a spinner.");
+
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 16, wrap: 1 });
+
+                        Stepper({ layout: "compact", width: 130, value: 3, minValue: 0, maxValue: 99 });
+
+                        Stepper({
+                            width: 120, height: 36, value: 2, minValue: 0, maxValue: 9,
+                            style: { button: { width: 30, iconSize: 12 }, value: { fontSize: 15 } },
+                        });
+
+                        Stepper({
+                            width: 200, height: 56, value: 250, minValue: 0, maxValue: 5000, step: 50, unitText: " ml",
+                            style: { button: { width: 48, iconSize: 18 }, value: { fontSize: 22 } },
+                        });
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 5: Styles
+                startCard("5. Modern and Dark Styles");
+
+                    HGroup({ width: "100%", height: "auto", align: "left center", gap: 16, wrap: 1 });
+
+                        Stepper({ styleName: "modern", value: 4, minValue: 1, maxValue: 12 });
+                        Stepper({
+                            styleName: "modern", layout: "compact", width: 140,
+                            value: 1.5, minValue: 0, maxValue: 10, step: 0.25, precision: 2, unitText: " h",
+                        });
+
+                        // GROUP: Dark background
+                        HGroup({ width: "auto", height: "auto", align: "left center", gap: 16, padding: 16, color: "#1C1C1B", round: 10 });
+                            Stepper({ styleName: "dark", value: 2, minValue: 0, maxValue: 5 });
+                            Stepper({
+                                styleName: "dark", layout: "compact", width: 130,
+                                value: 20, minValue: 0, maxValue: 100, step: 10, unitText: "%",
+                            });
+                        endGroup();
+
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 6: API
+                startCard("6. API", "setValue(), increase(), decrease(), setRange(), setStep(), setUnitText(), setEnabled()");
+
+                    const stpApi = Stepper({
+                        value: 5,
+                        minValue: 0,
+                        maxValue: 10,
+                        onChange: function (self) {
+                            lblApi.text = "Value: " + self.value + " (range " + self.minValue + " – " + self.maxValue + ", step " + self.step + ")";
+                        },
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", gap: 8, wrap: 1 });
+                        addSampleButton("Set 8", function () { stpApi.setValue(8); });
+                        addSampleButton("+3", function () { stpApi.increase(3); });
+                        addSampleButton("−3", function () { stpApi.decrease(3); }, 1);
+                        addSampleButton("Range 0–100", function () {
+                            stpApi.setRange(0, 100);
+                            stpApi.onChange(stpApi);
+                        }, 1);
+                        addSampleButton("Step 5", function () {
+                            stpApi.setStep((stpApi.step === 5) ? 1 : 5);
+                            stpApi.onChange(stpApi);
+                        }, 1);
+                        addSampleButton("Unit", function () { stpApi.setUnitText(stpApi.unitText ? "" : " pcs"); }, 1);
+                        addSampleButton("On / Off", function () { stpApi.setEnabled(!stpApi.enabled); }, 1);
+                    endGroup();
+
+                    lblApi = addInfoLabel("Value: 5 (range 0 – 10, step 1)");
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // 9 -> "09:00"
+        const toHourText = function (hour) {
+            return String(hour).padStart(2, "0") + ":00";
+        };
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description = "") {
+            VGroup({
+                width: 560,
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: "white",
+                round: 10,
+                border: 1,
+                borderColor: Black(0.1),
+                css: { maxWidth: "100%", alignItems: "stretch" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: Black(0.45),
+            });
+            if (description) {
+                Label({
+                    text: description,
+                    fontSize: 13,
+                    textColor: Black(0.35),
+                    css: { marginTop: "-10px" },
+                });
+            }
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton): its gray, a secondary one white
+        const addSampleButton = function (text, onClick, isSecondary = 0) {
+            return SmartButton({
+                labelText: text,
+                tone: (isSecondary) ? "white" : "",
+                onClick: onClick,
+            });
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

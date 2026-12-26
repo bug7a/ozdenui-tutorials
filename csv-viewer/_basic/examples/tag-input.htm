@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Tag Input</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.min.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/tag-input.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let lblBasic;
+        let lblCategory;
+        let lblEmail;
+        let lblModern;
+        let tagsApi, lblApi;
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // SCROLL AREA: The page
+            // WHY: page does not scroll. A ScrollArea fills the window; its content scrolls when it is taller.
+            ScrollArea({
+                align: "center top",
+                gap: 30,
+                padding: [16, 50], // WHY 16 at the sides: the cards fill a phone (390 px)
+            });
+
+                // LABEL: Title
+                Label({
+                    text: "Tag Input",
+                    fontSize: 26,
+                    fontFamily: "opensans-bold",
+                });
+
+                // SAMPLE 1: Default (classic)
+                startCard(
+                    "1. Default",
+                    "Type and press Enter or \",\". Suggestions open while typing. Backspace selects and removes the last tag."
+                );
+
+                    TagInput({
+                        width: "100%",
+                        tags: ["audio", "guide"],
+                        suggestions: ["audio", "fitness", "guide", "sale", "home", "news", "tips", "gift", "office", "2026"],
+                        maxTags: 6,
+                        onChange: function (self) {
+                            lblBasic.text = "Tags: " + (self.getTags().join(", ") || "-");
+                        },
+                        onReject: function (self, tag, reason) {
+                            lblBasic.text = "Rejected \"" + tag + "\": " + reason;
+                        },
+                    });
+
+                    lblBasic = addInfoLabel("Tags: audio, guide");
+
+                endCard();
+
+                // SAMPLE 2: Only the suggestions (fixed categories)
+                startCard(
+                    "2. Fixed list (allowCustom: 0)",
+                    "Only the categories in the list can be added. The list opens on focus."
+                );
+
+                    TagInput({
+                        width: "100%",
+                        allowCustom: 0,
+                        showSuggestionsOnFocus: 1,
+                        placeholder: "Choose categories...",
+                        suggestions: ["Electronics", "Home & Kitchen", "Sports", "Books", "Toys", "Garden", "Beauty", "Office", "Pet Supplies", "Music"],
+                        tags: ["Books"],
+                        emptyText: "No category matches",
+                        onChange: function (self) {
+                            lblCategory.text = "Categories: " + (self.getTags().join(", ") || "-");
+                        },
+                    });
+
+                    lblCategory = addInfoLabel("Categories: Books");
+
+                endCard();
+
+                // SAMPLE 3: Validation (e-mail recipients)
+                startCard(
+                    "3. Validation (e-mail recipients)",
+                    "validate() returns an error text. Paste \"a@x.com, b@x.com; c@x.com\" to add many at once."
+                );
+
+                    TagInput({
+                        width: "100%",
+                        placeholder: "Add an e-mail address",
+                        separators: ",; ",
+                        maxTags: 5,
+                        maxLength: 64,
+                        lowercase: 1,
+                        validate: function (tag) {
+                            return (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tag)) ? "" : "\"" + tag + "\" is not an e-mail address.";
+                        },
+                        onChange: function (self) {
+                            lblEmail.text = "To: " + (self.getTags().join(", ") || "-");
+                        },
+                    });
+
+                    lblEmail = addInfoLabel("To: -");
+
+                endCard();
+
+                // SAMPLE 4: Modern style
+                startCard("4. Modern Style", "Round chips. lowercase: 1 makes \"Audio\" -> \"audio\".");
+
+                    TagInput({
+                        styleName: "modern",
+                        width: "100%",
+                        lowercase: 1,
+                        tags: ["Sale", "Gift"],
+                        suggestions: ["audio", "fitness", "guide", "sale", "home", "news", "tips", "gift"],
+                        onChange: function (self) {
+                            lblModern.text = "Tags: " + (self.getTags().join(", ") || "-");
+                        },
+                    });
+
+                    lblModern = addInfoLabel("Tags: sale, gift");
+
+                endCard();
+
+                // SAMPLE 5: Dark style
+                startCard("5. Dark Style", "", 1);
+
+                    TagInput({
+                        styleName: "dark",
+                        width: "100%",
+                        tags: ["vip", "newsletter"],
+                        suggestions: ["vip", "newsletter", "wholesale", "complaint", "returning", "b2b"],
+                        placeholder: "Customer tag...",
+                    });
+
+                endCard();
+
+                // SAMPLE 6: API
+                startCard("6. API", "setTags(), addTag(), removeTag(), clear(), setEnabled(), setMaxTags()");
+
+                    tagsApi = TagInput({
+                        width: "100%",
+                        tags: ["one", "two"],
+                        onChange: function (self) {
+                            lblApi.text = "Tags: " + (self.getTags().join(", ") || "-");
+                        },
+                    });
+
+                    // GROUP: Buttons
+                    HGroup({ width: "100%", height: "auto", gap: 8, wrap: 1 });
+                        addSampleButton("Set 3", function () { tagsApi.setTags(["red", "green", "blue"]); });
+                        addSampleButton("Add", function () { tagsApi.addTag("tag " + random(1, 99)); });
+                        addSampleButton("Remove 1st", function () { tagsApi.removeTag(tagsApi.getTags()[0]); }, 1);
+                        addSampleButton("Clear", function () { tagsApi.clear(); }, 1);
+                        addSampleButton("Max 3", function () { tagsApi.setMaxTags((tagsApi.maxTags) ? 0 : 3); }, 1);
+                        addSampleButton("On / Off", function () { tagsApi.setEnabled(!tagsApi.enabled); }, 1);
+                    endGroup();
+
+                    lblApi = addInfoLabel("Tags: one, two");
+
+                endCard();
+
+                // SAMPLE 7: Arrow
+                startCard("7. With an Arrow (showArrow: 1)", "The arrow opens every known tag, as in a SelectBox. A new text can still be typed.");
+
+                    TagInput({
+                        width: "100%",
+                        showArrow: 1,
+                        showSuggestionsOnFocus: 1,
+                        tags: ["work"],
+                        suggestions: ["work", "home", "ideas", "to do", "travel", "invoices"],
+                        placeholder: "Choose or type a tag",
+                    });
+
+                endCard();
+
+            endGroup();
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        // GROUP: A card with a title and a short description.
+        const startCard = function (title, description = "", isDark = 0) {
+            VGroup({
+                width: 460,
+                height: "auto",
+                align: "left top",
+                gap: 16,
+                padding: 20,
+                color: (isDark) ? "#1C1C1B" : "white",
+                round: 10,
+                border: 1,
+                borderColor: (isDark) ? "#1C1C1B" : Black(0.1),
+                css: { maxWidth: "100%" }, // WHY maxWidth: on a phone the card is as wide as the screen
+            });
+            Label({
+                text: title,
+                fontSize: 14,
+                textColor: (isDark) ? White(0.5) : Black(0.45),
+            });
+            if (description) {
+                Label({
+                    text: description,
+                    fontSize: 13,
+                    textColor: (isDark) ? White(0.4) : Black(0.35),
+                    css: { marginTop: "-10px" },
+                });
+            }
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        // A button of the sample (SmartButton): its gray, a secondary one white
+        const addSampleButton = function (text, onClick, isSecondary = 0) {
+            return SmartButton({
+                labelText: text,
+                tone: (isSecondary) ? "white" : "",
+                onClick: onClick,
+            });
+        };
+
+        const addInfoLabel = function (text) {
+            return Label({
+                text: text,
+                fontSize: 14,
+                textColor: Black(0.5),
+            });
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>

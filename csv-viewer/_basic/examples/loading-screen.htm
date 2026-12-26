@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="../../"><!-- This page uses the paths of a page at the root of the project. -->
+    <title>Loading Screen</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- LIBRARY FILES -->
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" href="_basic/basic/font/open-sans/OpenSans-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" type="text/css" href="_basic/basic/basic.min.css">
+    <script src="_basic/basic/basic.js" type="text/javascript" charset="utf-8"></script>
+
+    <!-- COMPONENT FILES -->
+    <script src="_basic/comp/smart-button.js" type="text/javascript" charset="utf-8"></script> <!-- the clock and the dots -->
+    <script src="_basic/comp/loading-screen.js" type="text/javascript" charset="utf-8"></script>
+    <script src="_basic/comp/scroll-area.js" type="text/javascript" charset="utf-8"></script>
+
+    <script>
+
+        /* Bismillah */
+
+        // *** VARIABLES:
+        let cardLoading, clockLoading, splash;
+
+        const CARD_MAX_WIDTH = 600;
+
+        // App icon of the samples (SVG: no file needed)
+        const APP_ICON_SVG =
+            '<svg viewBox="0 0 72 72" width="100%" height="100%">' +
+            '<rect width="72" height="72" rx="16" fill="#3D7A6B"/>' +
+            '<path d="M22 38l9 9 19-21" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '</svg>';
+
+        const start = function () {
+
+            page.color = "#F4F5F2";
+
+            // WHY 16 at the sides: the cards fill a phone (390 px)
+            ScrollArea({ align: "center top", gap: 30, padding: [16, 50] });
+
+                Label({ text: "LoadingScreen", fontSize: 26, fontFamily: "opensans-bold" });
+
+                // SAMPLE 1: Full page
+                startCard("1. Full page", "Covers the page, closes after 2 seconds. minDuration keeps it at least 600 ms.");
+
+                    startButtonRow();
+                        addButton("Light", function () {
+                            const loading = LoadingScreen({
+                                titleText: "Loading",
+                                messageText: "Please wait a moment.",
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 2000);
+                        });
+                        addButton("Dark + icon", function () {
+                            const loading = LoadingScreen({
+                                styleName: "dark",
+                                iconSvg: APP_ICON_SVG,
+                                titleText: "My App",
+                                spinnerType: "dots",
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 2000);
+                        });
+                        addButton("Progress", function () {
+                            const loading = LoadingScreen({
+                                styleName: "dark",
+                                iconSvg: APP_ICON_SVG,
+                                titleText: "Downloading",
+                                messageText: "0%",
+                                spinnerType: "none",
+                                progress: 0,
+                                removeOnClose: 1,
+                            });
+                            let value = 0;
+                            const timer = setInterval(function () {
+                                value = Math.min(1, value + 0.1);
+                                loading.setProgress(value);
+                                loading.setMessageText(Math.round(value * 100) + "%");
+                                if (value >= 1) {
+                                    clearInterval(timer);
+                                    loading.close();
+                                }
+                            }, 250);
+                        });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 2: The clock (spinnerType: "clock")
+                startCard(
+                    "2. The clock",
+                    "The default wait: the clock of the waiting views with moving hands (the minute hand fast, the hour hand 12 times slower), always 30 px. Its looks: LoadingScreen.clocks \"ozden\" and \"ozdenDark\"; the style packages \"ozden\" and \"ozdenDark\" are the screens made for them."
+                );
+
+                    startBox({
+                        width: "100%",
+                        height: 200,
+                        color: "white",
+                        round: 8,
+                        border: 1,
+                        borderColor: Black(0.1),
+                        css: { overflow: "hidden" },
+                    });
+
+                        clockLoading = LoadingScreen({
+                            spinnerType: "clock",
+                            messageText: "Saving your changes...",
+                            minDuration: 0,
+                            style: { message: { fontSize: 14 } },
+                        });
+
+                    endBox();
+
+                    startButtonRow();
+                        addButton("Full page", function () {
+                            const loading = LoadingScreen({
+                                spinnerType: "clock",
+                                titleText: "Please wait",
+                                messageText: "Preparing your report.",
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 3000);
+                        });
+                        addButton("ozden", function () {
+                            const loading = LoadingScreen({
+                                styleName: "ozden",
+                                titleText: "Please wait",
+                                messageText: "Saving your changes.",
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 3000);
+                        });
+                        addButton("ozdenDark", function () {
+                            const loading = LoadingScreen({
+                                styleName: "ozdenDark",
+                                titleText: "Please wait",
+                                messageText: "Saving your changes.",
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 3000);
+                        });
+                        addButton("Slow", function () {
+                            const loading = LoadingScreen({
+                                spinnerType: "clock",
+                                messageText: "A slow clock: style.clock { minuteTurn: 4, hourTurn: 48 }",
+                                style: { clock: { minuteTurn: 4, hourTurn: 48 } },
+                                removeOnClose: 1,
+                            });
+                            setTimeout(loading.close, 4000);
+                        });
+                        addButton("open() / close()", function () {
+                            if (clockLoading.opened) clockLoading.close();
+                            else clockLoading.open();
+                        });
+                    endGroup();
+
+                endCard();
+
+                // SAMPLE 3: Inside a box
+                startCard("3. Inside a box", "It covers only its container. open() and close() can be called again and again.");
+
+                    startBox({
+                        width: "100%",
+                        height: 260,
+                        color: "white",
+                        round: 8,
+                        border: 1,
+                        borderColor: Black(0.1),
+                        css: { overflow: "hidden" },
+                    });
+
+                        Label({ left: 20, top: 20, text: "The content of the box", fontSize: 16 });
+
+                        cardLoading = LoadingScreen({
+                            opened: 0,
+                            messageText: "Loading the list...",
+                            minDuration: 0,
+                            style: { message: { fontSize: 14 } },
+                        });
+
+                    endBox();
+
+                    startButtonRow();
+                        addButton("open()", function () { cardLoading.open(); });
+                        addButton("close()", function () { cardLoading.close(); });
+                    endGroup();
+
+                endCard();
+
+            endGroup();
+
+            // SAMPLE 0: The splash screen of this page (a real use: shown until the page is ready)
+            splash = LoadingScreen({
+                styleName: "dark",
+                iconSvg: APP_ICON_SVG,
+                titleText: "LoadingScreen",
+                messageText: "A sample splash screen.",
+                removeOnClose: 1,
+                onClose: function () { println("Splash closed."); },
+            });
+            setTimeout(splash.close, 1200);
+
+        };
+
+        // *** OTHER FUNCTIONS:
+
+        const startCard = function (title, description = "") {
+            VGroup({
+                width: "100%", height: "auto", align: "left top", gap: 16, padding: 20,
+                color: "white", round: 10, border: 1, borderColor: Black(0.1),
+                css: { maxWidth: CARD_MAX_WIDTH + "px", alignItems: "stretch" },
+            });
+            Label({ text: title, fontSize: 14, textColor: Black(0.45) });
+            if (description) {
+                Label({ text: description, fontSize: 13, textColor: Black(0.35), css: { marginTop: "-10px" } });
+            }
+        };
+
+        const endCard = function () {
+            endGroup();
+        };
+
+        const addButton = function (text, onClick) {
+            return SmartButton({ tone: "white", labelText: text, onClick: onClick });
+        };
+
+        // GROUP: a row of buttons (endGroup closes it); it wraps on a narrow screen
+        const startButtonRow = function () {
+            HGroup({ hug: 1, gap: 8, wrap: 1, clipContent: 0 }); // WHY clipContent 0: a SmartButton lifts under the mouse
+        };
+
+    </script>
+</head>
+
+<body></body>
+
+</html>
