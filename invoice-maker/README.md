@@ -1,53 +1,43 @@
-# invoice-maker
+# Invoice maker
 
-A web app made with [basic.js](https://bug7a.github.io/basic.js/) and OzdenUI. The whole interface is written in plain JavaScript.
+The invoices of a bicycle repair shop, written while the customer waits. The form is on the left. The invoice is on the right, on US Letter sheets, exactly as it will print, and it changes while you type.
 
-## Run it
+- **Who it is for, then the lines:** what was done, Labor or Part, how many, the price of one.
+- **Every invoice is kept.** The list shows number, customer, date and total, the newest on top. A few letters of a name find a customer; a click opens the invoice.
+- **A printed invoice is a document.** It never changes again: not by typing, not by a new shop address, not by a later version of the app. To change it, make a copy; the copy gets a new number.
 
-Serve this folder with a local web server, then open the address it shows:
+## Open it
+
+You need [Node.js](https://nodejs.org). In this folder:
 
 ```sh
 node _basic/tools/serve.js
 ```
 
-It needs Node.js and nothing else. The VS Code **Live Server** extension works too. Some components read files, so opening `index.htm` by double click is not enough.
+Then open the address it shows (http://127.0.0.1:3000/) in Chrome, Edge or Safari. Opening `index.htm` with a double click is not enough.
 
-## Build with AI
+## How it counts
 
-Open this folder in Claude Code, Codex or another AI coding tool and describe your app. The tool reads `AGENTS.md` for the rules of the project.
+1. Every line: how many × the price of one, rounded to the cent. Half a cent goes up.
+2. The lines are added: one sum for labor, one for parts.
+3. The discount is a percent of all the labor, one sum, rounded to the cent. It never comes off the parts.
+4. The sales tax is 8.25% of all the parts, one sum, rounded to the cent. Labor is never taxed.
+5. Total = labor + parts − discount + tax.
 
-## Publish it
+Every line must be marked Labor or Part before the invoice can be printed. Money is counted in whole cents, never with decimal numbers, so a total is never off by a cent.
 
-```sh
-node _basic/tools/build.js
-```
-
-This makes the ready site in `dist/`, with only the files your pages use. It needs Node.js and nothing else. Upload the files inside `dist/` to your host. Files that must not be published (tests, a sample photo) are named in `.distignore`, one on a line. When Chrome or Edge is installed, the command also checks the site. You can check any time with `node _basic/tools/check.js`.
-
-## Put it on a phone
+The tests keep these rules, among them an invoice worked out on paper and 100,000 made-up invoices counted a second way:
 
 ```sh
-node _basic/tools/build.js --installable
+node --test tests/
 ```
 
-Run it once. The published app can then be added to the home screen of a phone, and it opens with no internet. Its name and colors are in `manifest.webmanifest`, its icon in `assets/icon.svg` (a letter at first: put your own drawing there and run the command again). After that, `node _basic/tools/build.js` is enough: phones get a new version by themselves.
+## Your invoices are only in this browser
 
-## Update
+The invoices are kept in this browser, on this computer, and nowhere else. They are not on a server and not in this folder.
 
-```sh
-npx create-basicjs@latest update
-```
+- Another browser, another computer or a private window does not have them.
+- Clearing the browser's data for this site deletes them all.
+- If the browser can not keep a change (its storage is full), a red bar says so at the top of the form.
 
-This replaces `_basic/`, and `AGENTS.md` when you have not changed it (when you have, the new one is written as `AGENTS.new.md`). Your own files stay as they are.
-
-## Where things are
-
-| Path | What it holds |
-| :--- | :--- |
-| `index.htm` | The page: it loads the library, the components and your code |
-| `app/` | Your code |
-| `assets/` | Your pictures and files |
-| `dist/` | The ready site. It is made by the command above: do not change it |
-| `_basic/` | The library, the components, examples and documents. Do not change it: an update replaces this folder |
-
-Documents: [Handbook](https://bug7a.github.io/basic.js-handbook/) · [Components](https://bug7a.github.io/js-components/)
+Keep your printed invoices on paper or as PDF files until the app can make a backup file.

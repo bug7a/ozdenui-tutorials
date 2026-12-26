@@ -12,6 +12,9 @@ Form.KIND_WIDTH = 104;
 Form.QUANTITY_WIDTH = 64;
 Form.PRICE_WIDTH = 92;
 Form.DELETE_ROOM = 36; // px: the delete button and its gap beside the description
+Form.AMOUNT_MIN_WIDTH = 80; // px: narrower, the amount goes under the fields of its line
+Form.DANGER = "#B3261E";
+Form.onLineFocus = function () {}; // set by the app: the line being written, to show it on the paper
 
 Form.lines = {}; // the card of each line, by its id
 
@@ -167,9 +170,10 @@ Form.addLineCard = function (line) {
     const card = createIn(Form.grpLines, function () {
         // GROUP: One line of the work: what, how many, the price of one
         const group = VGroup({ width: "100%", height: "auto", align: "left top", gap: 10, padding: 12, border: 1, borderColor: Form.LINE, round: 6, clipContent: 0 });
+        const onFocus = function () { Form.onLineFocus(line); };
 
             HGroup({ width: "100%", height: "auto", align: "left bottom", gap: 8, clipContent: 0 });
-                group.fldDescription = Form.textField({ width: "calc(100% - " + Form.DELETE_ROOM + "px)", titleText: "What I did", placeholder: "Work or part", value: line.description }, function (value) {
+                group.fldDescription = Form.textField({ width: "calc(100% - " + Form.DELETE_ROOM + "px)", titleText: "What I did", placeholder: "Work or part", value: line.description, onFocus: onFocus }, function (value) {
                     line.description = value;
                     Form.onChange();
                 });
@@ -179,26 +183,32 @@ Form.addLineCard = function (line) {
                 });
             endGroup();
 
-            HGroup({ width: "100%", height: "auto", align: "left bottom", gap: 8, clipContent: 0 });
+            // WHY wrap: on a narrow screen the amount goes under the fields instead of being cut
+            HGroup({ width: "100%", height: "auto", align: "left bottom", gap: 8, wrap: 1, clipContent: 0 });
                 group.selKind = Form.titled("Type", Form.KIND_WIDTH, function () {
                     return SelectBox({
-                        styleName: Form.LOOK, width: Form.KIND_WIDTH, options: Invoice.KINDS, value: line.kind, searchable: 0, ariaLabel: "Type",
+                        styleName: Form.LOOK, width: Form.KIND_WIDTH, options: Invoice.KINDS,
+                        value: Invoice.isKindChosen(line) ? line.kind : null, placeholder: "Choose", searchable: 0, ariaLabel: "Type",
+                        onOpen: onFocus,
                         onChange: function (self) {
-                            line.kind = self.value;
+                            line.kind = self.value || "";
                             Form.onChange();
+                            Form.onLineFocus(line);
                         },
                     });
                 });
-                group.fldQuantity = Form.numberField({ width: Form.QUANTITY_WIDTH, titleText: "How many", value: line.quantity }, function (value) {
+                group.fldQuantity = Form.numberField({ width: Form.QUANTITY_WIDTH, titleText: "How many", value: line.quantity, onFocus: onFocus }, function (value) {
                     line.quantity = value;
                     Form.onChange();
                 });
-                group.fldPrice = Form.numberField({ width: Form.PRICE_WIDTH, titleText: "Price of one", placeholder: "0.00", value: line.price }, function (value) {
+                group.fldPrice = Form.numberField({ width: Form.PRICE_WIDTH, titleText: "Price of one", placeholder: "0.00", value: line.price, onFocus: onFocus }, function (value) {
                     line.price = value;
                     Form.onChange();
                 });
-                group.lblAmount = Label({ width: 0, grow: 1, height: 28, text: "", fontSize: 13, bold: 1, textAlign: "right", textColor: Form.TEXT, lineHeight: 28, css: { minWidth: "0px" } });
+                group.lblAmount = Label({ width: 0, grow: 1, height: 28, text: "", fontSize: 13, bold: 1, textAlign: "right", textColor: Form.TEXT, lineHeight: 28, css: { minWidth: Form.AMOUNT_MIN_WIDTH + "px" } });
             endGroup();
+
+            group.lblNeedsKind = Label({ text: "Choose Labor or Part: a part is taxed, labor is not.", width: "100%", fontSize: 12, bold: 1, textColor: Form.DANGER });
 
         endGroup();
         return group;
@@ -232,8 +242,11 @@ Form.deleteLine = function (id) {
 Form.paint = function () {
     Form.data.lines.forEach(function (line) {
         const card = Form.lines[line.id];
+        const needsKind = Invoice.needsKind(line);
         card.lblAmount.text = Invoice.formatMoney(Invoice.lineCents(line) / 100);
         card.btnDelete.setEnabled(Form.data.lines.length > 1 ? 1 : 0);
+        card.lblNeedsKind.visible = needsKind ? 1 : 0;
+        card.borderColor = needsKind ? Form.DANGER : Form.LINE;
     });
 };
 
@@ -254,4 +267,5 @@ Form.load = function (data) {
     Form.fldDiscount.setValue(data.discount);
     Form.fldNote.setValue(data.note);
     Form.addAllLines();
+    Form.paint(); // WHY: the amounts and the delete buttons of the new cards are painted at once, not at the first key
 };

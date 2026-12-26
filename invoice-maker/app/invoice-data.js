@@ -42,7 +42,21 @@ Invoice.createExample = function () {
 
 Invoice.createLine = function (data) {
     const lastId = data.lines.reduce(function (most, line) { return Math.max(most, line.id); }, 0);
-    return { id: lastId + 1, description: "", kind: "labor", quantity: "1", price: "" };
+    return { id: lastId + 1, description: "", kind: "", quantity: "1", price: "" };
+};
+
+// WHY no type at first: a part that was left as labor went out with no tax. "" = not chosen yet.
+Invoice.isKindChosen = function (line) {
+    return line.kind === "labor" || line.kind === "part";
+};
+
+// A line with something written in it, and no type chosen: the invoice can not be printed
+Invoice.needsKind = function (line) {
+    return !Invoice.isLineEmpty(line) && !Invoice.isKindChosen(line);
+};
+
+Invoice.countLinesWithoutKind = function (data) {
+    return data.lines.filter(Invoice.needsKind).length;
 };
 
 // An empty invoice for the next customer
@@ -51,7 +65,7 @@ Invoice.createEmpty = function (number, note) {
         number: number,
         date: Invoice.todayText(),
         customer: { name: "", phone: "", email: "", bike: "" },
-        lines: [{ id: 1, description: "", kind: "labor", quantity: "1", price: "" }],
+        lines: [{ id: 1, description: "", kind: "", quantity: "1", price: "" }],
         discount: "",
         note: note || "",
     };
@@ -76,6 +90,12 @@ Invoice.isLineEmpty = function (line) {
 };
 
 // *** THE DOCUMENT
+
+Invoice.kindText = function (kind) {
+    if (kind === "part") return "Part";
+    if (kind === "labor") return "Labor";
+    return "Not chosen";
+};
 
 // Every text the paper shows, counted and written out. A printed invoice keeps this, and only this: it is never
 // counted again, so a later rule or a new address of the shop can not change it.
@@ -103,7 +123,7 @@ Invoice.createDocument = function (shop, data) {
         lines: data.lines.filter(function (line) { return !Invoice.isLineEmpty(line); }).map(function (line) {
             return {
                 description: String(line.description),
-                kind: (line.kind === "part") ? "Part" : "Labor",
+                kind: Invoice.kindText(line.kind),
                 quantity: Invoice.formatQuantity(line.quantity),
                 price: money(Invoice.toHundredths(line.price) / 100),
                 amount: money(Invoice.lineCents(line) / 100),

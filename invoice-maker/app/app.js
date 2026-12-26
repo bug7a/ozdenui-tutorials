@@ -17,7 +17,12 @@ App.LIST_PADDING = [16, 16];
 App.LIST_GAP = 12;
 App.COLUMN = { number: 56, date: 96, total: 92, status: 74 };
 
+App.LINE_SIGHT_SPACE = 24; // px: a row nearer than this to the edge of the paper area is not in sight
+App.BLOCKED_PRINT_CLASS = "invoice-print-blocked";
+
 App.saveTimer = null;
+App.activeLine = null; // the line being written
+App.isPrintWarningShown = 0;
 App.isPaperShown = 0; // a narrow window: the paper in place of the form
 App.view = "form"; // "form" (a draft), "document" (a printed invoice) or "list"
 
@@ -39,6 +44,8 @@ App.changed = function () {
     if (Book.isPrinted(App.current)) return;
     Form.paint();
     App.paintPaper();
+    App.paintPrintWarning();
+    if (App.activeLine) App.scrollPaperToLine(App.activeLine);
     App.lblTitle.plainText = "Invoice " + App.current.data.number;
     App.table.updateRow(Book.listRow(App.book, App.current));
     App.saveSoon();
@@ -48,13 +55,60 @@ App.paintPaper = function () {
     Paper.paint(Book.documentOf(App.book, App.current));
 };
 
+// The line being written is shown on the paper: the paper scrolls to its row when the row is not in sight.
+App.showLineOnPaper = function (line) {
+    App.activeLine = line;
+    App.scrollPaperToLine(line);
+};
+
+App.scrollPaperToLine = function (line) {
+    const lines = App.current.data.lines;
+    if (lines.indexOf(line) < 0 || Invoice.isLineEmpty(line)) return;
+    const shownBefore = lines.slice(0, lines.indexOf(line)).filter(function (other) { return !Invoice.isLineEmpty(other); }).length;
+    const row = Paper.rowPool[shownBefore];
+    if (!row || !row.visible) return;
+
+    const areaRect = App.paperArea.elem.getBoundingClientRect();
+    const rowRect = row.elem.getBoundingClientRect();
+    if (areaRect.height === 0) return;
+    const isInSight = rowRect.top >= areaRect.top + App.LINE_SIGHT_SPACE && rowRect.bottom <= areaRect.bottom - App.LINE_SIGHT_SPACE;
+    if (isInSight) return;
+    const target = App.paperArea.getScrollTop() + (rowRect.top - areaRect.top) - areaRect.height / 3;
+    App.paperArea.setScrollTop(Math.max(0, target));
+};
+
+// *** PRINTING WAITS FOR THE TYPE OF EVERY LINE
+
+App.isPrintBlocked = function () {
+    return !Book.isPrinted(App.current) && Invoice.countLinesWithoutKind(App.current.data) > 0;
+};
+
+// The Print button was pressed while a line has no type: the first such line is shown
+App.showPrintBlocked = function () {
+    App.isPrintWarningShown = 1;
+    App.paintPrintWarning();
+    if (App.view !== "form") App.showView("form");
+    const line = App.current.data.lines.find(Invoice.needsKind);
+    if (line) App.formArea.scrollToObject(Form.lines[line.id]);
+};
+
+App.paintPrintWarning = function () {
+    const count = Book.isPrinted(App.current) ? 0 : Invoice.countLinesWithoutKind(App.current.data);
+    if (count === 0) App.isPrintWarningShown = 0;
+    App.boxPrintWarning.visible = App.isPrintWarningShown ? 1 : 0;
+    App.lblPrintWarning.text = "Not printed: choose Labor or Part on " + (count === 1 ? "1 line" : count + " lines") + ".";
+};
+
 App.openInvoice = function (id) {
     const record = Book.find(App.book, id);
     if (!record) return;
     App.current = record;
+    App.activeLine = null;
+    App.isPrintWarningShown = 0;
     App.book.openId = id;
     if (!Book.isPrinted(record)) Form.load(record.data);
     App.paintPaper();
+    App.paintPrintWarning();
     App.showView(Book.isPrinted(record) ? "document" : "form");
     App.save();
 };
@@ -155,7 +209,8 @@ App.addPrintRules = function () {
         "@page { size: letter; margin: 0; }",
         "@media print {",
         "  html, body { overflow: visible !important; height: auto !important; background: white !important; }",
-        "  body > *:not(" + stack + ") { display: none !important; }",
+        "  body > *:not(" + stack + "):not(." + App.BLOCKED_PRINT_CLASS + ") { display: none !important; }",
+        "  ." + App.BLOCKED_PRINT_CLASS + " { display: block !important; padding: 1in; font: 18px opensans, sans-serif; color: " + App.DANGER + "; }",
         "  " + stack + " { position: static !important; zoom: 1 !important; display: block !important; margin: 0 !important; padding: 0 !important; }",
         "  " + sheet + " { position: relative !important; left: 0 !important; top: 0 !important; margin: 0 !important; box-shadow: none !important;",
         "    width: 8.5in !important; height: 11in !important; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }",
@@ -163,9 +218,21 @@ App.addPrintRules = function () {
         "}",
     ].join("\n"));
 
-    const holder = { parent: null, next: null };
+    basic.addCss("invoice-print-blocked", "." + App.BLOCKED_PRINT_CLASS + " { display: none; }");
+
+    const holder = { parent: null, next: null, blockedNote: null };
     window.addEventListener("beforeprint", function () {
-        if (holder.parent) return;
+        if (holder.parent || holder.blockedNote) return;
+        // WHY a note of the browser's own: the print keys of the browser can not be stopped, so the printer gets this
+        // note in place of the invoice, and the invoice stays a draft
+        if (App.isPrintBlocked()) {
+            holder.blockedNote = document.createElement("div");
+            holder.blockedNote.className = App.BLOCKED_PRINT_CLASS;
+            holder.blockedNote.textContent = "Not printed: choose Labor or Part on every line of invoice " + App.current.data.number + " first.";
+            document.body.appendChild(holder.blockedNote);
+            App.showPrintBlocked();
+            return;
+        }
         // WHY here and not in the button: a print with the keys of the browser (Cmd / Ctrl + P) is a print too
         App.markPrinted();
         App.paperPane.visible = 1; // WHY: in a narrow window the sheets may be hidden, and a hidden sheet can not be measured
@@ -175,6 +242,10 @@ App.addPrintRules = function () {
         document.body.appendChild(Paper.stack.elem);
     });
     window.addEventListener("afterprint", function () {
+        if (holder.blockedNote) {
+            holder.blockedNote.remove();
+            holder.blockedNote = null;
+        }
         if (!holder.parent) return;
         holder.parent.insertBefore(Paper.stack.elem, holder.next);
         holder.parent = null;
@@ -194,7 +265,14 @@ App.createFormPane = function () {
             App.btnShowPaper = SmartButton({ styleName: Form.LOOK, labelText: "Paper", onClick: function () { App.showPaper(1); } });
             App.btnList = SmartButton({ styleName: Form.LOOK, labelText: "Invoices", onClick: App.toggleList });
             SmartButton({ styleName: Form.LOOK, labelText: "New", iconFile: Form.ICON_NEW, onClick: App.startNewInvoice });
-            App.btnPrint = SmartButton({ styleName: Form.LOOK, tone: Form.LOOK, labelText: "Print", iconFile: Form.ICON_PRINT, onClick: function () { window.print(); } });
+            App.btnPrint = SmartButton({ styleName: Form.LOOK, tone: Form.LOOK, labelText: "Print", iconFile: Form.ICON_PRINT,
+                onBeforeClick: function () {
+                    if (!App.isPrintBlocked()) return true;
+                    App.showPrintBlocked();
+                    return false;
+                },
+                onClick: function () { window.print(); },
+            });
         endGroup();
 
         // BOX: The browser did not keep the last change
@@ -205,6 +283,12 @@ App.createFormPane = function () {
             });
         endGroup();
         App.boxSaveWarning.visible = 0; // WHY after its children: a group hidden while they are made does not lay them out
+
+        // BOX: Print waits until every line has its type
+        App.boxPrintWarning = HGroup({ width: "100%", height: "auto", padding: [24, 10], color: "#FBE9E7", css: { flexShrink: "0" } });
+            App.lblPrintWarning = Label({ text: "", width: "100%", fontSize: 13, bold: 1, lineHeight: "1.45", textColor: App.DANGER });
+        endGroup();
+        App.boxPrintWarning.visible = 0;
 
         App.formArea = ScrollArea({ styleName: "minimal", align: "left top", gap: 12, padding: [24, 14, 24, 40], clipContent: 0 });
             Form.create(App.current.data, App.book.shop, App.changed);
@@ -284,6 +368,7 @@ const start = function () {
     page.color = App.DESK_COLOR;
     page.title = "Invoice maker";
 
+    Form.onLineFocus = App.showLineOnPaper;
     App.book = Book.load();
     App.current = Book.find(App.book, App.book.openId) || App.book.invoices[App.book.invoices.length - 1];
 

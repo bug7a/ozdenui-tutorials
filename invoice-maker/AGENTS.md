@@ -11,6 +11,7 @@ These rules are decided. Do not change them, and do not make a change that chang
 3. **The discount** is a percent of all the labor, as one sum, rounded to the cent (half up). It never comes off the parts: the shop pays for the parts itself.
 4. **The sales tax** is 8.25% of all the parts, as one sum, rounded to the cent (half up). Labor is never taxed. The tax is on the parts at their full price.
 5. **Total** = labor + parts - discount + tax.
+6. **Every line is Labor or Part, chosen by the owner.** A new line has no type; it says so in red, and the invoice is not printed until every line that has something written in it has its type (the Print button and the print keys of the browser). `Invoice.needsKind()`.
 
 Money is counted in whole numbers only (cents, and hundredths for a quantity, a price or a percent), never with numbers that have decimals: `Invoice.toHundredths()` and `Invoice.divideHalfUp()` in `app/invoice-data.js`.
 
