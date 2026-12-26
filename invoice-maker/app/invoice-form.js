@@ -121,7 +121,7 @@ Form.createWorkSection = function () {
 Form.createTotalsSection = function () {
     Form.sectionTitle("DISCOUNT AND NOTE");
     HGroup({ width: "100%", height: "auto", align: "left top", gap: 12, clipContent: 0 });
-        Form.fldDiscount = Form.numberField({ width: 110, titleText: "Discount", value: Form.data.discount, showUnit: 1, unitText: "%", maxDecimalDigits: 2 }, function (value) {
+        Form.fldDiscount = Form.numberField({ width: 110, titleText: "Labor discount", value: Form.data.discount, showUnit: 1, unitText: "%", maxDecimalDigits: 2 }, function (value) {
             Form.data.discount = value;
             Form.onChange();
         });
@@ -131,7 +131,7 @@ Form.createTotalsSection = function () {
         });
     endGroup();
     Label({
-        text: "Sales tax 8.25% is added on parts only, after the discount. Labor is not taxed.",
+        text: "The discount comes off labor only. Sales tax 8.25% is added on parts only, at their full price.",
         width: "100%", fontSize: 12, lineHeight: "1.45", textColor: Form.SOFT_TEXT,
     });
 };

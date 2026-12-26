@@ -231,7 +231,7 @@ Paper.paintTotals = function (data) {
     Paper.rowSubtotal.lblValue.text = Invoice.formatMoney(totals.subtotal);
 
     Paper.rowDiscount.visible = totals.discount > 0 ? 1 : 0;
-    Paper.rowDiscount.lblTitle.text = "Discount " + Invoice.formatPercent(totals.discountPercent);
+    Paper.rowDiscount.lblTitle.text = "Discount " + Invoice.formatPercent(totals.discountPercent) + " on labor";
     Paper.rowDiscount.lblValue.text = "−" + Invoice.formatMoney(totals.discount);
 
     Paper.rowTax.lblTitle.text = "Sales tax 8.25% on " + Invoice.formatMoney(totals.taxable) + " of parts";

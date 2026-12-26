@@ -4,8 +4,10 @@
 
 const Invoice = {};
 
-Invoice.STORAGE_KEY = "invoice-maker.invoice";
+// WHY v2: the discount changed its meaning (labor only); an invoice kept by the first version stays under the old key.
+Invoice.STORAGE_KEY = "invoice-maker.invoice.v2";
 Invoice.SALES_TAX_RATE = 0.0825; // on parts only, not on labor
+// The discount is taken off labor only: the parts are paid for by the shop, at their full price.
 Invoice.KINDS = [
     { value: "labor", label: "Labor" },
     { value: "part", label: "Part" },
@@ -14,29 +16,27 @@ Invoice.KINDS = [
 Invoice.createExample = function () {
     return {
         shop: {
-            name: "Ozden Cycle Repair",
-            street: "418 Elm Street",
-            city: "Austin, TX 78704",
-            phone: "(512) 555-0147",
+            name: "Sample Street Bicycles",
+            street: "12 Sample Street",
+            city: "Springfield",
+            phone: "",
             email: "hello@example.com",
         },
         number: "1042",
         date: Invoice.todayText(),
         customer: {
-            name: "Maria Lopez",
-            phone: "(512) 555-0193",
-            email: "maria.lopez@example.com",
-            bike: "Trek FX 3, gray",
+            name: "Nora Field",
+            phone: "",
+            email: "",
+            bike: "Blue city bike",
         },
         lines: [
-            { id: 1, description: "Full tune-up", kind: "labor", quantity: "1", price: "85" },
-            { id: 2, description: "Shimano 11-speed chain", kind: "part", quantity: "1", price: "34.99" },
-            { id: 3, description: "Brake pads, pair", kind: "part", quantity: "2", price: "12.50" },
-            { id: 4, description: "Inner tube 700x35c", kind: "part", quantity: "2", price: "8.99" },
-            { id: 5, description: "Install tubes", kind: "labor", quantity: "2", price: "10" },
+            { id: 1, description: "New chain", kind: "part", quantity: "1", price: "38.50" },
+            { id: 2, description: "Brake pads", kind: "part", quantity: "2", price: "14.25" },
+            { id: 3, description: "Repair work, hours", kind: "labor", quantity: "1.5", price: "46" },
         ],
         discount: "10",
-        note: "Thank you! Your repair is guaranteed for 30 days.",
+        note: "Thank you!",
     };
 };
 
@@ -102,8 +102,8 @@ Invoice.computeTotals = function (data) {
 
     const discountRate = Math.min(Math.max(Invoice.toNumber(data.discount), 0), 100) / 100;
     const subtotalCents = laborCents + partsCents;
-    const discountCents = Math.round(subtotalCents * discountRate);
-    const taxableCents = partsCents - Math.round(partsCents * discountRate);
+    const discountCents = Math.round(laborCents * discountRate);
+    const taxableCents = partsCents;
     const taxCents = Math.round(taxableCents * Invoice.SALES_TAX_RATE);
 
     return {
