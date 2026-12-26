@@ -5,7 +5,7 @@ A small desktop app that keeps the things I copy, made with five requests and no
 - **Its window in your browser:** https://bug7a.github.io/ozdenui-tutorials/clipboard-shelf/ (sample data: only the real app reads and writes files)
 - **The video:** "This AI-built app sees all I copy. Did it keep my password?", soon on [@js-components](https://www.youtube.com/@js-components)
 
-An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 5 requests, 64 minutes of its work. The code is as the tool left it; only this README and the license were added, and by hand: The icon files were made from app-icon.svg with the project's own command (cargo run --example make-icons)..
+An AI coding tool (Claude Code, Opus) wrote the code with the [OzdenUI skill](https://github.com/bug7a/ozdenui-skills): 5 requests, 64 minutes of its work. The code is as the tool left it; only this README and the license were added, and by hand: the icon files were made from app-icon.svg with the project's own command (cargo run --example make-icons).
 
 ## The requests
 
