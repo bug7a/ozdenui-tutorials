@@ -184,7 +184,7 @@ Paper.removeLine = function (id) {
 };
 
 Paper.isLineEmpty = function (line) {
-    return String(line.description).trim() === "" && Invoice.toNumber(line.price) === 0;
+    return String(line.description).trim() === "" && Invoice.toHundredths(line.price) === 0;
 };
 
 Paper.paintLine = function (line) {
@@ -194,7 +194,7 @@ Paper.paintLine = function (line) {
     row.lblDescription.plainText = line.description;
     row.lblKind.text = (line.kind === "part") ? "Part" : "Labor";
     row.lblQuantity.text = Invoice.formatQuantity(line.quantity);
-    row.lblPrice.text = Invoice.formatMoney(Invoice.toNumber(line.price));
+    row.lblPrice.text = Invoice.formatMoney(Invoice.toHundredths(line.price) / 100);
     row.lblAmount.text = Invoice.formatMoney(Invoice.lineCents(line) / 100);
 };
 

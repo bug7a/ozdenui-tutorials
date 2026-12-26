@@ -2,6 +2,20 @@
 
 This is a web app made with **basic.js**: the whole interface is built in plain JavaScript. There is no HTML markup in the body, no CSS authoring, no virtual DOM, no package.json and no build step while developing. Answer in the language of the user.
 
+## How the invoice is counted (the decisions of the shop owner)
+
+These rules are decided. Do not change them, and do not make a change that changes what they give.
+
+1. **Every line:** how many x the price of one, rounded to the cent. Half a cent goes up.
+2. **Then the lines are added:** all the labor lines into one sum, all the part lines into another.
+3. **The discount** is a percent of all the labor, as one sum, rounded to the cent (half up). It never comes off the parts: the shop pays for the parts itself.
+4. **The sales tax** is 8.25% of all the parts, as one sum, rounded to the cent (half up). Labor is never taxed. The tax is on the parts at their full price.
+5. **Total** = labor + parts - discount + tax.
+
+Money is counted in whole numbers only (cents, and hundredths for a quantity, a price or a percent), never with numbers that have decimals: `Invoice.toHundredths()` and `Invoice.divideHalfUp()` in `app/invoice-data.js`.
+
+The tests keep these rules: `node --test tests/`. `tests/invoice-totals.test.js` holds the invoice the owner worked out on paper (total $134.63). `tests/invoice-pencil.test.js` counts 100,000 made-up invoices a second way, with whole numbers only and no code of the app, and every amount must be the same. A change that makes a test fail is wrong. Do not change the test to make it pass.
+
 ## Where things are
 
 - `index.htm`: loads the library, the components and the app files, in that order.

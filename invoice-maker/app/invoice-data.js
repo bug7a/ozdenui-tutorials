@@ -6,7 +6,7 @@ const Invoice = {};
 
 // WHY v2: the discount changed its meaning (labor only); an invoice kept by the first version stays under the old key.
 Invoice.STORAGE_KEY = "invoice-maker.invoice.v2";
-Invoice.SALES_TAX_RATE = 0.0825; // on parts only, not on labor
+Invoice.SALES_TAX_HUNDREDTHS = 825; // 8.25%, on parts only, not on labor
 // The discount is taken off labor only: the parts are paid for by the shop, at their full price.
 Invoice.KINDS = [
     { value: "labor", label: "Labor" },
@@ -78,20 +78,32 @@ Invoice.save = function (data) {
 
 // *** NUMBERS
 
-Invoice.toNumber = function (text) {
-    const value = parseFloat(String(text).replace(/,/g, ""));
-    return isFinite(value) ? value : 0;
+// The money is counted in whole numbers only (the rules: AGENTS.md, "How the invoice is counted").
+// WHY: a number with decimals is not exact in a computer: 3.75 x 289.34 came out a hair under 1085.025, and its half
+// cent went down. Whole numbers are exact, so half a cent always goes up.
+
+// "38.5" -> 3850 hundredths, "2" -> 200, "" -> 0. A third decimal is rounded, half up ("1.005" -> 101).
+Invoice.toHundredths = function (text) {
+    const match = String(text).replace(/,/g, "").trim().match(/^(\d*)(?:\.(\d*))?/);
+    if (!match || (match[1] === "" && !match[2])) return 0;
+    const whole = BigInt(match[1] || "0");
+    const decimals = ((match[2] || "") + "000").slice(0, 3);
+    const thousandths = whole * 1000n + BigInt(decimals);
+    return Number(Invoice.divideHalfUp(thousandths, 10n));
 };
 
-Invoice.toCents = function (amount) {
-    return Math.round(amount * 100);
+// A whole number divided and rounded, half goes up: 12349 / 100 -> 123, 12350 / 100 -> 124. (Never below 0 here.)
+Invoice.divideHalfUp = function (amount, divisor) {
+    return (amount * 2n + divisor) / (divisor * 2n);
 };
 
 Invoice.lineCents = function (line) {
-    return Invoice.toCents(Invoice.toNumber(line.quantity) * Invoice.toNumber(line.price));
+    // hundredths x hundredths = ten-thousandths of a dollar: 100 of them make a cent
+    const product = BigInt(Invoice.toHundredths(line.quantity)) * BigInt(Invoice.toHundredths(line.price));
+    return Number(Invoice.divideHalfUp(product, 100n));
 };
 
-// WHY cents: the totals are added as whole cents, so the paper never shows 0.01 of a rounding.
+// Every line rounded to the cent, then added; the discount one sum on all the labor, the tax one sum on all the parts.
 Invoice.computeTotals = function (data) {
     let laborCents = 0;
     let partsCents = 0;
@@ -100,14 +112,15 @@ Invoice.computeTotals = function (data) {
         else laborCents += Invoice.lineCents(line);
     });
 
-    const discountRate = Math.min(Math.max(Invoice.toNumber(data.discount), 0), 100) / 100;
+    // percents in hundredths: "12.5" -> 1250; 10000 is 100%
+    const discountHundredths = Math.min(Invoice.toHundredths(data.discount), 10000);
     const subtotalCents = laborCents + partsCents;
-    const discountCents = Math.round(laborCents * discountRate);
+    const discountCents = Number(Invoice.divideHalfUp(BigInt(laborCents) * BigInt(discountHundredths), 10000n));
     const taxableCents = partsCents;
-    const taxCents = Math.round(taxableCents * Invoice.SALES_TAX_RATE);
+    const taxCents = Number(Invoice.divideHalfUp(BigInt(taxableCents) * BigInt(Invoice.SALES_TAX_HUNDREDTHS), 10000n));
 
     return {
-        discountPercent: discountRate * 100,
+        discountPercent: discountHundredths / 100,
         labor: laborCents / 100,
         parts: partsCents / 100,
         subtotal: subtotalCents / 100,
@@ -125,8 +138,7 @@ Invoice.formatMoney = function (amount) {
 };
 
 Invoice.formatQuantity = function (text) {
-    const value = Invoice.toNumber(text);
-    return String(Math.round(value * 100) / 100);
+    return String(Invoice.toHundredths(text) / 100);
 };
 
 Invoice.formatPercent = function (value) {
